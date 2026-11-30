@@ -1675,7 +1675,11 @@ button, input, select, textarea, optgroup {
 }
 
 .sp-header-card {
-  min-width: 210px;
+  min-width: 0;
+  width: max-content;
+  flex: 0 0 auto;
+  padding-left: 18px;
+  padding-right: 18px;
   background: linear-gradient(135deg, #EFE0CC 0%, #DFC8AA 100%);
   border-color: #C5A684;
   color: #4A2E1B;

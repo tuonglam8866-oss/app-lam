@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.602";
+const APP_FRONTEND_VERSION = "8.6.604";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1191,7 +1191,7 @@ const I18N = {
     mktReportHeader: "BÁO CÁO MKT",
     mktDetailHeader: (m) => `CHI TIẾT: ${m}`,
     btnBack: "← Quay lại",
-    top5SpHeader: "TOP 10 MÃ TỔNG CÔNG TY",
+    top5SpHeader: "TOP SẢN PHẨM",
     emptyMktList: "Chưa có đơn và chưa có CP",
     emptyMktDetail: (m) => `${m} chưa có CP Ads và chưa có đơn.`,
     emptySpList: "Chưa ghi nhận mẫu nào",
@@ -1278,7 +1278,7 @@ const I18N = {
     mktReportHeader: "营销人员报表",
     mktDetailHeader: (m) => `详情: ${m}`,
     btnBack: "← 返回",
-    top5SpHeader: "前 5 热销款式",
+    top5SpHeader: "产品排行榜",
     emptyMktList: "暂无订单与广告花费",
     emptyMktDetail: (m) => `${m} 暂无广告花费与订单。`,
     emptySpList: "暂无款式记录",
@@ -1365,7 +1365,7 @@ const I18N = {
     mktReportHeader: "MARKETER REPORT",
     mktDetailHeader: (m) => `DETAIL: ${m}`,
     btnBack: "← Back",
-    top5SpHeader: "TOP 10 PRODUCTS",
+    top5SpHeader: "TOP PRODUCTS",
     emptyMktList: "No orders or ad spend recorded",
     emptyMktDetail: (m) => `${m} has no ad spend or orders yet.`,
     emptySpList: "No product models recorded",
@@ -8473,7 +8473,7 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     ve_danh_sach_top_mkt();
   }
 
-  // 3. Cột TOP 5 MẪU MÃ
+  // 3. Cột TOP SẢN PHẨM
   const listSp = document.getElementById("listSp");
   listSp.innerHTML = "";
 
@@ -8497,7 +8497,7 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     const don = stats_sp_don[sp] || 0;
     const tien = global_sp_spend[sp] || 0.0;
     const doanh_so = stats_sp_dt[sp] || 0.0;
-    if (don > 0 || tien > 0 || doanh_so > 0) {
+    if (tien > 0) {
       sp_hien_thi.push({ sp, don, tien, doanh_so });
     }
   }
@@ -8529,16 +8529,15 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     return a.sp.localeCompare(b.sp);
   });
 
-  const top_10_sp = sp_hien_thi.slice(0, 10);
-  if (top_10_sp.length === 0) {
+  if (sp_hien_thi.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-state-msg";
     empty.textContent = dict.emptySpList;
     listSp.appendChild(empty);
   } else {
-    const maxSpCount = Math.max(...top_10_sp.map((x) => x.don), 1);
+    const maxSpCount = sp_hien_thi.reduce((max, item) => Math.max(max, item.don), 1);
     const fragSp = document.createDocumentFragment();
-    top_10_sp.forEach((item, idx) => {
+    sp_hien_thi.forEach((item, idx) => {
       const card = create_top_sp_card(
         idx + 1,
         item.sp,
