@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.647";
+const APP_FRONTEND_VERSION = "8.6.651";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1259,10 +1259,10 @@ const I18N = {
     lblVoice: "Âm thanh (Chuông nhẹ & Giọng đọc):",
     lblPopup: "Popup Góc Màn Hình:",
     lblFontSize: "Cỡ chữ:",
-    lblUiScale: "Kích thước UI:",
-    lblTheme: "Giao diện (Dark Mode):",
+    lblUiScale: "Kích thước giao diện:",
+    lblTheme: "Chế độ tối:",
     lblLang: "Ngôn ngữ (Language):",
-    lblAutoStart: "Khởi động cùng Windows:",
+    lblAutoStart: "Khởi động cùng Win:",
     lblVersion: "Phiên bản:",
     lblUpdate: "Tự động cập nhật (GitHub):",
     btnSaveUpdateUrl: "💾 Lưu & Cập nhật",
@@ -1346,10 +1346,10 @@ const I18N = {
     lblVoice: "提示音与语音 (轻柔铃声):",
     lblPopup: "屏幕右下角弹窗:",
     lblFontSize: "字体大小:",
-    lblUiScale: "界面缩放:",
-    lblTheme: "界面主题 (深色模式):",
+    lblUiScale: "界面大小:",
+    lblTheme: "深色模式:",
     lblLang: "语言选择 (Language):",
-    lblAutoStart: "开机自动启动:",
+    lblAutoStart: "开机自启:",
     lblVersion: "当前版本:",
     lblUpdate: "自动更新 (GitHub):",
     btnSaveUpdateUrl: "💾 保存并更新",
@@ -1433,10 +1433,10 @@ const I18N = {
     lblVoice: "Sound (Soft Chime & Voice):",
     lblPopup: "Corner Popup Alert:",
     lblFontSize: "Font Size:",
-    lblUiScale: "UI Scale:",
-    lblTheme: "Appearance (Dark Mode):",
+    lblUiScale: "Interface Size:",
+    lblTheme: "Dark Mode:",
     lblLang: "Language:",
-    lblAutoStart: "Start with Windows:",
+    lblAutoStart: "Start with Win:",
     lblVersion: "Version:",
     lblUpdate: "Auto-Update (GitHub):",
     btnSaveUpdateUrl: "💾 Save & Update",
@@ -9409,6 +9409,9 @@ function toggle_settings_popup(anchorBtn) {
   }
 
   settingsPopup.classList.remove("hidden");
+  if (typeof refresh_jnt_settings_status === "function") {
+    refresh_jnt_settings_status();
+  }
   const rect = anchorBtn.getBoundingClientRect();
   const popupWidth = settingsPopup.offsetWidth || 356;
   const popupHeight = settingsPopup.offsetHeight || 440;
@@ -9741,31 +9744,69 @@ window.addEventListener("DOMContentLoaded", async () => {
     dong_bo_settings_len_server();
   });
 
+  window._jnt_logged_out_local = false;
+  async function refresh_jnt_settings_status() {
+    const badge = document.getElementById("jntAccountStatusBadge");
+    const btnLogin = document.getElementById("btnReconnectJnt");
+    const btnLogout = document.getElementById("btnLogoutJnt");
+    if (badge) {
+      badge.classList.remove("is-logged-in", "is-logged-out");
+      badge.textContent = "Đang kiểm tra...";
+    }
+    let loggedIn = false;
+    try {
+      const r = await fetch("/api/jnt-token-check");
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        loggedIn = Boolean(d && d.ok && d.valid);
+      }
+    } catch (e) {}
+    if (badge) {
+      badge.classList.toggle("is-logged-in", loggedIn);
+      badge.classList.toggle("is-logged-out", !loggedIn);
+      badge.textContent = loggedIn ? "● Đã đăng nhập" : "○ Chưa đăng nhập";
+    }
+    if (btnLogin) {
+      btnLogin.textContent = "Đăng nhập J&T";
+      btnLogin.classList.toggle("hidden", loggedIn);
+    }
+    if (btnLogout) {
+      btnLogout.classList.toggle("hidden", !loggedIn);
+    }
+    return loggedIn;
+  }
+  window.refresh_jnt_settings_status = refresh_jnt_settings_status;
+
   document.getElementById("btnReconnectJnt")?.addEventListener("click", async () => {
     const btn = document.getElementById("btnReconnectJnt");
-    const origTxt = btn ? btn.textContent : "";
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "⏳ Đang mở J&T...";
+      btn.textContent = "Đang mở J&T...";
     }
     try {
       const res = await relogin_jnt_and_sync_cloud(true);
       if (res && res.ok) {
-        const cloudNote = res.cloudSynced ? " & đã đồng bộ Cloud" : " (đã lưu trên máy)";
-        if (btn) btn.textContent = "✅ Đã kết nối J&T" + cloudNote;
-        setTimeout(() => {
-          if (btn) btn.textContent = origTxt;
-        }, 3500);
-      } else {
-        if (btn) btn.textContent = origTxt;
-        if (res && !res.cancelled && res.message) {
-          alert(res.message);
-        }
+        window._jnt_logged_out_local = false;
+      } else if (res && !res.cancelled && res.message) {
+        alert(res.message);
       }
     } catch (e) {
-      if (btn) btn.textContent = origTxt;
     } finally {
       if (btn) btn.disabled = false;
+      refresh_jnt_settings_status();
+    }
+  });
+
+  document.getElementById("btnLogoutJnt")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btnLogoutJnt");
+    if (btn) btn.disabled = true;
+    try {
+      await fetch("/api/jnt-logout", { method: "POST" });
+      window._jnt_logged_out_local = true;
+    } catch (e) {
+    } finally {
+      if (btn) btn.disabled = false;
+      refresh_jnt_settings_status();
     }
   });
 
@@ -9820,21 +9861,27 @@ window.addEventListener("DOMContentLoaded", async () => {
   apply_scale_ui();
   });
 
-  // Kích thước giao diện (UI Scale: 80% -> 130%)
+  // Kích thước giao diện (UI Scale: 80% -> 130%, đồng bộ đặt lại font_scale = 100 để zoom đều chữ & khung)
   document.getElementById("btnUiDec")?.addEventListener("click", () => {
     ui_scale = Math.max(80, ui_scale - 5);
+    font_scale = 100;
     localStorage.setItem(STORAGE_KEY_UI_SCALE, String(ui_scale));
-  apply_scale_ui();
+    localStorage.setItem(STORAGE_KEY_FONT_SCALE, "100");
+    apply_scale_ui();
   });
   document.getElementById("btnUiInc")?.addEventListener("click", () => {
     ui_scale = Math.min(130, ui_scale + 5);
+    font_scale = 100;
     localStorage.setItem(STORAGE_KEY_UI_SCALE, String(ui_scale));
-  apply_scale_ui();
+    localStorage.setItem(STORAGE_KEY_FONT_SCALE, "100");
+    apply_scale_ui();
   });
   document.getElementById("uiScaleVal")?.addEventListener("click", () => {
     ui_scale = 100;
+    font_scale = 100;
     localStorage.setItem(STORAGE_KEY_UI_SCALE, "100");
-  apply_scale_ui();
+    localStorage.setItem(STORAGE_KEY_FONT_SCALE, "100");
+    apply_scale_ui();
   });
 
   // Nút bật/tắt Dark Mode (Tone nâu be cozy)
@@ -17261,6 +17308,9 @@ async function push_jnt_token_to_cloud(tokenStr) {
 }
 
 async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
+  if (!forceAcceptCloud && window._jnt_logged_out_local) {
+    return { ok: false, token: "", updatedFromCloud: false };
+  }
   let localHas = false;
   let localToken = "";
   try {
@@ -17328,7 +17378,11 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
       });
       const data = await resp.json().catch(() => null);
       if (data && data.ok && data.token) {
+        window._jnt_logged_out_local = false;
         const cloudSynced = await push_jnt_token_to_cloud(data.token);
+        if (typeof window.refresh_jnt_settings_status === "function") {
+          window.refresh_jnt_settings_status();
+        }
         return { ok: true, token: data.token, cloudSynced };
       }
       return {

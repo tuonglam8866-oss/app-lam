@@ -283,9 +283,10 @@
       <h2 class="settings-title" id="settingsTitleText">⚙ CÀI ĐẶT HỆ THỐNG</h2>
     </div>
 
-    <div class="settings-body-list">
+    <div class="settings-body-list settings-body-horizontal">
+      <!-- Hàng 1: Âm thanh | Ngôn ngữ -->
       <div class="settings-section settings-card-block">
-        <label class="settings-label" id="lblSettingVoice">Âm thanh (Chuông nhẹ & Giọng đọc):</label>
+        <label class="settings-label" id="lblSettingVoice">Âm thanh (Chuông nhẹ &amp; Giọng đọc):</label>
         <div class="settings-pair-row">
           <button type="button" id="btnToggleVoice" class="rounded-btn btn-green settings-toggle-btn">
             ĐANG BẬT
@@ -294,45 +295,6 @@
             🔔 Nghe thử
           </button>
         </div>
-      </div>
-
-      <div class="settings-section settings-card-block">
-        <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
-        <div class="settings-pair-row">
-          <button type="button" id="btnTogglePopup" class="rounded-btn btn-green settings-toggle-btn">
-            ĐANG BẬT
-          </button>
-          <button type="button" id="btnTestPopup" class="rounded-btn btn-default settings-sub-btn">
-            💬 Xem thử Popup
-          </button>
-        </div>
-      </div>
-
-      <div class="settings-dual-grid">
-        <div class="settings-section settings-mini-card">
-          <label class="settings-label" id="lblSettingFontSize">Cỡ chữ:</label>
-          <div class="scale-control-group">
-            <button type="button" id="btnFontDec" class="rounded-btn btn-default scale-step-btn" title="Giảm cỡ chữ">A−</button>
-            <button type="button" id="fontScaleVal" class="rounded-btn btn-default scale-val-badge" title="Nhấn để đặt lại 100%">100%</button>
-            <button type="button" id="btnFontInc" class="rounded-btn btn-default scale-step-btn" title="Tăng cỡ chữ">A+</button>
-          </div>
-        </div>
-
-        <div class="settings-section settings-mini-card">
-          <label class="settings-label" id="lblSettingUiScale">Kích thước UI:</label>
-          <div class="scale-control-group">
-            <button type="button" id="btnUiDec" class="rounded-btn btn-default scale-step-btn" title="Thu nhỏ giao diện">−</button>
-            <button type="button" id="uiScaleVal" class="rounded-btn btn-default scale-val-badge" title="Nhấn để đặt lại 100%">100%</button>
-            <button type="button" id="btnUiInc" class="rounded-btn btn-default scale-step-btn" title="Phóng to giao diện">+</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-section settings-inline-row">
-        <label class="settings-label" id="lblSettingTheme">Giao diện (Dark Mode):</label>
-        <button type="button" id="btnToggleTheme" class="rounded-btn btn-default settings-toggle-btn settings-theme-pill">
-          ☀️ Sáng (Kem Cozy)
-        </button>
       </div>
 
       <div class="settings-section settings-card-block">
@@ -350,24 +312,65 @@
         </div>
       </div>
 
-      <div class="settings-section settings-inline-row">
-        <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Windows:</label>
-        <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-pill-btn">
-          ĐANG BẬT
-        </button>
+      <!-- Hàng 2: Popup góc màn hình | Tài khoản J&T -->
+      <div class="settings-section settings-card-block">
+        <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
+        <div class="settings-pair-row">
+          <button type="button" id="btnTogglePopup" class="rounded-btn btn-green settings-toggle-btn">
+            ĐANG BẬT
+          </button>
+          <button type="button" id="btnTestPopup" class="rounded-btn btn-default settings-sub-btn">
+            💬 Xem thử Popup
+          </button>
+        </div>
       </div>
 
-      <div class="settings-section settings-inline-row">
-        <label class="settings-label" id="lblSettingJntAccount">Tài khoản J&amp;T Express:</label>
-        <button type="button" id="btnReconnectJnt" class="rounded-btn btn-default settings-pill-btn" title="Mở cửa sổ đăng nhập J&amp;T Express để lấy phiên làm việc mới và tự đồng bộ Cloud">
-          🔑 Đăng nhập J&amp;T
-        </button>
+      <div class="settings-section settings-card-block settings-jnt-card">
+        <div class="settings-jnt-head">
+          <label class="settings-label" id="lblSettingJntAccount">Tài khoản J&amp;T Express:</label>
+          <span class="jnt-status-badge" id="jntAccountStatusBadge">Đang kiểm tra...</span>
+        </div>
+        <div class="settings-jnt-action-row">
+          <button type="button" id="btnReconnectJnt" class="rounded-btn btn-default settings-sub-btn settings-jnt-full-btn" title="Mở cửa sổ đăng nhập J&amp;T Express">
+            Đăng nhập J&amp;T
+          </button>
+          <button type="button" id="btnLogoutJnt" class="rounded-btn btn-default settings-sub-btn btn-jnt-logout settings-jnt-full-btn hidden" title="Đăng xuất tài khoản J&amp;T khỏi máy này">
+            Đăng xuất
+          </button>
+        </div>
       </div>
 
-      <div class="settings-section settings-inline-row">
+      <!-- Hàng 3: Kích thước giao diện | Chế độ tối + Khởi động cùng Win -->
+      <div class="settings-section settings-card-block">
+        <label class="settings-label" id="lblSettingUiScale">Kích thước giao diện:</label>
+        <div class="scale-control-group scale-control-wide">
+          <button type="button" id="btnUiDec" class="rounded-btn btn-default scale-step-btn" title="Thu nhỏ giao diện">−</button>
+          <button type="button" id="uiScaleVal" class="rounded-btn btn-default scale-val-badge" title="Nhấn để đặt lại 100%">100%</button>
+          <button type="button" id="btnUiInc" class="rounded-btn btn-default scale-step-btn" title="Phóng to giao diện">+</button>
+        </div>
+      </div>
+
+      <div class="settings-dual-grid">
+        <div class="settings-section settings-mini-card">
+          <label class="settings-label" id="lblSettingTheme">Chế độ tối:</label>
+          <button type="button" id="btnToggleTheme" class="rounded-btn btn-default settings-toggle-btn settings-mini-action-btn">
+            ☀️ Sáng (Kem Cozy)
+          </button>
+        </div>
+
+        <div class="settings-section settings-mini-card">
+          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Win:</label>
+          <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-mini-action-btn">
+            ĐANG BẬT
+          </button>
+        </div>
+      </div>
+
+      <!-- Hàng 4 (Full 2 cột): Phiên bản + Cập nhật -->
+      <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.647</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.651</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
