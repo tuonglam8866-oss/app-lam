@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.632";
+const APP_FRONTEND_VERSION = "8.6.633";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -8468,7 +8468,7 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     const tong_don_mkt = stats_mkt_don[ten_mkt] || 0;
     const camps_mkt = (cached_fb_camps && cached_fb_camps[ten_mkt]) || [];
     if (btnMktViewCampInline) {
-      btnMktViewCampInline.textContent = camps_mkt.length > 0 ? `Xem Camp (${camps_mkt.length})` : "Xem Camp";
+      btnMktViewCampInline.textContent = camps_mkt.length > 0 ? `Xem ${camps_mkt.length} Camp` : "Xem Camp";
       btnMktViewCampInline.title = `Xem danh sách chiến dịch (Camp) đang chạy của ${ten_mkt}`;
       btnMktViewCampInline.classList.remove("hidden");
       btnMktViewCampInline.onclick = () => {
