@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.645";
+const APP_FRONTEND_VERSION = "8.6.646";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10540,6 +10540,10 @@ let exp_cp_date_start = "";
 let exp_cp_date_end = "";
 const STORAGE_KEY_EXP_CP_TEST = "applam_exp_cp_test_sp_v1";
 let exp_cp_test_codes = new Set();
+function get_active_exp_cp_test_codes() {
+  const chk = document.getElementById("chkExpCpHasTest");
+  return chk && chk.checked ? exp_cp_test_codes : new Set();
+}
 const exp_cp_test_mode = "merge"; // Luôn gộp vào 1 dòng SP TEST
 
 function get_exp_cp_month_key() {
@@ -11162,7 +11166,7 @@ function build_cp_xlsx_blob(report, opts = {}) {
   const totalCols = 7 + days.length * 4;
   const sec = prepare_cp_report_sections(
     report,
-    opts.testCodes instanceof Set ? opts.testCodes : exp_cp_test_codes,
+    opts.testCodes instanceof Set ? opts.testCodes : get_active_exp_cp_test_codes(),
     opts.testMode || exp_cp_test_mode
   );
 
@@ -11511,7 +11515,7 @@ function build_cp_sheet_html_and_tsv(report, opts = {}) {
   const days = report.days;
   const sec = prepare_cp_report_sections(
     report,
-    opts.testCodes instanceof Set ? opts.testCodes : exp_cp_test_codes,
+    opts.testCodes instanceof Set ? opts.testCodes : get_active_exp_cp_test_codes(),
     opts.testMode || exp_cp_test_mode
   );
   const startDt = parse_ymd_date(report.startYmd);
@@ -11669,6 +11673,9 @@ function open_export_cp_modal(mktName) {
   update_exp_cp_date_btn_ui();
   const testSearchEl = document.getElementById("expCpTestSearch");
   if (testSearchEl) testSearchEl.value = "";
+  const hasTestChk = document.getElementById("chkExpCpHasTest");
+  if (hasTestChk) hasTestChk.checked = false;
+  document.getElementById("expCpTestPanel")?.classList.add("hidden");
   load_exp_cp_test_for_current_month();
   refresh_exp_cp_spent_chips_for_range();
 
@@ -11708,7 +11715,7 @@ function init_export_cp_modal() {
   const renderSummary = (report) => {
     const el = document.getElementById("expCpSummaryRow");
     if (!el || !report) return;
-    const sec = prepare_cp_report_sections(report, exp_cp_test_codes, exp_cp_test_mode);
+    const sec = prepare_cp_report_sections(report, get_active_exp_cp_test_codes(), exp_cp_test_mode);
     const gSpend = Math.round(report.grandSpend);
     const gRev = Math.round(report.grandRevenue);
     const cpa = report.grandOrders > 0 ? Math.round(gSpend / report.grandOrders) : 0;
@@ -11768,6 +11775,14 @@ function init_export_cp_modal() {
   document.getElementById("btnExpCpDateRange")?.addEventListener("click", (e) => {
     e.stopPropagation();
     toggle_calendar_popup("exp_cp", e.currentTarget);
+  });
+
+  document.getElementById("chkExpCpHasTest")?.addEventListener("change", (e) => {
+    const checked = Boolean(e.currentTarget && e.currentTarget.checked);
+    document.getElementById("expCpTestPanel")?.classList.toggle("hidden", !checked);
+    if (checked) {
+      render_exp_cp_test_chips();
+    }
   });
 
   document.getElementById("expCpTestSearch")?.addEventListener("input", () => {

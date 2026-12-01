@@ -9034,3 +9034,28 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
     transparent 85%
   );
 }
+
+.export-cp-test-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4A2E1B;
+  padding: 2px 4px;
+  width: fit-content;
+}
+
+.export-cp-test-toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #6B3F22;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .export-cp-test-toggle-row {
+  color: #F3E5D4;
+}
