@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.639";
+const APP_FRONTEND_VERSION = "8.6.640";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14671,6 +14671,9 @@ function open_export_ship_modal() {
   if (typeof sync_vtp_token_with_cloud === "function") {
     sync_vtp_token_with_cloud().catch(() => {});
   }
+  if (typeof sync_jnt_token_with_cloud === "function") {
+    sync_jnt_token_with_cloud(false).catch(() => {});
+  }
 
   const prefs = read_exp_ship_prefs();
   _exp_ship_carrier = "vtp";
@@ -17304,25 +17307,16 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
 }
 
 async function ensure_jnt_live_token_on_switch(onStatusCb) {
-  const checkLive = async () => {
-    try {
-      const r = await fetch("/api/jnt-token-check");
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        return Boolean(d && d.ok && d.valid);
-      }
-    } catch (e) {}
-    return false;
-  };
-
-  await sync_jnt_token_with_cloud(false).catch(() => null);
-  if (await checkLive()) return true;
-
-  const pulled = await sync_jnt_token_with_cloud(true).catch(() => null);
-  if (pulled && pulled.updatedFromCloud && (await checkLive())) return true;
+  try {
+    const r = await fetch("/api/jnt-token-check");
+    if (r.ok) {
+      const d = await r.json().catch(() => null);
+      if (d && d.ok && d.valid) return true;
+    }
+  } catch (e) {}
 
   if (typeof onStatusCb === "function") {
-    try { onStatusCb("🔑 Chưa đăng nhập J&T Express — vui lòng đăng nhập ở cửa sổ vừa mở..."); } catch (e) {}
+    try { onStatusCb("Đang mở đăng nhập J&T Express..."); } catch (e) {}
   }
   const loginRes = await relogin_jnt_and_sync_cloud(false);
   return Boolean(loginRes && loginRes.ok);
@@ -18074,6 +18068,9 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
 function open_vtp_status_sync_modal() {
   const modal = document.getElementById("vtpStatusSyncModal");
   if (!modal) return;
+  if (typeof sync_jnt_token_with_cloud === "function") {
+    sync_jnt_token_with_cloud(false).catch(() => {});
+  }
   _sync_carrier = "vtp";
   _vtp_sync_filter = "all";
   const sIn = document.getElementById("vtpSyncSearchInput");
