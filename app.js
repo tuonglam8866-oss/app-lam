@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.604";
+const APP_FRONTEND_VERSION = "8.6.606";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -794,6 +794,7 @@ let last_return_rate_stats = {
 
 const LIST_MKT_FB = [
   { ten: "L\u00c2M", id: "act_1219584325802699" },
+  { ten: "TH.L\u00c2M", id: "act_1219584325802699" },
   { ten: "TH.L\u00c2M", id: "act_2795566000842055" },
   { ten: "PH\u00daC", id: "act_565886575873090" },
   { ten: "T\u00c2M", id: "act_611714185179363" },
@@ -801,6 +802,22 @@ const LIST_MKT_FB = [
   { ten: "D\u0168NG", id: "act_1333165132087237" },
   { ten: "D\u0168NG", id: "act_1761088481624922" },
 ];
+
+function xac_dinh_mkt_tu_camp_fb(actId, campName) {
+  const campUpper = String(campName || "").trim().toUpperCase();
+  const campNoDau = bo_dau_tieng_viet(campName).toUpperCase();
+  if (actId === "act_1333165132087237") {
+    if (campNoDau.includes("DUNG")) return "D\u0168NG";
+    if (campUpper.includes("LS")) return "SAN";
+    return null;
+  }
+  if (actId === "act_1219584325802699") {
+    if (/\bDTL\b/.test(campNoDau)) return "TH.L\u00c2M";
+    return "L\u00c2M";
+  }
+  const found = LIST_MKT_FB.find((m) => m.id === actId);
+  return found ? found.ten : null;
+}
 
 const TU_DIEN_PHAT_AM = {
   victora: "vích to ra",
@@ -1117,6 +1134,24 @@ const KNOWN_CODES_DEFAULT = [
   "DORIAN",
   "HOMER",
 ];
+
+// Ánh xạ tên sản phẩm viết sai thường gặp -> tên mã chuẩn
+const KNOWN_CODE_ALIASES = {
+  MONITA: "MONTIA",
+  PIANI: "PIANY",
+  CARTLON: "CARLTON",
+};
+
+function chuan_hoa_alias_ma_sp(code) {
+  const up = String(code || "").trim().toUpperCase();
+  if (!up) return "";
+  if (KNOWN_CODE_ALIASES[up]) return KNOWN_CODE_ALIASES[up];
+  const sortedAliases = Object.keys(KNOWN_CODE_ALIASES).sort((a, b) => b.length - a.length);
+  for (const alias of sortedAliases) {
+    if (up.includes(alias)) return KNOWN_CODE_ALIASES[alias];
+  }
+  return up;
+}
 
 const TU_KHOA_LOAI_BO = new Set([
   "GIÀY",
@@ -1907,7 +1942,12 @@ function trich_xuat_ten_mau_thong_minh(raw_text) {
 
   const sortedCodes = [...KNOWN_CODES].sort((a, b) => b.length - a.length);
   for (const code of sortedCodes) {
-    if (text_up.includes(code)) return code;
+    if (text_up.includes(code)) return chuan_hoa_alias_ma_sp(code);
+  }
+
+  const sortedAliases = Object.keys(KNOWN_CODE_ALIASES).sort((a, b) => b.length - a.length);
+  for (const alias of sortedAliases) {
+    if (text_up.includes(alias)) return KNOWN_CODE_ALIASES[alias];
   }
 
   const parts = text_up.split(/[-_\s/]+/);
@@ -2722,20 +2762,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
       effective_status,
     } = item;
     const ten_mau = trich_xuat_ten_mau_thong_minh(camp_name);
-    const campUpper = camp_name.toUpperCase();
-    const campNoDau = bo_dau_tieng_viet(camp_name).toUpperCase();
-
-    let targetMkt = null;
-    if (actId === "act_1333165132087237") {
-      if (campNoDau.includes("DUNG")) {
-        targetMkt = "D\u0168NG";
-      } else if (campUpper.includes("LS")) {
-        targetMkt = "SAN";
-      }
-    } else {
-      const found = LIST_MKT_FB.find((m) => m.id === actId);
-      if (found) targetMkt = found.ten;
-    }
+    const targetMkt = xac_dinh_mkt_tu_camp_fb(actId, camp_name);
 
     if (targetMkt && local_chi_tiet[targetMkt]) {
       local_chi_tiet[targetMkt][ten_mau] =
@@ -10570,17 +10597,7 @@ async function refresh_exp_cp_spent_chips_for_range() {
         const val = parseFloat(item.spend || 0) || 0;
         if (val <= 0) continue;
         const campName = String(item.campaign_name || "").trim();
-        const campUpper = campName.toUpperCase();
-        const campNoDau = bo_dau_tieng_viet(campName).toUpperCase();
-
-        let resolvedMkt = null;
-        if (actId === "act_1333165132087237") {
-          if (campNoDau.includes("DUNG")) resolvedMkt = "D\u0168NG";
-          else if (campUpper.includes("LS")) resolvedMkt = "SAN";
-        } else {
-          const found = LIST_MKT_FB.find((m) => m.id === actId);
-          if (found) resolvedMkt = found.ten;
-        }
+        const resolvedMkt = xac_dinh_mkt_tu_camp_fb(actId, campName);
         if (!resolvedMkt) continue;
         if (!isAllMkt && resolvedMkt !== mktName) continue;
 
@@ -10984,17 +11001,7 @@ async function fetch_daily_cp_report_data(mktName, startYmd, endYmd, onProgress)
           if (spend <= 0) continue;
           const campId = String(item.campaign_id || "").trim();
           const campName = String(item.campaign_name || "").trim();
-          const campUpper = campName.toUpperCase();
-          const campNoDau = bo_dau_tieng_viet(campName).toUpperCase();
-
-          let resolvedMkt = null;
-          if (actId === "act_1333165132087237") {
-            if (campNoDau.includes("DUNG")) resolvedMkt = "D\u0168NG";
-            else if (campUpper.includes("LS")) resolvedMkt = "SAN";
-          } else {
-            const found = LIST_MKT_FB.find((m) => m.id === actId);
-            if (found) resolvedMkt = found.ten;
-          }
+          const resolvedMkt = xac_dinh_mkt_tu_camp_fb(actId, campName);
           if (!resolvedMkt) continue;
           if (!isAllMkt && resolvedMkt !== mktName) continue;
 
