@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.646";
+const APP_FRONTEND_VERSION = "8.6.647";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -8720,8 +8720,8 @@ async function tai_va_cap_nhat_theo_ngay(
     document.getElementById("contentBox")?.classList.toggle("is-data-reloading", Boolean(on));
   };
 
-  // Nếu đã có dữ liệu Sheet và cache Ads trong 60s -> vẽ lại ngay lập tức không cần overlay xoay
-  if (!canReuseFb && !softMode && loadingOverlay) loadingOverlay.classList.remove("hidden");
+  // Dùng hiệu ứng dải sáng nhẹ thay cho bảng overlay che toàn màn hình
+  if (loadingOverlay) loadingOverlay.classList.add("hidden");
   if (!canReuseFb) setDashboardReloadBlur(true);
   if (btnRefresh) btnRefresh.disabled = true;
   if (refreshIcon) refreshIcon.classList.add("spinning");
@@ -10430,12 +10430,8 @@ window.addEventListener("DOMContentLoaded", async () => {
       if (lastSyncEl) lastSyncEl.textContent = "⏳ Đã có Wi-Fi, đang đồng bộ ngầm...";
       tai_va_cap_nhat_theo_ngay(false);
     } else {
-      const loadingOverlay = document.getElementById("loadingOverlay");
-      const loadingMainText = document.getElementById("loadingMainText");
-      const loadingSubText = document.getElementById("loadingSubText");
-      if (loadingOverlay) loadingOverlay.classList.remove("hidden");
-      if (loadingMainText) loadingMainText.textContent = "⏳ Đã có mạng Wi-Fi!";
-      if (loadingSubText) loadingSubText.textContent = "Đang đồng bộ tức thì Google Sheets & Ads...";
+      const lastSyncEl = document.getElementById("lastSyncText");
+      if (lastSyncEl) lastSyncEl.textContent = "⏳ Đã có mạng Wi-Fi, đang tải dữ liệu...";
       tai_va_cap_nhat_theo_ngay(true);
     }
   });
@@ -11527,7 +11523,7 @@ function build_cp_sheet_html_and_tsv(report, opts = {}) {
 
   const fmtInt = (n) => Math.round(n || 0);
   const fmtPct = (ratio) => `${(Math.round((ratio || 0) * 1000) / 10).toFixed(1)}%`;
-  const bd = "border:1px solid #333333;padding:4px 6px;font-family:Arial,sans-serif;font-size:10pt;";
+  const bd = "border:1px solid #333333;padding:4px 6px;font-family:Arial;font-size:10pt;color:#000000;";
 
   const htmlRows = [];
   const tsvRows = [];
