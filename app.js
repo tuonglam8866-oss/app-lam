@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.641";
+const APP_FRONTEND_VERSION = "8.6.645";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -8715,8 +8715,14 @@ async function tai_va_cap_nhat_theo_ngay(
   }
   let sheetRefreshOk = true;
 
+  const setDashboardReloadBlur = (on) => {
+    document.getElementById("badgeHolder")?.classList.toggle("is-data-reloading", Boolean(on));
+    document.getElementById("contentBox")?.classList.toggle("is-data-reloading", Boolean(on));
+  };
+
   // Nếu đã có dữ liệu Sheet và cache Ads trong 60s -> vẽ lại ngay lập tức không cần overlay xoay
   if (!canReuseFb && !softMode && loadingOverlay) loadingOverlay.classList.remove("hidden");
+  if (!canReuseFb) setDashboardReloadBlur(true);
   if (btnRefresh) btnRefresh.disabled = true;
   if (refreshIcon) refreshIcon.classList.add("spinning");
 
@@ -8859,6 +8865,7 @@ async function tai_va_cap_nhat_theo_ngay(
           auto_retry_timer = null;
         }
         if (loadingOverlay) loadingOverlay.classList.add("hidden");
+        setDashboardReloadBlur(false);
         if (btnRefresh) btnRefresh.disabled = false;
         if (refreshIcon) refreshIcon.classList.remove("spinning");
       }
@@ -8893,6 +8900,7 @@ async function tai_va_cap_nhat_theo_ngay(
     } else {
       // Sau 10 lần thử (~1 phút) nếu thật sự không có mạng thì mới ẩn blur để người dùng thao tác
       if (loadingOverlay) loadingOverlay.classList.add("hidden");
+      setDashboardReloadBlur(false);
       if (btnRefresh) btnRefresh.disabled = false;
       if (refreshIcon) refreshIcon.classList.remove("spinning");
       const lastSyncEl = document.getElementById("lastSyncText");
@@ -14988,9 +14996,19 @@ function init_export_ship_modal() {
 
   async function reload_orders_for_modals(btnEl) {
     const origHtml = btnEl ? btnEl.textContent : "";
+    const odWrap = document.getElementById("odTableWrapper");
+    const expBody = document.querySelector("#exportShipModal .export-ship-v2-body");
+    const odModalEl = document.getElementById("orderDetailModal");
+    const expModalEl = document.getElementById("exportShipModal");
+    if (odModalEl && !odModalEl.classList.contains("hidden") && odWrap) {
+      odWrap.classList.add("is-data-reloading");
+    }
+    if (expModalEl && !expModalEl.classList.contains("hidden") && expBody) {
+      expBody.classList.add("is-data-reloading");
+    }
     if (btnEl) {
       btnEl.disabled = true;
-      btnEl.textContent = "⏳ Đang tải...";
+      btnEl.textContent = "Đang tải...";
     }
     try {
       await tai_va_cap_nhat_theo_ngay(false, false, true);
@@ -15016,6 +15034,8 @@ function init_export_ship_modal() {
     } catch (err) {
       setStatus(`Lỗi tải lại dữ liệu: ${(err && err.message) || err}`, "error");
     } finally {
+      odWrap?.classList.remove("is-data-reloading");
+      expBody?.classList.remove("is-data-reloading");
       if (btnEl) {
         btnEl.disabled = false;
         btnEl.textContent = origHtml || "↻ Tải lại";
@@ -16999,6 +17019,7 @@ function render_vtp_sync_modal() {
   const isJt = _sync_carrier === "jt";
   document.getElementById("btnSyncCarrierVtp")?.classList.toggle("active", !isJt);
   document.getElementById("btnSyncCarrierJt")?.classList.toggle("active", isJt);
+  document.querySelector("#vtpStatusSyncModal .vtp-sync-hgrid")?.classList.toggle("is-data-reloading", Boolean(_vtp_sync_busy));
   if (excelPickBtn) excelPickBtn.classList.toggle("hidden", isJt);
 
   const items = _vtp_sync_state.changedItems || [];
