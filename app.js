@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.606";
+const APP_FRONTEND_VERSION = "8.6.614";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3707,18 +3707,58 @@ function hien_thi_bang_chuc_mung_cap_nhat(version) {
 // ==============================================================
 // HIỂN THỊ TOAST COPY & POPUP GÓC MÀN HÌNH
 // ==============================================================
+async function copy_to_clipboard_native_first(text, html = "") {
+  const plain = String(text ?? "");
+  const rich = String(html ?? "");
+  if (window.location.protocol.startsWith("http")) {
+    try {
+      const r = await fetch("/api/clipboard-copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: plain, html: rich }),
+      });
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        if (d && d.ok) return { ok: true, rich: Boolean(rich) };
+      }
+    } catch (e) {}
+  }
+  if (rich && navigator.clipboard && typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([rich], { type: "text/html" }),
+          "text/plain": new Blob([plain], { type: "text/plain" }),
+        }),
+      ]);
+      return { ok: true, rich: true };
+    } catch (eClip) {}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(plain);
+      return { ok: true, rich: false };
+    } catch (eTxt) {}
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = plain;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const okExec = document.execCommand("copy");
+    document.body.removeChild(ta);
+    if (okExec) return { ok: true, rich: false };
+  } catch (eExec) {}
+  return { ok: false, rich: false };
+}
+
 async function show_toast_copy(text_to_copy, message, x, y) {
   if (text_to_copy !== null && text_to_copy !== undefined && text_to_copy !== "") {
-    try {
-      await navigator.clipboard.writeText(String(text_to_copy));
-    } catch (e) {
-      const ta = document.createElement("textarea");
-      ta.value = String(text_to_copy);
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
+    await copy_to_clipboard_native_first(String(text_to_copy));
   }
 
   const toast = document.getElementById("cursorToast");
@@ -7877,27 +7917,8 @@ function focus_od_table_grid() {
 async function copy_od_sheet_selection() {
   const tsv = get_od_sheet_selection_tsv();
   if (!tsv) return false;
-  let ok = false;
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(tsv);
-      ok = true;
-    }
-  } catch (e) {}
-  if (!ok) {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = tsv;
-      ta.style.position = "fixed";
-      ta.style.left = "-9999px";
-      ta.style.top = "0";
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      ok = document.execCommand("copy");
-      document.body.removeChild(ta);
-    } catch (e2) {}
-  }
+  const res = await copy_to_clipboard_native_first(tsv);
+  const ok = res.ok;
   if (ok) {
     show_od_copy_feedback();
   }
@@ -11753,32 +11774,9 @@ function init_export_cp_modal() {
       const report = await fetch_daily_cp_report_data(_exp_cp_current_mkt, range.st, range.en, (p, m) => setStatus(p, m, "loading"));
       renderSummary(report);
       const { html, tsv } = build_cp_sheet_html_and_tsv(report);
-      let copiedRich = false;
-      if (navigator.clipboard && typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
-        try {
-          await navigator.clipboard.write([
-            new ClipboardItem({
-              "text/html": new Blob([html], { type: "text/html" }),
-              "text/plain": new Blob([tsv], { type: "text/plain" }),
-            }),
-          ]);
-          copiedRich = true;
-        } catch (eClip) {}
-      }
-      if (!copiedRich) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(tsv);
-        } else {
-          const ta = document.createElement("textarea");
-          ta.value = tsv;
-          ta.style.position = "fixed";
-          ta.style.opacity = "0";
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          document.body.removeChild(ta);
-        }
-      }
+      const copyRes = await copy_to_clipboard_native_first(tsv, html);
+      if (!copyRes.ok) throw new Error("Không ghi được vào Clipboard");
+      const copiedRich = copyRes.rich;
       setStatus(
         100,
         copiedRich
@@ -14115,11 +14113,15 @@ function refresh_export_ship_preview() {
   const vtpXmgEl = document.getElementById("expShipVtpXmg");
   const vtpXmg = vtpXmgEl ? Boolean(vtpXmgEl.checked) : true;
 
+  const isJt = _exp_ship_carrier === "jt";
   let filteredOrders = get_exp_ship_base_orders_by_date().filter((o) => {
     const tagNorm = bo_dau_tieng_viet(get_exp_ship_order_tag(o) || "")
       .toUpperCase()
       .replace(/\s+/g, " ")
       .trim();
+    if (isJt) {
+      return tagNorm === "LEN APP JT" || tagNorm === "LEN APPJT";
+    }
     return tagNorm === "LEN APP VTP" || tagNorm === "LEN APPVTP";
   });
 
@@ -14136,7 +14138,17 @@ function refresh_export_ship_preview() {
   _exp_ship_last_prepared = prep;
 
   const srcBadge = document.getElementById("expShipSourceBadge");
-  if (srcBadge) srcBadge.textContent = `${prep.totalSource} ĐƠN TAG LÊN APP VTP`;
+  if (srcBadge) srcBadge.textContent = `${prep.totalSource} ${isJt ? "ĐƠN TAG LÊN APP JT" : "ĐƠN TAG LÊN APP VTP"}`;
+  const titleEl = document.getElementById("expShipModalTitle");
+  if (titleEl) titleEl.textContent = isJt ? "LÊN ĐƠN J&T EXPRESS" : "LÊN ĐƠN VIETTEL POST";
+  const subEl = document.getElementById("expShipModalSubtitle");
+  if (subEl) {
+    subEl.textContent = isJt
+      ? "Chuẩn hóa SĐT • Map Tỉnh/Huyện/Xã J&T • Tự ghi MVĐ & Phí Ship"
+      : "Chuẩn hóa SĐT • Đổi địa chỉ mới 2025 → 3 cấp cũ VTP • Tự ghi MVĐ & Phí Ship";
+  }
+  document.getElementById("btnCarrierTabVtp")?.classList.toggle("active", !isJt);
+  document.getElementById("btnCarrierTabJt")?.classList.toggle("active", isJt);
   const readyBadge = document.getElementById("expShipReadyBadge");
   if (readyBadge) readyBadge.textContent = `${prep.rows.length} đơn xuất`;
 
@@ -14206,8 +14218,9 @@ function refresh_export_ship_preview() {
   const xmgWrap = document.getElementById("expShipVtpXmgWrap");
   if (xmgWrap) xmgWrap.classList.toggle("hidden", _exp_ship_carrier !== "vtp");
   const isVtp = _exp_ship_carrier === "vtp";
+  const isJtMode = _exp_ship_carrier === "jt";
   const actionsBar = document.getElementById("expShipActionsBar");
-  if (actionsBar) actionsBar.classList.toggle("is-vtp", isVtp);
+  if (actionsBar) actionsBar.classList.toggle("is-vtp", isVtp || isJtMode);
   const pushVtpBtn = document.getElementById("btnDoPushVtpApi");
   if (pushVtpBtn) {
     pushVtpBtn.classList.toggle("hidden", !isVtp);
@@ -14223,16 +14236,31 @@ function refresh_export_ship_preview() {
         : "🚀 Đẩy đơn thẳng Viettel Post";
     }
   }
+  const pushJtBtn = document.getElementById("btnDoPushJtApi");
+  if (pushJtBtn) {
+    pushJtBtn.classList.toggle("hidden", !isJtMode);
+    const hasWarnings = prep.warnings.length > 0;
+    pushJtBtn.disabled = prep.rows.length === 0 || hasWarnings;
+    pushJtBtn.title = hasWarnings
+      ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn J&T`
+      : "Đẩy đơn trực tiếp lên J&T Express qua Token";
+    const spanEl = pushJtBtn.querySelector("span");
+    if (spanEl) {
+      spanEl.textContent = hasWarnings
+        ? `🔒 Cần xử lý hết ${prep.warnings.length} đơn lỗi trước khi đẩy`
+        : "🚀 Đẩy đơn thẳng J&T Express";
+    }
+  }
 
   const b1 = document.getElementById("btnDoExportShipXlsx");
   const b2 = document.getElementById("btnDoExportShipCopy");
   const disabled = prep.rows.length === 0;
   if (b1) {
-    b1.classList.toggle("hidden", isVtp);
+    b1.classList.toggle("hidden", isVtp || isJtMode);
     b1.disabled = disabled;
   }
   if (b2) {
-    b2.classList.toggle("hidden", isVtp);
+    b2.classList.toggle("hidden", isVtp || isJtMode);
     b2.disabled = disabled;
   }
 }
@@ -14920,41 +14948,7 @@ function init_export_ship_modal() {
       }
 
       // Tự động ghi Mã vận đơn + Phí Ship lên Google Sheet (giữ nguyên tag)
-      let sheetSyncMsg = "";
-      if (createdMvdItems.length > 0) {
-        const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
-        if (apiKey) {
-          try {
-            if (btn) btn.textContent = "⏳ Đang ghi MVĐ lên Sheet...";
-            const gsUrl = build_apps_script_url("mode=update_mvd");
-            const gsResp = await fetch(gsUrl, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({
-                mode: "update_mvd",
-                key: apiKey,
-                autoMarkSent: false,
-                items: createdMvdItems,
-              }),
-              redirect: "follow",
-            });
-            const gsJson = gsResp.ok ? await gsResp.json().catch(() => null) : null;
-            if (gsJson && gsJson.ok) {
-              sheetSyncMsg = ` • Đã tự ghi ${gsJson.updated}/${createdMvdItems.length} MVĐ + Phí Ship lên Sheet`;
-              await tai_va_cap_nhat_theo_ngay(false, false, true).catch(() => {});
-              if (current_od_mode === "all_table" && typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function") {
-                current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
-                if (typeof apply_od_filters_and_render === "function") apply_od_filters_and_render(false);
-              }
-              refresh_export_ship_preview();
-            } else {
-              sheetSyncMsg = ` • Chưa ghi được MVĐ lên Sheet (${(gsJson && gsJson.error) || "HTTP " + gsResp.status})`;
-            }
-          } catch (gsErr) {
-            sheetSyncMsg = ` • Lỗi ghi MVĐ lên Sheet: ${(gsErr && gsErr.message) || gsErr}`;
-          }
-        }
-      }
+      const sheetSyncMsg = await luu_mvd_len_sheet_sau_day_don(createdMvdItems, btn);
 
       if (okList.length > 0 && failList.length === 0) {
         const shortSuffix = okList.length <= 2 ? ` (${okList.join(" • ")})` : "";
@@ -14982,6 +14976,58 @@ function init_export_ship_modal() {
     }
   };
 
+  async function luu_mvd_len_sheet_sau_day_don(createdMvdItems, btn) {
+    if (!Array.isArray(createdMvdItems) || createdMvdItems.length === 0) return "";
+    const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
+    if (!apiKey) return "";
+    try {
+      if (btn) btn.textContent = "⏳ Đang ghi MVĐ lên Sheet...";
+      const gsUrl = build_apps_script_url("mode=update_mvd");
+      const gsResp = await fetch(gsUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          mode: "update_mvd",
+          key: apiKey,
+          autoMarkSent: false,
+          items: createdMvdItems,
+        }),
+        redirect: "follow",
+      });
+      const gsJson = gsResp.ok ? await gsResp.json().catch(() => null) : null;
+      if (gsJson && gsJson.ok) {
+        await tai_va_cap_nhat_theo_ngay(false, false, true).catch(() => {});
+        if (current_od_mode === "all_table" && typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function") {
+          current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
+          if (typeof apply_od_filters_and_render === "function") apply_od_filters_and_render(false);
+        }
+        refresh_export_ship_preview();
+        return ` • Đã tự ghi ${gsJson.updated}/${createdMvdItems.length} MVĐ + Phí Ship lên Sheet`;
+      }
+      return ` • Chưa ghi được MVĐ lên Sheet (${(gsJson && gsJson.error) || "HTTP " + gsResp.status})`;
+    } catch (gsErr) {
+      return ` • Lỗi ghi MVĐ lên Sheet: ${(gsErr && gsErr.message) || gsErr}`;
+    }
+  }
+
+  document.getElementById("btnCarrierTabVtp")?.addEventListener("click", () => {
+    if (_exp_ship_carrier === "vtp") return;
+    _exp_ship_carrier = "vtp";
+    const wEl = document.getElementById("expShipWeight");
+    if (wEl) {
+      const prefs = read_exp_ship_prefs();
+      wEl.value = String(prefs.unitWeight || 1000);
+    }
+    refresh_export_ship_preview();
+  });
+  document.getElementById("btnCarrierTabJt")?.addEventListener("click", () => {
+    if (_exp_ship_carrier === "jt") return;
+    _exp_ship_carrier = "jt";
+    const wEl = document.getElementById("expShipWeight");
+    if (wEl) wEl.value = "2000";
+    refresh_export_ship_preview();
+  });
+
   // Khóa đồng bộ ngay khi bấm: tránh bấm đúp / giữ phím tạo 2-3 đơn VTP trùng nhau
   let _vtp_push_inflight = false;
   document.getElementById("btnDoPushVtpApi")?.addEventListener("click", async () => {
@@ -14993,6 +15039,343 @@ function init_export_ship_modal() {
       await _do_push_vtp_api_impl();
     } finally {
       _vtp_push_inflight = false;
+      if (b) b.disabled = false;
+    }
+  });
+
+  const _jnt_region_cache = new Map();
+  async function fetch_jnt_region_list(level, parentId) {
+    const key = `${level}|${parentId}`;
+    if (_jnt_region_cache.has(key)) return _jnt_region_cache.get(key);
+    const resp = await fetch("/api/jnt-proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: `/api/region/list?level=${encodeURIComponent(String(level))}&id=${encodeURIComponent(String(parentId))}&dataType=2`,
+        method: "GET",
+      }),
+    });
+    const json = await resp.json().catch(() => null);
+    const list = json && json.code === 1 && Array.isArray(json.data) ? json.data : [];
+    if (list.length > 0) _jnt_region_cache.set(key, list);
+    return list;
+  }
+
+  function norm_jnt_geo_name(raw, kind) {
+    let s = norm_vn_geo_fuzzy(String(raw || "").replace(/-[A-Z0-9]{4,}$/i, ""));
+    if (kind === "prov") {
+      s = s.replace(/^(tinh|thanh pho|tp)\s+/i, "");
+    } else if (kind === "dist") {
+      s = s.replace(/^(quan|huyen|thi xa|thanh pho|tp)\s+/i, "");
+    } else if (kind === "ward") {
+      s = s.replace(/^(phuong|xa|thi tran)\s+/i, "");
+    }
+    return s.trim();
+  }
+
+  function match_jnt_region_item(list, targetRaw, kind) {
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const t = norm_jnt_geo_name(targetRaw, kind);
+    if (!t) return null;
+    let hit = list.find((it) => norm_jnt_geo_name(it.label, kind) === t);
+    if (!hit) {
+      hit = list.find((it) => {
+        const c = norm_jnt_geo_name(it.label, kind);
+        return c && (c.includes(t) || t.includes(c));
+      });
+    }
+    return hit || null;
+  }
+
+  async function resolve_jnt_region_ids(provName, distName, wardName) {
+    const provs = await fetch_jnt_region_list(1, 0);
+    const pHit = match_jnt_region_item(provs, provName, "prov");
+    if (!pHit) return null;
+    const dists = await fetch_jnt_region_list(2, pHit.value);
+    const dHit = match_jnt_region_item(dists, distName, "dist");
+    if (!dHit) return null;
+    const wards = await fetch_jnt_region_list(3, dHit.value);
+    let wHit = match_jnt_region_item(wards, wardName, "ward");
+    if (!wHit && wards.length > 0) wHit = wards[0];
+    if (!wHit) return null;
+    return { prov: pHit, dist: dHit, ward: wHit };
+  }
+
+  async function ensure_jnt_token_interactive() {
+    return await ensure_jnt_token_ready();
+  }
+
+  const _do_push_jt_api_impl = async () => {
+    const prep = _exp_ship_last_prepared;
+    if (!prep || !prep.rows || prep.rows.length === 0) return;
+    if (prep.warnings && prep.warnings.length > 0) {
+      setStatus(
+        `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra (bấm ✨ AI sửa địa chỉ chuẩn) trước khi đẩy J&T.`,
+        "error"
+      );
+      return;
+    }
+    const btn = document.getElementById("btnDoPushJtApi");
+    const hasToken = await ensure_jnt_token_interactive();
+    if (!hasToken) {
+      setStatus("Chưa có Token J&T Express.", "error");
+      return;
+    }
+
+    const origText = btn ? btn.textContent : "";
+    if (btn) btn.disabled = true;
+    try {
+      if (btn) btn.textContent = "⏳ Đang lấy kho gửi J&T...";
+      const mailResp = await fetch("/api/jnt-proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: "/api/address/mailing/page",
+          method: "POST",
+          payload: { current: 1, size: 50 },
+        }),
+      });
+      const mailData = await mailResp.json().catch(() => null);
+      const mailList =
+        mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
+          ? mailData.data.records
+          : [];
+      if (mailList.length === 0) {
+        setStatus(`Không lấy được kho gửi J&T: ${(mailData && mailData.msg) || "Kiểm tra lại Token J&T (có thể đã hết hạn)"}`, "error");
+        return;
+      }
+      const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
+      const sender =
+        mailList.find((x) => Number(x.defaultAddress) === 1) ||
+        mailList.find((x) => String(x.contacts || "").replace(/\D/g, "") === senderPhone) ||
+        mailList[0];
+
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const now = new Date();
+      const ymdToday = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      const startPick = `${ymdToday} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+      const endPick = `${ymdToday} 23:59:59`;
+
+      const pushedKeyOf = (r) => `${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
+      const okList = [];
+      const createdMvdItems = [];
+      const failList = [];
+      for (let i = 0; i < prep.rows.length; i++) {
+        const r = prep.rows[i];
+        if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${prep.rows.length}...`;
+        const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
+        if (!reg) {
+          failList.push(`${r.name}: Không map được khu vực J&T (${r.province} / ${r.district} / ${r.ward})`);
+          continue;
+        }
+        const weightKgNum = Math.max(0.1, Math.round(((Number(r.weightGram) || (2000 * (Number(r.qty) || 1))) / 1000) * 100) / 100);
+        const weightKg = String(weightKgNum);
+        const itemNameStr = String(r.itemName || "GIÀY").slice(0, 240);
+        const codNum = Math.max(0, Math.round(Number(r.cod) || 0));
+        const codStr = String(codNum);
+
+        // Gọi API tính cước chính thức theo tài khoản J&T
+        const feeResp = await fetch("/api/jnt-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: "/api/order/pre/calculateFee/v2",
+            method: "POST",
+            payload: {
+              couponCode: "",
+              startDestinationArea: {
+                provinceId: String(sender.provId || ""),
+                cityId: String(sender.cityId || ""),
+                districtId: String(sender.areaId || ""),
+              },
+              endDestinationArea: {
+                provinceId: Number(reg.prov.value),
+                cityId: Number(reg.dist.value),
+                districtId: Number(reg.ward.value),
+              },
+              crossOriginDestinationArea: null,
+              productTypeCode: "1",
+              goodsTypeCode: "bm000010",
+              number: weightKgNum,
+              codMoney: codNum,
+              insuredFee: 0,
+              otherFee: 0,
+              smMode: 2,
+            },
+          }),
+        });
+        const feeJson = await feeResp.json().catch(() => null);
+        const feeData = feeJson && feeJson.code === 1 && feeJson.data ? feeJson.data : null;
+        const jtFeeVal = feeData ? Math.round(Number(feeData.taxAfterFee || feeData.totalFreight || 0)) : 0;
+        const jtPreTax = feeData ? Number(feeData.totalFreight || feeData.standardTotalFreight || feeData.cost || 0) : 0;
+        const jtStdVal = feeData ? Number(feeData.standardTotalFreight || feeData.cost || jtPreTax) : 0;
+        const jtCodFee = feeData && feeData.codFee != null ? String(feeData.codFee) : "0";
+        if (!feeData || jtFeeVal <= 0) {
+          failList.push(`${r.name}: Không tính được cước phí J&T (${(feeJson && feeJson.msg) || "kiểm tra khu vực/trọng lượng"})`);
+          continue;
+        }
+        const payload = {
+          createBy: 0,
+          createByCode: "",
+          createByName: "",
+          orderSourceCode: "",
+          orderSourceName: "",
+          orderTypeCode: 2,
+          dispatchCode: "03",
+          dispatchName: "",
+          paidModeCode: "PP_PM",
+          paidModeName: "PP_PM",
+          paymentModeCode: "PP_PM",
+          paymentModeName: "PP_PM",
+          goodsTypeName: "HÀNG HÓA",
+          goodsTypeCode: "bm000010",
+          senderAreaId: String(sender.areaId || ""),
+          senderAreaName: String(sender.area || ""),
+          senderCityId: String(sender.cityId || ""),
+          senderCityName: String(sender.city || ""),
+          senderDetailedAddress: String(sender.address || ""),
+          senderMobilePhone: String(sender.contacts || ""),
+          senderName: String(sender.name || ""),
+          senderProvinceId: String(sender.provId || ""),
+          senderProvinceName: String(sender.prov || ""),
+          senderStreet: String(sender.street || ""),
+          senderTownship: "",
+          customerCode: "",
+          customerOrderId: String(r.orderCode || ""),
+          houseNumber: "",
+          receiverAreaId: Number(reg.ward.value),
+          receiverAreaName: String(reg.ward.label || ""),
+          receiverCityId: Number(reg.dist.value),
+          receiverCityName: String(reg.dist.label || ""),
+          receiverDetailedAddress: String(r.addr || ""),
+          receiverMobilePhone: String(r.phone || ""),
+          receiverName: String(r.name || ""),
+          receiverProvinceId: Number(reg.prov.value),
+          receiverProvinceName: String(reg.prov.label || ""),
+          bestPickTimeEnd: endPick,
+          bestPickTimeStart: startPick,
+          expressTypeCode: "1",
+          expressTypeName: "EXPRESS",
+          codFee: jtCodFee,
+          declaredValue: 0,
+          imageUrl: "",
+          insured: "0",
+          insuredValue: 0,
+          otherFee: 0,
+          appointmentPickupDate: null,
+          sendCode: "1",
+          sendName: "上门取件",
+          goodsName: itemNameStr,
+          packageHigh: null,
+          packageLength: null,
+          packageWide: null,
+          packageTotalWeight: weightKg,
+          packateVolume: 0,
+          isPartialReceipt: 0,
+          codMoney: codStr,
+          standardValue: jtStdVal,
+          totalFreight: String(jtPreTax),
+          amountAfterTax: jtFeeVal,
+          packageNumber: 1,
+          remarks: r.note ? JSON.stringify([String(r.note)]) : "[]",
+          packageImageUrl: "",
+          orderMarksForValueAddedServices: [],
+          isCallBeforeReturn: 2,
+          isStayWarehouse: 0,
+          stayWarehouseDays: 1,
+          isExchange: 0,
+          items: [
+            {
+              chineseName: itemNameStr,
+              englishName: "",
+              extendFields: "",
+              goodsDesc: "",
+              goodsName: itemNameStr,
+              goodsNumber: String(Math.max(1, Number(r.qty) || 1)),
+              goodsTypeName: "HÀNG HÓA",
+              goodsUrl: "",
+              goodsValue: codStr,
+              goodsWeight: weightKg,
+              id: "",
+              inputTime: "",
+              insuredAmount: 0,
+              isDelete: 0,
+              orderId: 0,
+              pricecurrency: "",
+              remarks: "",
+            },
+          ],
+        };
+
+        const addResp = await fetch("/api/jnt-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: "/api/order/add", method: "POST", payload }),
+        });
+        const cd = await addResp.json().catch(() => null);
+        const wbNo =
+          cd && cd.code === 1 && cd.data
+            ? typeof cd.data === "string"
+              ? cd.data.trim()
+              : String(cd.data.waybillId || cd.data.waybillNo || cd.data.billCode || cd.data.logisticNo || "").trim()
+            : "";
+        if (wbNo) {
+          const shipFeeVal = Math.round(Number((cd.data && (cd.data.amountAfterTax || cd.data.totalFreight)) || jtFeeVal));
+          mark_vtp_row_pushed(pushedKeyOf(r));
+          okList.push(`${r.name}: ${wbNo}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}`);
+          let ymdDate = "";
+          const dm = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (dm) ymdDate = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
+          else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDate = String(r.orderDateYmd).slice(0, 10);
+          createdMvdItems.push({
+            mvd: wbNo,
+            sdt: r.phone,
+            name: r.name,
+            orderDate: ymdDate,
+            shipFee: shipFeeVal,
+          });
+        } else {
+          failList.push(`${r.name}: ${(cd && (cd.msg || cd.message)) || "Lỗi tạo đơn J&T"}`);
+        }
+      }
+
+      const sheetSyncMsg = await luu_mvd_len_sheet_sau_day_don(createdMvdItems, btn);
+      if (okList.length > 0 && failList.length === 0) {
+        const shortSuffix = okList.length <= 2 ? ` (${okList.join(" • ")})` : "";
+        setStatus(`✅ Đẩy thành công ${okList.length}/${prep.rows.length} đơn J&T${sheetSyncMsg}${shortSuffix}`, "done");
+      } else if (okList.length > 0) {
+        const previewFail =
+          failList.length <= 2
+            ? failList.join(" | ")
+            : `${failList.slice(0, 2).join(" | ")} … (+${failList.length - 2} lỗi khác)`;
+        setStatus(`⚠️ J&T thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}: ${previewFail}`, "error");
+      } else {
+        const previewFail =
+          failList.length <= 2
+            ? failList.join(" | ")
+            : `${failList.slice(0, 2).join(" | ")} … (+${failList.length - 2} lỗi khác)`;
+        setStatus(`❌ Không đẩy được đơn J&T nào: ${previewFail}`, "error");
+      }
+    } catch (err) {
+      setStatus(`Lỗi đẩy đơn J&T: ${(err && err.message) || err}`, "error");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText || "🚀 Đẩy đơn thẳng J&T Express";
+      }
+    }
+  };
+
+  let _jnt_push_inflight = false;
+  document.getElementById("btnDoPushJtApi")?.addEventListener("click", async () => {
+    if (_jnt_push_inflight) return;
+    _jnt_push_inflight = true;
+    const b = document.getElementById("btnDoPushJtApi");
+    if (b) b.disabled = true;
+    try {
+      await _do_push_jt_api_impl();
+    } finally {
+      _jnt_push_inflight = false;
       if (b) b.disabled = false;
     }
   });
@@ -15040,18 +15423,8 @@ function init_export_ship_modal() {
     }
     try {
       const tsv = build_ship_tsv(_exp_ship_carrier, prep.rows);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(tsv);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = tsv;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
+      const copyRes = await copy_to_clipboard_native_first(tsv);
+      if (!copyRes.ok) throw new Error("Không ghi được vào Clipboard");
       setStatus(`Đã copy ${prep.rows.length} đơn! Vào file Excel mẫu rồi nhấn Ctrl+V.`, "done");
     } catch (err) {
       setStatus(`Lỗi copy dữ liệu: ${(err && err.message) || err}`, "error");
@@ -15908,34 +16281,55 @@ function get_vtp_sync_category(tag) {
   return "shipping";
 }
 
+let _sync_carrier = "vtp";
+
 function render_vtp_sync_modal() {
   const listEl = document.getElementById("vtpSyncPreviewList");
   const kpiEl = document.getElementById("vtpSyncKpiRow");
   const breakdownEl = document.getElementById("vtpSyncBreakdown");
   const badgeEl = document.getElementById("vtpSyncSourceBadge");
+  const titleEl = document.getElementById("vtpSyncModalTitle");
+  const subEl = document.getElementById("vtpSyncModalSubtitle");
   const chipEl = document.getElementById("vtpSyncReadyChip");
   const commitBtn = document.getElementById("btnDoCommitVtpSync");
+  const scanBtn = document.getElementById("btnVtpSyncScan");
+  const excelPickBtn = document.getElementById("btnSyncVtpExcelPick");
+
+  const isJt = _sync_carrier === "jt";
+  document.getElementById("btnSyncTabVtp")?.classList.toggle("active", !isJt);
+  document.getElementById("btnSyncTabJt")?.classList.toggle("active", isJt);
+  if (excelPickBtn) excelPickBtn.classList.toggle("hidden", isJt);
 
   const items = _vtp_sync_state.changedItems || [];
   const counts = _vtp_sync_state.counts || {};
   const isCommitted = Boolean(_vtp_sync_state.committed);
   const excelMeta = _vtp_sync_state.excelMeta || null;
+  const isJntSource = isJt || _vtp_sync_state.sourceType === "jnt";
+  const carrierLabel = isJntSource ? "J&T" : "VTP";
   const okCount = counts["GIAO THÀNH CÔNG"] || 0;
   const returnCount = (counts["ĐÃ HOÀN"] || 0) + (counts["ĐÃ TRẢ"] || 0) + (counts["ĐANG CHUYỂN HOÀN"] || 0) + (counts["ĐÃ DUYỆT HOÀN"] || 0) + (counts["GIAO 1 PHẦN"] || 0);
 
+  if (titleEl) {
+    titleEl.textContent = isJntSource ? "UPDATE TRẠNG THÁI ĐƠN J&T EXPRESS" : "UPDATE TRẠNG THÁI ĐƠN VIETTEL POST";
+  }
+  if (subEl) {
+    subEl.textContent = isJntSource
+      ? "Quét trạng thái trực tiếp từ J&T Express • Tự chọn đúng tag cột N Google Sheet"
+      : "Quét trạng thái trực tiếp từ Viettel Post • Tự chọn đúng tag cột N (hoặc nạp Excel VTP)";
+  }
   if (badgeEl) {
     badgeEl.textContent = excelMeta
-      ? `EXCEL: ${excelMeta.totalRows} ĐƠN (${excelMeta.matchedCount} KHỚP)`
-      : "EXCEL VTP";
+      ? `EXCEL VTP: ${excelMeta.totalRows} ĐƠN`
+      : `${carrierLabel} API: ${_vtp_sync_state.totalChecked || 0} ĐƠN`;
   }
   if (chipEl) chipEl.textContent = isCommitted ? `Đã ghi ${items.length} đơn` : `${items.length} đơn đổi`;
 
   if (kpiEl) {
     kpiEl.innerHTML =
       `<div class="export-cp-kpi-card">` +
-      `<span class="export-cp-kpi-label">ĐỌC FILE EXCEL</span>` +
-      `<span class="export-cp-kpi-val">${excelMeta ? excelMeta.totalRows : 0} đơn</span>` +
-      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : "Chưa chọn file"}</span>` +
+      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : `QUÉT ${carrierLabel} API`}</span>` +
+      `<span class="export-cp-kpi-val">${excelMeta ? excelMeta.totalRows : (_vtp_sync_state.totalChecked || 0)} đơn</span>` +
+      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : `${items.length} đơn có thay đổi`}</span>` +
       `</div>` +
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">${isCommitted ? "ĐÃ CẬP NHẬT" : "CẦN CẬP NHẬT"}</span>` +
@@ -15976,17 +16370,26 @@ function render_vtp_sync_modal() {
     }
   }
 
+  if (scanBtn) {
+    scanBtn.disabled = _vtp_sync_busy;
+  }
+  if (excelPickBtn) {
+    excelPickBtn.disabled = _vtp_sync_busy;
+  }
+
   if (commitBtn) {
-    commitBtn.disabled = _vtp_sync_busy;
+    const canCommit = !_vtp_sync_busy && _vtp_sync_state.scanned && items.length > 0 && !isCommitted;
+    commitBtn.disabled = !canCommit;
+    commitBtn.classList.toggle("export-ship-btn-jt-api", isJntSource);
     const sp = commitBtn.querySelector("span");
     if (sp) {
       sp.textContent = _vtp_sync_busy
-        ? "⏳ Đang đọc Excel & cập nhật lên Google Sheet..."
+        ? `⏳ Đang xử lý đơn ${carrierLabel}...`
         : isCommitted
-          ? "✅ Chọn file Excel VTP khác & Cập nhật Sheet"
+          ? `✅ Đã cập nhật ${items.length} đơn ${carrierLabel} lên Sheet`
           : items.length > 0
-            ? `✅ Chọn Excel VTP & Cập nhật lên Sheet (${items.length} đơn dự kiến)`
-            : "✅ Chọn Excel VTP & Cập nhật lên Sheet";
+            ? `✅ Cập nhật ${items.length} đơn ${carrierLabel} lên Sheet`
+            : `✅ Không có đơn ${carrierLabel} cần cập nhật`;
     }
   }
 
@@ -16038,10 +16441,15 @@ function render_vtp_sync_modal() {
       .map((it) => {
         const oldCls = typeof get_status_pill_cls === "function" ? get_status_pill_cls(it.oldStatus) : "pill-status-default";
         const newCls = typeof get_status_pill_cls === "function" ? get_status_pill_cls(it.status) : "pill-status-default";
+        const carrierTag = it.carrier === "jnt"
+          ? `<span class="vtp-sync-carrier-tag is-jnt">J&amp;T</span>`
+          : it.carrier === "vtp"
+            ? `<span class="vtp-sync-carrier-tag is-vtp">VTP</span>`
+            : "";
         return (
           `<div class="vtp-sync-row">` +
           `<div class="vtp-sync-row-left">` +
-          `<div class="vtp-sync-row-name"><strong>${escape_html(it.name || "(Khách hàng)")}</strong><span class="vtp-sync-row-mvd">${escape_html(it.mvd)}</span></div>` +
+          `<div class="vtp-sync-row-name">${carrierTag}<strong>${escape_html(it.name || "(Khách hàng)")}</strong><span class="vtp-sync-row-mvd">${escape_html(it.mvd)}</span></div>` +
           `<div class="vtp-sync-row-meta">${escape_html(it.phone || "—")}${it.date ? " • " + escape_html(it.date) : ""}${it.qty > 1 ? " • " + it.qty + " đôi" : ""}${it.codNote ? " • " + escape_html(it.codNote) : ""}</div>` +
           `</div>` +
           `<div class="vtp-sync-row-tags">` +
@@ -16054,6 +16462,250 @@ function render_vtp_sync_modal() {
       })
       .join("") +
       (filtered.length > 120 ? `<div class="vtp-sync-empty" style="padding:10px;">...và ${filtered.length - 120} đơn khác</div>` : "");
+  }
+}
+
+function is_jnt_mvd(raw) {
+  return /^8\d{11}$/.test(String(raw || "").trim());
+}
+
+function map_jnt_status_to_sheet_tag(jntRec) {
+  if (!jntRec) return "";
+  const code = String(jntRec.statusCode || "").trim().toUpperCase();
+  const name = String(jntRec.statusName || "").trim();
+  const partSign = String(jntRec.partSign || "0").trim();
+  if (code === "D203" || name.includes("派件成功")) {
+    return partSign === "2" ? "GIAO 1 PHẦN" : "GIAO THÀNH CÔNG";
+  }
+  if (code === "206" || name.includes("退件登记")) {
+    return "ĐANG CHUYỂN HOÀN";
+  }
+  if (["211", "208", "D208", "212", "213"].includes(code) || name.includes("退件确认") || name.includes("退回签收")) {
+    return "ĐÃ HOÀN";
+  }
+  if (code === "D104" || name === "取消") {
+    return "ĐÃ HỦY";
+  }
+  if (code === "D202" || code === "D207" || name.includes("派件中") || name.includes("运输中")) {
+    return "ĐANG GIAO HÀNG";
+  }
+  if (code === "D204" || name.includes("问题件")) {
+    return "CHỜ XỬ LÝ";
+  }
+  return "";
+}
+
+async function ensure_jnt_token_ready() {
+  let localHas = false;
+  let localToken = "";
+  try {
+    const r0 = await fetch("/api/jnt-token?sync=1");
+    if (r0.ok) {
+      const info = await r0.json();
+      localHas = Boolean(info && info.hasToken);
+      localToken = String((info && info.token) || "").trim();
+    }
+  } catch (e) {}
+
+  let cloudToken = "";
+  try {
+    const url = build_apps_script_url("mode=get_jnt_token");
+    if (url) {
+      const rCloud = await fetch(url);
+      if (rCloud.ok) {
+        const dCloud = await rCloud.json().catch(() => null);
+        if (dCloud && dCloud.ok && dCloud.token) {
+          cloudToken = String(dCloud.token).trim();
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (cloudToken && (!localHas || (localToken && localToken !== cloudToken))) {
+    try {
+      const sr = await fetch("/api/jnt-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: cloudToken }),
+      });
+      if (sr.ok) return true;
+    } catch (e) {}
+  }
+
+  return localHas || Boolean(cloudToken);
+}
+
+async function scan_jnt_status_sync_modal() {
+  if (_vtp_sync_busy) return;
+  _vtp_sync_busy = true;
+  _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "jnt", committed: false };
+  set_vtp_sync_status_msg("⏳ Đang kiểm tra Token J&T & tải dữ liệu đơn hàng...", "done");
+
+  const scanBtn = document.getElementById("btnVtpSyncScan");
+  const origScanTxt = scanBtn ? scanBtn.textContent : "";
+  if (scanBtn) {
+    scanBtn.disabled = true;
+    scanBtn.textContent = "⏳ Đang quét...";
+  }
+  render_vtp_sync_modal();
+
+  try {
+    const hasTk = await ensure_jnt_token_ready();
+    if (!hasTk) {
+      _vtp_sync_state.scanned = true;
+      set_vtp_sync_status_msg("Chưa có Token J&T Express.", "error");
+      render_vtp_sync_modal();
+      return;
+    }
+
+    const cutoffDate = new Date(Date.now() - _vtp_sync_days * 86400000);
+    const cutoffYmd = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
+    const effCutoffYmd = typeof clamp_min_data_date === "function" ? clamp_min_data_date(cutoffYmd) : cutoffYmd;
+    if (
+      (!Array.isArray(data_hien_tai) || data_hien_tai.length === 0 || !thong_ke_loaded_start || thong_ke_loaded_start > effCutoffYmd) &&
+      typeof tai_du_lieu_google_sheets === "function"
+    ) {
+      await tai_du_lieu_google_sheets(false, effCutoffYmd, "", false).catch(() => false);
+    }
+
+    const allOrders = typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function"
+      ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
+      : [];
+
+    const PROTECTED_NORM = new Set([
+      "DON TEST",
+      "TRUNG",
+      "DOI HANG",
+      "HOAN DE DOI HANG",
+      "CHUA CHOT DUOC",
+      "GIAO THANH CONG",
+      "DA HOAN",
+      "DA TRA",
+      "SHOP HUY LAY",
+      "VTP HUY LAY",
+    ]);
+
+    const normSt = (s) =>
+      bo_dau_tieng_viet(String(s || ""))
+        .toUpperCase()
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const mvdMap = new Map();
+    for (const o of allOrders) {
+      const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
+      if (ymd && ymd < cutoffYmd) continue;
+
+      const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
+      if (!is_jnt_mvd(rawMvd)) continue;
+      const mvdKey = rawMvd.toUpperCase();
+      const stNorm = normSt(o.trang_thai);
+      const q = typeof infer_ship_order_qty === "function" ? infer_ship_order_qty(o) : 1;
+
+      let entry = mvdMap.get(mvdKey);
+      if (!entry) {
+        entry = {
+          mvd: rawMvd,
+          name: String(o.ho_ten || o.parent_ho_ten || "").trim(),
+          phone: String(o.sdt || o.parent_sdt || "").trim(),
+          date: String(o.ngay_only || "").trim(),
+          oldStatus: String(o.trang_thai || "").trim(),
+          totalQty: 0,
+          rowStatuses: new Set(),
+          hasUpdatable: false,
+        };
+        mvdMap.set(mvdKey, entry);
+      } else {
+        if (!entry.name && o.ho_ten) entry.name = String(o.ho_ten).trim();
+        if (!entry.phone && o.sdt) entry.phone = String(o.sdt).trim();
+        if (!entry.oldStatus && o.trang_thai) entry.oldStatus = String(o.trang_thai).trim();
+      }
+      entry.totalQty += q;
+      entry.rowStatuses.add(stNorm);
+      if (!PROTECTED_NORM.has(stNorm)) {
+        entry.hasUpdatable = true;
+      }
+    }
+
+    const targetMvds = [];
+    for (const entry of mvdMap.values()) {
+      if (entry.hasUpdatable) targetMvds.push(entry);
+    }
+
+    _vtp_sync_state.totalChecked = targetMvds.length;
+    if (targetMvds.length === 0) {
+      _vtp_sync_state.scanned = true;
+      set_vtp_sync_status_msg(`Không có đơn J&T chưa chốt nào có MVĐ (12 số 8...) trong ${_vtp_sync_days} ngày gần nhất.`, "done");
+      render_vtp_sync_modal();
+      return;
+    }
+
+    const rJnt = await fetch("/api/jnt-batch-status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mvds: targetMvds.map((e) => e.mvd) }),
+    });
+    const dJnt = await rJnt.json().catch(() => null);
+    if (!dJnt || !dJnt.ok) {
+      throw new Error((dJnt && dJnt.message) || "Không tra cứu được trạng thái J&T Express.");
+    }
+
+    const changedItems = [];
+    const counts = {};
+    for (const rec of dJnt.results || []) {
+      const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+      const info = mvdMap.get(mvdKey);
+      if (!info) continue;
+
+      const targetTag = map_jnt_status_to_sheet_tag(rec);
+      if (!targetTag) continue;
+      const targetNorm = normSt(targetTag);
+
+      let needUpdate = false;
+      for (const curNorm of info.rowStatuses) {
+        if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
+          needUpdate = true;
+          break;
+        }
+      }
+      if (!needUpdate) continue;
+
+      changedItems.push({
+        carrier: "jnt",
+        mvd: info.mvd,
+        status: targetTag,
+        name: info.name,
+        phone: info.phone,
+        date: info.date,
+        qty: info.totalQty,
+        oldStatus: info.oldStatus,
+      });
+      counts[targetTag] = (counts[targetTag] || 0) + 1;
+    }
+
+    _vtp_sync_state = {
+      totalChecked: targetMvds.length,
+      changedItems,
+      counts,
+      scanned: true,
+      sourceType: "jnt",
+      committed: false,
+    };
+    if (changedItems.length > 0) {
+      set_vtp_sync_status_msg(`Quét J&T tìm thấy ${changedItems.length} đơn thay đổi. Bấm "✅ Cập nhật ${changedItems.length} đơn J&T lên Sheet" để ghi cột N.`, "done");
+    } else {
+      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn J&T — tất cả đều khớp với Google Sheet.`, "done");
+    }
+  } catch (err) {
+    _vtp_sync_state.scanned = true;
+    set_vtp_sync_status_msg(`Lỗi quét J&T Express: ${(err && err.message) || err}`, "error");
+  } finally {
+    _vtp_sync_busy = false;
+    if (scanBtn) {
+      scanBtn.disabled = false;
+      scanBtn.textContent = origScanTxt || "↻ Quét lại";
+    }
+    render_vtp_sync_modal();
   }
 }
 
@@ -16122,6 +16774,7 @@ async function scan_vtp_status_sync_modal() {
 
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
+      if (is_jnt_mvd(rawMvd)) continue;
       const mvdKey = rawMvd.toUpperCase();
 
       const stNorm = normSt(o.trang_thai);
@@ -16230,6 +16883,7 @@ async function scan_vtp_status_sync_modal() {
       if (!needUpdate) continue;
 
       changedItems.push({
+        carrier: "vtp",
         mvd: info.mvd,
         status: targetTag,
         name: info.name,
@@ -16246,11 +16900,13 @@ async function scan_vtp_status_sync_modal() {
       changedItems,
       counts,
       scanned: true,
+      sourceType: "vtp",
+      committed: false,
     };
     if (changedItems.length > 0) {
-      set_vtp_sync_status_msg(`Quét đơn VTP tìm thấy ${changedItems.length} đơn thay đổi. Bấm nút xanh để chọn file Excel VTP đối soát chuẩn COD & ghi lên cột N.`, "done");
+      set_vtp_sync_status_msg(`Quét VTP tìm thấy ${changedItems.length} đơn thay đổi. Bấm "✅ Cập nhật ${changedItems.length} đơn VTP lên Sheet" để ghi cột N.`, "done");
     } else {
-      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn — tất cả đều khớp. Bạn vẫn có thể bấm nút xanh để đối soát bằng Excel VTP.`, "done");
+      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn VTP — tất cả đều khớp với Google Sheet.`, "done");
     }
   } catch (err) {
     _vtp_sync_state.scanned = true;
@@ -16297,7 +16953,8 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
     hadOldDaHuy && Number.isFinite(matchedMvdsCount) && matchedMvdsCount < itemsToSend.length
       ? ` ⚠️ Còn ${itemsToSend.length - matchedMvdsCount} đơn đang là ĐÃ HỦY chưa được ghi (cần cập nhật file applam_v8.6.405.gs lên Apps Script hoặc đổi tay ĐÃ HỦY trên Sheet).`
       : "";
-  const okMsg = `✅ Đã đối soát Excel VTP (${matchedCount} đơn khớp) & cập nhật ${sd.updatedRows ?? itemsToSend.length} dòng lên cột N (${summaryParts.join(", ")})${partialNote}`;
+  const srcLabel = _vtp_sync_state.excelMeta ? "Excel VTP" : (_sync_carrier === "jt" ? "J&T Express" : "Viettel Post");
+  const okMsg = `✅ Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? itemsToSend.length} dòng lên cột N (${summaryParts.join(", ")})${partialNote}`;
   _vtp_sync_state.committed = true;
   set_vtp_sync_status_msg(okMsg, "done");
   if (typeof show_update_toast_notification === "function") {
@@ -16315,11 +16972,15 @@ function open_vtp_status_sync_modal() {
     b.classList.toggle("active", b.getAttribute("data-filter") === "all");
   });
   if (!_vtp_sync_busy) {
-    _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: true, committed: false, excelMeta: null };
+    _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: _sync_carrier };
     set_vtp_sync_status_msg("", "done");
   }
   modal.classList.remove("hidden");
   render_vtp_sync_modal();
+  if (!_vtp_sync_busy) {
+    if (_sync_carrier === "jt") scan_jnt_status_sync_modal();
+    else scan_vtp_status_sync_modal();
+  }
 }
 
 function close_vtp_status_sync_modal() {
@@ -16376,6 +17037,7 @@ async function scan_vtp_excel_file_to_modal(file) {
     for (const o of allOrders) {
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
+      if (is_jnt_mvd(rawMvd)) continue;
       const mvdKey = rawMvd.toUpperCase();
       const altKey = stripPkeKey(mvdKey);
       const stNorm = normSt(o.trang_thai);
@@ -16673,8 +17335,31 @@ function init_vtp_status_sync_modal() {
     render_vtp_sync_modal();
   });
 
-  document.getElementById("btnVtpSyncScan")?.addEventListener("click", () => {
+  document.getElementById("btnSyncTabVtp")?.addEventListener("click", () => {
+    if (_vtp_sync_busy || _sync_carrier === "vtp") return;
+    _sync_carrier = "vtp";
     scan_vtp_status_sync_modal();
+  });
+
+  document.getElementById("btnSyncTabJt")?.addEventListener("click", () => {
+    if (_vtp_sync_busy || _sync_carrier === "jt") return;
+    _sync_carrier = "jt";
+    scan_jnt_status_sync_modal();
+  });
+
+  document.getElementById("btnVtpSyncScan")?.addEventListener("click", () => {
+    if (_vtp_sync_busy) return;
+    if (_sync_carrier === "jt") scan_jnt_status_sync_modal();
+    else scan_vtp_status_sync_modal();
+  });
+
+  document.getElementById("btnSyncVtpExcelPick")?.addEventListener("click", () => {
+    if (_vtp_sync_busy) return;
+    const fIn = document.getElementById("vtpSyncExcelInput");
+    if (fIn) {
+      fIn.value = "";
+      fIn.click();
+    }
   });
 
   document.getElementById("vtpSyncExcelInput")?.addEventListener("change", (e) => {
@@ -16682,17 +17367,21 @@ function init_vtp_status_sync_modal() {
     if (file) scan_vtp_excel_file_to_modal(file);
   });
 
-  document.getElementById("btnDoCommitVtpSync")?.addEventListener("click", () => {
+  document.getElementById("btnDoCommitVtpSync")?.addEventListener("click", async () => {
     if (_vtp_sync_busy) return;
-    const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
-    if (!apiKey) {
-      set_vtp_sync_status_msg("Chưa có khóa xác thực Apps Script, vui lòng đăng nhập lại.", "error");
-      return;
-    }
-    const fIn = document.getElementById("vtpSyncExcelInput");
-    if (fIn) {
-      fIn.value = "";
-      fIn.click();
+    const items = _vtp_sync_state.changedItems || [];
+    if (items.length === 0) return;
+    _vtp_sync_busy = true;
+    render_vtp_sync_modal();
+    try {
+      const counts = {};
+      for (const it of items) counts[it.status] = (counts[it.status] || 0) + 1;
+      await sync_vtp_items_to_sheet_core(items, counts, items.length);
+    } catch (err) {
+      set_vtp_sync_status_msg(`Lỗi cập nhật lên Sheet: ${(err && err.message) || err}`, "error");
+    } finally {
+      _vtp_sync_busy = false;
+      render_vtp_sync_modal();
     }
   });
 }

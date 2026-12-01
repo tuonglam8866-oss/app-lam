@@ -8740,3 +8740,79 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 [data-theme="dark"] .export-ship-v2-xmg-note {
   color: #B8A08C;
 }
+
+/* ==================== CHUYỂN ĐỔI HÃNG VTP / J&T EXPRESS (v8.6.607) ==================== */
+.exp-ship-carrier-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exp-ship-carrier-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.exp-ship-carrier-tab:hover {
+  background: rgba(140, 90, 60, 0.14);
+}
+
+.exp-ship-carrier-tab.active {
+  background: #FFFFFF;
+  color: #4A2E1B;
+  border-color: rgba(140, 90, 60, 0.35);
+  box-shadow: 0 1px 4px rgba(74, 46, 27, 0.12);
+}
+
+[data-theme="dark"] .exp-ship-carrier-tab.active {
+  background: #5C4332;
+  color: #FFFDF9;
+  border-color: #8C674D;
+}
+
+.export-ship-btn-jt-api {
+  background: linear-gradient(135deg, #DC2626 0%, #991B1B 100%);
+}
+
+.vtp-sync-carrier-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  margin-right: 4px;
+  letter-spacing: 0.02em;
+}
+
+.vtp-sync-carrier-tag.is-jnt {
+  background: rgba(220, 38, 38, 0.14);
+  color: #B91C1C;
+  border: 1px solid rgba(220, 38, 38, 0.3);
+}
+
+.vtp-sync-carrier-tag.is-vtp {
+  background: rgba(217, 119, 6, 0.14);
+  color: #B45309;
+  border: 1px solid rgba(217, 119, 6, 0.3);
+}
+
+[data-theme="dark"] .vtp-sync-carrier-tag.is-jnt {
+  background: rgba(248, 113, 113, 0.18);
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+[data-theme="dark"] .vtp-sync-carrier-tag.is-vtp {
+  background: rgba(251, 191, 36, 0.18);
+  color: #FCD34D;
+  border-color: rgba(251, 191, 36, 0.35);
+}

@@ -1,14 +1,14 @@
 {
-  "version": "8.6.606",
-  "released_at": "2026-12-01T08:04:43+07:00",
+  "version": "8.6.614",
+  "released_at": "2026-12-01T10:08:23+07:00",
   "exe_url": "APPLAM.exe",
-  "exe_sha256": "aa6c5b86d73fb3c1b5743492c5cf6e0aedd365048233d267ce0b29b7a627327f",
-  "APPLAM.exe_sha256": "aa6c5b86d73fb3c1b5743492c5cf6e0aedd365048233d267ce0b29b7a627327f",
-  "APPLAM.exe_size": 1413120,
-  "app.js_sha256": "d8fce2e30745b9a49423f35f6b1567d5b666052cd2965c9a8e88d9cbc67e4c43",
-  "app.js_size": 1008999,
-  "index.html_sha256": "28a06487d0accdd46af86658fd724fbe032fef26cb7bb6e31285d96d5bc154ba",
-  "index.html_size": 71437,
-  "styles.css_sha256": "4beca18fbfe8c63f4868066dc2eeca7159f7b9ef33b16423ba1f4e40e4b929b7",
-  "styles.css_size": 200171
+  "exe_sha256": "540fa5bac207448cdf00070de15ba28b2128d3734709001295642482a7d71efa",
+  "APPLAM.exe_sha256": "540fa5bac207448cdf00070de15ba28b2128d3734709001295642482a7d71efa",
+  "APPLAM.exe_size": 1451008,
+  "app.js_sha256": "a9337af4368984a0ac3ed0a673ffcc7e35f519a7c707a06056e883e0aff44aa0",
+  "app.js_size": 1036397,
+  "index.html_sha256": "ad7df79a3e14a4276476b429321d54ca9ac83977bcb999d58917cf10bdb2b39f",
+  "index.html_size": 73000,
+  "styles.css_sha256": "f98ec97c9d90558fb7a0474f976a6c764d95bb35deaeb3a47a83543abcebe8bb",
+  "styles.css_size": 201926
 }
