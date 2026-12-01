@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.635";
+const APP_FRONTEND_VERSION = "8.6.636";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9733,6 +9733,34 @@ window.addEventListener("DOMContentLoaded", async () => {
     dong_bo_settings_len_server();
   });
 
+  document.getElementById("btnReconnectJnt")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btnReconnectJnt");
+    const origTxt = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang mở J&T...";
+    }
+    try {
+      const res = await relogin_jnt_and_sync_cloud(true);
+      if (res && res.ok) {
+        const cloudNote = res.cloudSynced ? " & đã đồng bộ Cloud" : " (đã lưu trên máy)";
+        if (btn) btn.textContent = "✅ Đã kết nối J&T" + cloudNote;
+        setTimeout(() => {
+          if (btn) btn.textContent = origTxt;
+        }, 3500);
+      } else {
+        if (btn) btn.textContent = origTxt;
+        if (res && !res.cancelled && res.message) {
+          alert(res.message);
+        }
+      }
+    } catch (e) {
+      if (btn) btn.textContent = origTxt;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
   document.getElementById("btnToggleVoice")?.addEventListener("click", () => {
     bat_thong_bao_gtts = !bat_thong_bao_gtts;
     localStorage.setItem(STORAGE_KEY_VOICE, String(bat_thong_bao_gtts));
@@ -15419,15 +15447,10 @@ function init_export_ship_modal() {
   async function fetch_jnt_region_list(level, parentId) {
     const key = `${level}|${parentId}`;
     if (_jnt_region_cache.has(key)) return _jnt_region_cache.get(key);
-    const resp = await fetch("/api/jnt-proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        endpoint: `/api/region/list?level=${encodeURIComponent(String(level))}&id=${encodeURIComponent(String(parentId))}&dataType=2`,
-        method: "GET",
-      }),
+    const json = await fetch_jnt_proxy_with_relogin({
+      endpoint: `/api/region/list?level=${encodeURIComponent(String(level))}&id=${encodeURIComponent(String(parentId))}&dataType=2`,
+      method: "GET",
     });
-    const json = await resp.json().catch(() => null);
     const list = json && json.code === 1 && Array.isArray(json.data) ? json.data : [];
     if (list.length > 0) _jnt_region_cache.set(key, list);
     return list;
@@ -15485,16 +15508,16 @@ function init_export_ship_modal() {
       return;
     }
     if (btn) btn.textContent = "⏳ Đang lấy kho gửi J&T...";
-    const mailResp = await fetch("/api/jnt-proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const mailData = await fetch_jnt_proxy_with_relogin(
+      {
         endpoint: "/api/address/mailing/page",
         method: "POST",
         payload: { current: 1, size: 50 },
-      }),
-    });
-    const mailData = await mailResp.json().catch(() => null);
+      },
+      (msg) => {
+        if (btn) btn.textContent = msg;
+      }
+    );
     const mailList =
       mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
         ? mailData.data.records
@@ -15664,12 +15687,12 @@ function init_export_ship_modal() {
         ],
       };
 
-      const addResp = await fetch("/api/jnt-proxy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endpoint: "/api/order/add", method: "POST", payload }),
-      });
-      const cd = await addResp.json().catch(() => null);
+      const cd = await fetch_jnt_proxy_with_relogin(
+        { endpoint: "/api/order/add", method: "POST", payload },
+        (msg) => {
+          if (btn) btn.textContent = msg;
+        }
+      );
       const rawDataVal =
         cd && cd.code === 1 && cd.data
           ? typeof cd.data === "string"
@@ -15777,16 +15800,16 @@ function init_export_ship_modal() {
     if (btn) btn.disabled = true;
     try {
       if (btn) btn.textContent = "⏳ Đang lấy kho gửi J&T...";
-      const mailResp = await fetch("/api/jnt-proxy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const mailData = await fetch_jnt_proxy_with_relogin(
+        {
           endpoint: "/api/address/mailing/page",
           method: "POST",
           payload: { current: 1, size: 50 },
-        }),
-      });
-      const mailData = await mailResp.json().catch(() => null);
+        },
+        (msg) => {
+          if (btn) btn.textContent = msg;
+        }
+      );
       const mailList =
         mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
           ? mailData.data.records
@@ -15958,12 +15981,12 @@ function init_export_ship_modal() {
           ],
         };
 
-        const addResp = await fetch("/api/jnt-proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: "/api/order/add", method: "POST", payload }),
-        });
-        const cd = await addResp.json().catch(() => null);
+        const cd = await fetch_jnt_proxy_with_relogin(
+          { endpoint: "/api/order/add", method: "POST", payload },
+          (msg) => {
+            if (btn) btn.textContent = msg;
+          }
+        );
         const wbNo =
           cd && cd.code === 1 && cd.data
             ? typeof cd.data === "string"
@@ -17144,7 +17167,39 @@ function map_jnt_status_to_sheet_tag(jntRec) {
   return "";
 }
 
-async function ensure_jnt_token_ready() {
+function decode_jnt_jwt_exp(jwt) {
+  try {
+    const parts = String(jwt || "").trim().split(".");
+    if (parts.length < 2) return 0;
+    let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    const obj = JSON.parse(atob(b64));
+    return Number(obj && obj.exp) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function push_jnt_token_to_cloud(tokenStr) {
+  try {
+    const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
+    if (!apiKey) return false;
+    const url = build_apps_script_url("mode=set_jnt_token");
+    if (!url) return false;
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mode: "set_jnt_token", key: apiKey, token: String(tokenStr || "").trim() }),
+    });
+    if (resp.ok) {
+      const d = await resp.json().catch(() => null);
+      return Boolean(d && d.ok);
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
   let localHas = false;
   let localToken = "";
   try {
@@ -17170,18 +17225,134 @@ async function ensure_jnt_token_ready() {
     }
   } catch (e) {}
 
-  if (cloudToken && (!localHas || (localToken && localToken !== cloudToken))) {
-    try {
-      const sr = await fetch("/api/jnt-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: cloudToken }),
-      });
-      if (sr.ok) return true;
-    } catch (e) {}
+  const nowSec = Math.floor(Date.now() / 1000);
+  const locExp = decode_jnt_jwt_exp(localToken);
+  const cldExp = decode_jnt_jwt_exp(cloudToken);
+
+  if (cloudToken && cloudToken !== localToken) {
+    const shouldTakeCloud = forceAcceptCloud || !localHas || locExp <= nowSec || cldExp >= locExp;
+    if (shouldTakeCloud) {
+      try {
+        const sr = await fetch("/api/jnt-token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: cloudToken }),
+        });
+        if (sr.ok) return { ok: true, token: cloudToken, updatedFromCloud: true };
+      } catch (e) {}
+    }
   }
 
-  return localHas || Boolean(cloudToken);
+  if (localToken && (!cloudToken || (!forceAcceptCloud && locExp > cldExp && locExp > nowSec))) {
+    await push_jnt_token_to_cloud(localToken);
+  }
+
+  return { ok: localHas || Boolean(cloudToken), token: localToken || cloudToken, updatedFromCloud: false };
+}
+
+async function ensure_jnt_token_ready() {
+  const res = await sync_jnt_token_with_cloud(false);
+  return Boolean(res && res.ok);
+}
+
+let _jnt_relogin_promise = null;
+async function relogin_jnt_and_sync_cloud(forceClear = false) {
+  if (_jnt_relogin_promise && !forceClear) return await _jnt_relogin_promise;
+  const runPromise = (async () => {
+    try {
+      const resp = await fetch("/api/jnt-login-window" + (forceClear ? "?force=1" : ""), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: Boolean(forceClear) }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (data && data.ok && data.token) {
+        const cloudSynced = await push_jnt_token_to_cloud(data.token);
+        return { ok: true, token: data.token, cloudSynced };
+      }
+      return {
+        ok: false,
+        cancelled: Boolean(data && data.cancelled),
+        message: (data && data.message) || "Chưa đăng nhập J&T Express.",
+      };
+    } catch (e) {
+      return { ok: false, message: (e && e.message) || "Không mở được cửa sổ đăng nhập J&T." };
+    } finally {
+      _jnt_relogin_promise = null;
+    }
+  })();
+  if (!forceClear) _jnt_relogin_promise = runPromise;
+  return await runPromise;
+}
+
+function is_jnt_auth_error_obj(obj) {
+  if (!obj) return false;
+  if (obj.authExpired === true) return true;
+  if (Number(obj.code) === 401 || Number(obj.httpStatus) === 401) return true;
+  const msg = String(obj.msg || obj.message || "");
+  if (Number(obj.code) !== 1 && obj.ok !== true && /(401|hết hạn|expired|unauth|đăng nhập|token)/i.test(msg)) {
+    return true;
+  }
+  return false;
+}
+
+async function fetch_jnt_proxy_with_relogin(bodyObj, onStatusCb) {
+  const doPost = async () => {
+    const resp = await fetch("/api/jnt-proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bodyObj),
+    });
+    return await resp.json().catch(() => null);
+  };
+
+  let data = await doPost();
+  if (!is_jnt_auth_error_obj(data)) return data;
+
+  const cloudSync = await sync_jnt_token_with_cloud(true).catch(() => null);
+  if (cloudSync && cloudSync.updatedFromCloud) {
+    data = await doPost();
+    if (!is_jnt_auth_error_obj(data)) return data;
+  }
+
+  if (typeof onStatusCb === "function") {
+    try { onStatusCb("🔑 Phiên J&T hết hạn — đang mở cửa sổ đăng nhập J&T..."); } catch (e) {}
+  }
+  const loginRes = await relogin_jnt_and_sync_cloud(false);
+  if (loginRes && loginRes.ok) {
+    data = await doPost();
+  }
+  return data;
+}
+
+async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb) {
+  const doBatch = async () => {
+    const resp = await fetch("/api/jnt-batch-status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mvds }),
+    });
+    return await resp.json().catch(() => null);
+  };
+
+  let data = await doBatch();
+  if (data && data.ok) return data;
+  if (!is_jnt_auth_error_obj(data)) return data;
+
+  const cloudSync = await sync_jnt_token_with_cloud(true).catch(() => null);
+  if (cloudSync && cloudSync.updatedFromCloud) {
+    data = await doBatch();
+    if (data && data.ok) return data;
+  }
+
+  if (typeof onStatusCb === "function") {
+    try { onStatusCb("🔑 Phiên J&T hết hạn — hãy đăng nhập J&T Express ở cửa sổ mới mở..."); } catch (e) {}
+  }
+  const loginRes = await relogin_jnt_and_sync_cloud(false);
+  if (loginRes && loginRes.ok) {
+    data = await doBatch();
+  }
+  return data;
 }
 
 async function scan_combined_status_sync_modal() {
@@ -17356,12 +17527,10 @@ async function scan_combined_status_sync_modal() {
         warnMsgs.push("Chưa có Token J&T");
         return;
       }
-      const rJnt = await fetch("/api/jnt-batch-status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mvds: jntTargets.map((e) => e.mvd) }),
-      });
-      const dJnt = await rJnt.json().catch(() => null);
+      const dJnt = await fetch_jnt_batch_status_with_relogin(
+        jntTargets.map((e) => e.mvd),
+        (msg) => set_vtp_sync_status_msg(msg, "done")
+      );
       if (!dJnt || !dJnt.ok) {
         warnMsgs.push(`J&T: ${(dJnt && dJnt.message) || "lỗi tra cứu"}`);
         return;
@@ -17539,12 +17708,10 @@ async function scan_jnt_status_sync_modal() {
       return;
     }
 
-    const rJnt = await fetch("/api/jnt-batch-status", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mvds: targetMvds.map((e) => e.mvd) }),
-    });
-    const dJnt = await rJnt.json().catch(() => null);
+    const dJnt = await fetch_jnt_batch_status_with_relogin(
+      targetMvds.map((e) => e.mvd),
+      (msg) => set_vtp_sync_status_msg(msg, "done")
+    );
     if (!dJnt || !dJnt.ok) {
       throw new Error((dJnt && dJnt.message) || "Không tra cứu được trạng thái J&T Express.");
     }
