@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.630";
+const APP_FRONTEND_VERSION = "8.6.631";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18143,11 +18143,7 @@ function init_vtp_status_sync_modal() {
 
   document.getElementById("btnVtpStatusModal")?.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (is_vtp_sync_remembered_on_device()) {
-      open_vtp_status_sync_modal();
-      return;
-    }
-    open_vtp_sync_pass_modal();
+    open_vtp_status_sync_modal();
   });
 
   const passModal = document.getElementById("vtpSyncPassModal");
