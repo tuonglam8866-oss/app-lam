@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.628";
+const APP_FRONTEND_VERSION = "8.6.629";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15492,6 +15492,7 @@ function init_export_ship_modal() {
     const endPick = `${ymdToday} 23:59:59`;
     const pushedKeyOf = (r) => `jt|${r.name}|${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
 
+    const pendingByOrderId = [];
     for (let i = 0; i < jtRows.length; i++) {
       const r = jtRows[i];
       if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${jtRows.length}...`;
@@ -15645,29 +15646,88 @@ function init_export_ship_modal() {
         body: JSON.stringify({ endpoint: "/api/order/add", method: "POST", payload }),
       });
       const cd = await addResp.json().catch(() => null);
-      const wbNo =
+      const rawDataVal =
         cd && cd.code === 1 && cd.data
           ? typeof cd.data === "string"
             ? cd.data.trim()
-            : String(cd.data.waybillId || cd.data.waybillNo || cd.data.billCode || cd.data.logisticNo || "").trim()
+            : String(cd.data.waybillNo || cd.data.waybillId || cd.data.billCode || cd.data.logisticNo || cd.data.id || "").trim()
           : "";
-      if (wbNo) {
+      if (rawDataVal) {
         const shipFeeVal = Math.round(Number((cd.data && (cd.data.amountAfterTax || cd.data.totalFreight)) || jtFeeVal));
         mark_vtp_row_pushed(pushedKeyOf(r));
-        okList.push(`[J&T] ${r.name}: ${wbNo}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}`);
         let ymdDate = "";
         const dm = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
         if (dm) ymdDate = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
         else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDate = String(r.orderDateYmd).slice(0, 10);
-        createdMvdItems.push({
-          mvd: wbNo,
-          sdt: r.phone,
-          name: r.name,
-          orderDate: ymdDate,
-          shipFee: shipFeeVal,
-        });
+
+        if (is_jnt_mvd(rawDataVal)) {
+          okList.push(`[J&T] ${r.name}: ${rawDataVal}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}`);
+          createdMvdItems.push({
+            mvd: rawDataVal,
+            sdt: r.phone,
+            name: r.name,
+            orderDate: ymdDate,
+            shipFee: shipFeeVal,
+          });
+        } else {
+          // /api/order/add trả về order.id (18 số) -> lưu lại để tra đúng waybillNo (12 số 8...) từ /api/order/v2/page
+          pendingByOrderId.push({
+            orderId: rawDataVal,
+            r,
+            ymdDate,
+            shipFeeVal,
+          });
+        }
       } else {
         failList.push(`[J&T] ${r.name}: ${(cd && (cd.msg || cd.message)) || "Lỗi tạo đơn J&T"}`);
+      }
+    }
+
+    if (pendingByOrderId.length > 0) {
+      if (btn) btn.textContent = "⏳ Đang lấy mã vận đơn J&T...";
+      const resolvedMap = new Map();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await new Promise((res) => setTimeout(res, attempt === 0 ? 350 : 600));
+        try {
+          const pResp = await fetch("/api/jnt-proxy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              endpoint: "/api/order/v2/page",
+              method: "POST",
+              payload: {
+                searchType: "waybillIds",
+                current: 1,
+                size: Math.min(200, Math.max(20, pendingByOrderId.length + 15)),
+                waybillIds: [],
+              },
+            }),
+          });
+          const pJson = await pResp.json().catch(() => null);
+          const recs = pJson && pJson.code === 1 && pJson.data && Array.isArray(pJson.data.records) ? pJson.data.records : [];
+          for (const rec of recs) {
+            const rid = String(rec && rec.id ? rec.id : "").trim();
+            const wb = String(rec && rec.waybillNoInfo && rec.waybillNoInfo.waybillNo ? rec.waybillNoInfo.waybillNo : "").trim();
+            if (rid && wb) resolvedMap.set(rid, wb);
+          }
+        } catch (eLookup) {}
+        if (pendingByOrderId.every((p) => resolvedMap.has(p.orderId))) break;
+      }
+
+      for (const p of pendingByOrderId) {
+        const wbNo = resolvedMap.get(p.orderId) || "";
+        if (wbNo) {
+          okList.push(`[J&T] ${p.r.name}: ${wbNo}${p.shipFeeVal > 0 ? ` (cước ${format_tien_vnd(p.shipFeeVal)})` : ""}`);
+          createdMvdItems.push({
+            mvd: wbNo,
+            sdt: p.r.phone,
+            name: p.r.name,
+            orderDate: p.ymdDate,
+            shipFee: p.shipFeeVal,
+          });
+        } else {
+          failList.push(`[J&T] ${p.r.name}: Đã tạo trên J&T (ID ${p.orderId}) nhưng chưa lấy được MVĐ 12 số`);
+        }
       }
     }
   }
