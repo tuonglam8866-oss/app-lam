@@ -367,7 +367,7 @@
       <div class="settings-section settings-inline-row">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.636</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.638</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -887,6 +887,10 @@
             <div class="export-cp-subtitle" id="expShipModalSubtitle">Tự tách đơn theo tag LÊN APP VTP &amp; LÊN APP JT • Tự ghi MVĐ &amp; Phí Ship</div>
           </div>
           <div class="export-ship-header-btns export-ship-v2-toolbar">
+            <div class="exp-ship-carrier-tabs" role="tablist" aria-label="Đơn vị vận chuyển">
+              <button type="button" class="exp-ship-carrier-tab active" id="btnCarrierTabVtp" data-carrier="vtp">Viettel Post</button>
+              <button type="button" class="exp-ship-carrier-tab" id="btnCarrierTabJt" data-carrier="jt">J&amp;T Express</button>
+            </div>
             <span class="export-ship-v2-date-label">Thời gian:</span>
             <button type="button" id="btnExpShipDateRange" class="rounded-btn btn-date-picker btn-date-range-unified export-ship-header-date-btn" aria-haspopup="dialog" title="Chọn khoảng thời gian lên đơn">
               <span class="cal-icon-badge" aria-hidden="true">
@@ -931,10 +935,6 @@
               <div class="export-ship-v2-panel-head">
                 <span class="export-cp-section-label">Hãng vận chuyển</span>
                 <div class="export-ship-v2-carrier-pill">
-                  <div class="exp-ship-carrier-tabs" role="tablist" aria-label="Hãng vận chuyển">
-                    <button type="button" class="exp-ship-carrier-tab active" id="btnCarrierTabVtp" data-carrier="vtp">📮 Viettel Post</button>
-                    <button type="button" class="exp-ship-carrier-tab" id="btnCarrierTabJt" data-carrier="jt">🔴 J&amp;T Express</button>
-                  </div>
                   <span class="export-ship-v2-ready-chip" id="expShipReadyBadge">0 đơn xuất</span>
                 </div>
               </div>
@@ -1022,10 +1022,10 @@
 
               <div class="export-cp-actions export-ship-actions-3 is-vtp" id="expShipActionsBar">
                 <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-v2-cta" id="btnDoPushVtpApi" title="Đẩy đơn trực tiếp lên Viettel Post qua Token (chuẩn Thu tiền xem hàng 30.000đ)">
-                  <span>🚀 Đẩy đơn thẳng Viettel Post</span>
+                  <span>Đẩy đơn thẳng Viettel Post</span>
                 </button>
                 <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-btn-jt-api export-ship-v2-cta hidden" id="btnDoPushJtApi" title="Đẩy đơn trực tiếp lên J&amp;T Express qua Token">
-                  <span>🚀 Đẩy đơn thẳng J&amp;T Express</span>
+                  <span>Đẩy đơn thẳng J&amp;T Express</span>
                 </button>
                 <button type="button" class="export-cp-btn export-cp-btn-excel hidden" id="btnDoExportShipXlsx">
                   <span>Tải file Excel (.xlsx)</span>
@@ -1105,7 +1105,11 @@
             <div class="export-cp-subtitle" id="vtpSyncModalSubtitle">Quét trực tiếp cả Viettel Post &amp; J&amp;T Express cùng lúc • Tự ghi cột N Google Sheet</div>
           </div>
           <div class="export-ship-header-btns export-ship-v2-toolbar">
-            <button type="button" id="btnVtpSyncScan" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Quét lại trạng thái mới nhất từ cả VTP và J&amp;T">↻ Quét lại</button>
+            <div class="exp-ship-carrier-tabs" role="tablist" aria-label="Đơn vị vận chuyển">
+              <button type="button" class="exp-ship-carrier-tab active" id="btnSyncCarrierVtp" data-carrier="vtp">Viettel Post</button>
+              <button type="button" class="exp-ship-carrier-tab" id="btnSyncCarrierJt" data-carrier="jt">J&amp;T Express</button>
+            </div>
+            <button type="button" id="btnVtpSyncScan" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Quét lại trạng thái mới nhất">↻ Quét lại</button>
             <button type="button" class="od-close-btn" id="btnCloseVtpSync" aria-label="Đóng" title="Đóng">✕</button>
           </div>
         </div>
@@ -1154,7 +1158,7 @@
               <div class="export-cp-actions export-ship-actions-3 is-vtp">
                 <input type="file" id="vtpSyncExcelInput" class="hidden" accept=".xlsx,.csv,.tsv,.txt,.xls" />
                 <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-v2-cta" id="btnDoCommitVtpSync" title="Cập nhật trực tiếp các đơn đã thay đổi lên cột N Google Sheet">
-                  <span>✅ Cập nhật lên Sheet</span>
+                  <span>Cập nhật lên Sheet</span>
                 </button>
               </div>
             </div>
