@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.623";
+const APP_FRONTEND_VERSION = "8.6.628";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13081,17 +13081,214 @@ async function fetch_arcgis_ward_centroid(wardFull, distShort, provName) {
   }
 }
 
+function levenshtein_dist(a, b) {
+  const s = String(a || "");
+  const t = String(b || "");
+  const m = s.length;
+  const n = t.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = new Array(n + 1);
+  let curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    const sc = s.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = sc === t.charCodeAt(j - 1) ? 0 : 1;
+      const del = prev[j] + 1;
+      const ins = curr[j - 1] + 1;
+      const sub = prev[j - 1] + cost;
+      curr[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
+function extract_geo_candidates_from_text(rawText) {
+  const cleaned = norm_vn_geo_fuzzy(rawText);
+  if (!cleaned) return [];
+  const segs = String(rawText || "")
+    .split(/[,;\n\r|\/\-]+/)
+    .map((s) => norm_vn_geo_fuzzy(s))
+    .filter(Boolean);
+  const out = new Set();
+  const stripAdmin = (s) =>
+    s
+      .replace(/^(?:tinh|thanh pho|tp|quan|huyen|thi xa|tx|phuong|xa|thi tran|tt|p|x|q|h)\s+/i, "")
+      .trim();
+  const addTokensAndNgrams = (phrase) => {
+    if (!phrase) return;
+    out.add(phrase);
+    const stripped = stripAdmin(phrase);
+    if (stripped) out.add(stripped);
+    const words = phrase.split(" ").filter(Boolean);
+    const maxN = Math.min(4, words.length);
+    for (let len = maxN; len >= 1; len--) {
+      for (let i = 0; i <= words.length - len; i++) {
+        const sub = words.slice(i, i + len).join(" ");
+        if (sub.length >= 2) {
+          out.add(sub);
+          const ss = stripAdmin(sub);
+          if (ss.length >= 2) out.add(ss);
+        }
+      }
+    }
+  };
+  for (const seg of segs) addTokensAndNgrams(seg);
+  if (segs.length <= 1) addTokensAndNgrams(cleaned);
+  return Array.from(out);
+}
+
+function fuzzy_find_geo_best(rawText, list, getKeyFn, minScore = 0.78) {
+  if (!rawText || !Array.isArray(list) || list.length === 0) return null;
+  const fullNorm = " " + norm_vn_geo_fuzzy(rawText) + " ";
+  // 1. Exact toàn chuỗi (không cắt trước tỉnh/huyện)
+  let exactHit = null;
+  let exactScore = -1;
+  for (const item of list) {
+    const key = String(getKeyFn(item) || "").trim();
+    if (!key || key.length < 2) continue;
+    const idx = fullNorm.lastIndexOf(` ${key} `);
+    if (idx !== -1) {
+      const sc = key.length * 1000 + idx;
+      if (sc > exactScore) {
+        exactScore = sc;
+        exactHit = item;
+      }
+    }
+  }
+  if (exactHit) return { item: exactHit, score: 1.0, exact: true };
+
+  // 2. Fuzzy Levenshtein chống sai chính tả
+  const cands = extract_geo_candidates_from_text(rawText);
+  let best = null;
+  let bestScore = 0;
+  for (const item of list) {
+    const key = String(getKeyFn(item) || "").trim();
+    if (!key || key.length < 4) continue;
+    const maxDist = key.length >= 7 ? 2 : 1;
+    for (const c of cands) {
+      if (c.length < 4) continue;
+      if (Math.abs(c.length - key.length) > maxDist) continue;
+      const d = levenshtein_dist(c, key);
+      if (d > maxDist) continue;
+      const sim = 1 - d / Math.max(c.length, key.length);
+      if (sim >= minScore) {
+        const weighted = sim + key.length * 0.001;
+        if (weighted > bestScore) {
+          bestScore = weighted;
+          best = { item, score: sim, exact: false };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function fuzzy_find_vtp_ward_in_dist(rawText, vtpDistId) {
+  const wList = get_vtp_wards_for_dist(vtpDistId);
+  if (wList.length === 0) return null;
+  const fullNorm = " " + norm_vn_geo_fuzzy(rawText) + " ";
+  // Ưu tiên explicitKeys trước (phường X / xã X / thị trấn X) trên TOÀN chuỗi
+  let bestExp = null;
+  let bestExpScore = -1;
+  for (const w of wList) {
+    for (const k of w.explicitKeys || []) {
+      const idx = fullNorm.lastIndexOf(` ${k} `);
+      if (idx !== -1) {
+        const sc = k.length * 1000 + idx;
+        if (sc > bestExpScore) {
+          bestExpScore = sc;
+          bestExp = w;
+        }
+      }
+    }
+  }
+  if (bestExp) return bestExp;
+  const hit = fuzzy_find_geo_best(rawText, wList, (w) => w.bareKey, 0.76);
+  return hit ? hit.item : null;
+}
+
+function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
+  const txt = String(rawText || "").trim();
+  if (!txt) return null;
+
+  // Nếu đã biết Huyện -> tìm xã trực tiếp (exact toàn chuỗi + fuzzy chống sai chính tả)
+  if (distIdHint) {
+    const wHit = fuzzy_find_vtp_ward_in_dist(txt, distIdHint);
+    if (wHit) return { wardOnly: true, ward: wHit };
+  }
+
+  let pInfo = detect_vn_province_info(txt);
+  if (!pInfo.vtpId && provHint) {
+    pInfo = detect_vn_province_info(provHint);
+  }
+  if (!pInfo.vtpId) {
+    const pFuzzy = fuzzy_find_geo_best(
+      txt,
+      VN_PROVINCES_CATALOG,
+      (p) => norm_vn_geo_fuzzy(p.name),
+      0.78
+    );
+    if (pFuzzy && pFuzzy.item) {
+      pInfo = {
+        name: pFuzzy.item.name,
+        vtpId: pFuzzy.item.vtpId,
+        vtpCode: pFuzzy.item.vtpCode,
+        matchIdx: -1,
+        matchKey: "",
+      };
+    }
+  }
+  if (!pInfo || !pInfo.vtpId) return null;
+
+  let dInfo = detect_vtp_district_info(txt, pInfo.vtpId, pInfo);
+  const m2025 = detect_vtp_2025_merged_address(txt, pInfo, dInfo);
+  if (m2025 && m2025.oldProv && m2025.oldDist) {
+    pInfo = m2025.oldProv;
+    dInfo = m2025.oldDist;
+  }
+  if (!dInfo || !dInfo.id) {
+    const dList = get_vtp_districts_for_prov(pInfo.vtpId);
+    const dFuzzy = fuzzy_find_geo_best(txt, dList, (d) => d.bareKey || norm_vn_geo_fuzzy(d.full), 0.76);
+    if (dFuzzy && dFuzzy.item) {
+      dInfo = { name: dFuzzy.item.full, id: dFuzzy.item.id, matchIdx: -1, matchKey: "" };
+    }
+  }
+  if (!dInfo || !dInfo.id) return null;
+
+  let wHit = fuzzy_find_vtp_ward_in_dist(txt, dInfo.id);
+  if (!wHit && m2025 && Array.isArray(m2025.candidateWardIds) && m2025.candidateWardIds.length > 0) {
+    const wList = get_vtp_wards_for_dist(dInfo.id);
+    wHit = wList.find((w) => m2025.candidateWardIds.includes(String(w.id))) || null;
+  }
+  if (!wHit) return { partial: true, provInfo: pInfo, distInfo: dInfo };
+  return {
+    wardOnly: false,
+    provInfo: pInfo,
+    distInfo: dInfo,
+    wardInfo: { name: wHit.full, id: wHit.id, isDefault: false, isManual: true },
+  };
+}
+
 async function resolve_vtp_ward_online(warnItem) {
   if (!warnItem || !warnItem.vtpDistId || !warnItem.addr) return null;
   const wList = get_vtp_wards_for_dist(warnItem.vtpDistId);
   if (wList.length === 0) return null;
+
+  // Tầng 1: Exact toàn chuỗi + Fuzzy chống sai chính tả ngay trên địa chỉ gốc
+  const localWard = fuzzy_find_vtp_ward_in_dist(warnItem.addr, warnItem.vtpDistId);
+  if (localWard) return localWard;
 
   const provName = String(warnItem.province || "").trim();
   const distShort = String(warnItem.district || "")
     .replace(/^(THÀNH PHỐ|QUẬN|HUYỆN|THỊ XÃ|TP\.?|TX\.?)\s+/i, "")
     .trim();
 
-  // Tách tên đường/KĐT sạch để tìm tọa độ chính xác trên Photon OSM
   const rawAddr = String(warnItem.addr || "").trim();
   const cleanStreet = rawAddr
     .replace(/^(số\s*nhà|số|sn|nhà)\s*[\w\/\-]+[\s,.-]*/i, "")
@@ -13108,6 +13305,7 @@ async function resolve_vtp_ward_online(warnItem) {
   queries.push(`${rawAddr} ${provName}`.trim());
 
   let coords = null;
+  const mapTexts = [];
   for (const q of queries) {
     if (!q) continue;
     try {
@@ -13121,62 +13319,74 @@ async function resolve_vtp_ward_online(warnItem) {
       });
       if (vnHit) {
         coords = { lon: vnHit.geometry.coordinates[0], lat: vnHit.geometry.coordinates[1] };
+        const p = vnHit.properties || {};
+        mapTexts.push([p.name, p.locality, p.district, p.city, p.county, p.state].filter(Boolean).join(", "));
         break;
       }
     } catch (e) {}
   }
-  // Dự phòng: nếu Photon không ra (do địa chỉ có tên quán/shop/ngã tư), gọi ArcGIS findAddressCandidates
   if (!coords) {
     try {
       const arcUrl =
-        "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&maxLocations=1&SingleLine=" +
+        "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&maxLocations=1&outFields=Match_addr,City,Subregion,Region&SingleLine=" +
         encodeURIComponent(rawAddr);
       const ar = await fetch(arcUrl);
       if (ar.ok) {
         const ad = await ar.json();
-        const loc = ad && ad.candidates && ad.candidates[0] && ad.candidates[0].location;
+        const cand = ad && ad.candidates && ad.candidates[0];
+        const loc = cand && cand.location;
         if (loc && loc.x >= 102 && loc.x <= 110 && loc.y >= 8 && loc.y <= 24) {
           coords = { lon: loc.x, lat: loc.y };
+          const at = cand.attributes || {};
+          mapTexts.push([at.Match_addr, at.City, at.Subregion, at.Region].filter(Boolean).join(", "));
         }
       }
     } catch (e) {}
   }
-  if (!coords) return null;
-
-  // Bước 1: Reverse geocode trực tiếp qua ArcGIS (bắt chính xác ngay các phường không bị đổi tên như Phú Thượng / Ciputra)
-  try {
-    const revUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location=${coords.lon},${coords.lat}`;
-    const rResp = await fetch(revUrl);
-    if (rResp.ok) {
-      const rData = await rResp.json();
-      const a = (rData && rData.address) || {};
-      const area = [a.Neighborhood, a.District, a.City, a.Subregion, a.Region].filter(Boolean).join(", ");
-      const province = detect_vn_province_info(area);
-      if (province.name !== provName || String(detect_vtp_district_info(area, province.vtpId, province).id) !== String(warnItem.vtpDistId)) return null;
-      const fields = [a.Neighborhood, a.District].filter(Boolean);
-      for (const fVal of fields) {
-        const nf = bo_dau_tieng_viet(String(fVal)).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        if (!nf) continue;
-        const directHit = wList.find((w) => w.bareKey && (nf === w.bareKey || nf.endsWith(" " + w.bareKey)));
-        if (directHit) return directHit;
+  if (coords) {
+    try {
+      const revUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location=${coords.lon},${coords.lat}`;
+      const rResp = await fetch(revUrl);
+      if (rResp.ok) {
+        const rData = await rResp.json();
+        const a = (rData && rData.address) || {};
+        const area = [a.Neighborhood, a.District, a.City, a.Subregion, a.Region].filter(Boolean).join(", ");
+        if (area) mapTexts.unshift(area);
       }
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
 
-  return null;
+  for (const mt of mapTexts) {
+    const wHit = fuzzy_find_vtp_ward_in_dist(mt, warnItem.vtpDistId);
+    if (wHit) return wHit;
+  }
+
+  // Tầng 3: Fallback về xã trung tâm của Quận/Huyện đã xác định để đảm bảo lên đơn chuẩn ngay
+  const defW = pick_default_vtp_ward(warnItem.vtpDistId);
+  if (defW && defW.id) {
+    return wList.find((w) => String(w.id) === String(defW.id)) || { id: defW.id, full: defW.name };
+  }
+  return wList[0] || null;
 }
 
 async function resolve_vtp_full_addr_online(warnItem) {
   if (!warnItem || !warnItem.addr) return null;
-  // Nếu đã có sẵn Quận/Huyện -> chỉ cần tìm Phường/Xã chuẩn
+  const rawAddr = String(warnItem.addr || "").trim();
+  const provHint = String(warnItem.province || "").trim();
+
+  // Nếu đã có sẵn Quận/Huyện -> giải Phường/Xã thông minh (exact + fuzzy + online + fallback)
   if (warnItem.vtpDistId) {
     const wardHit = await resolve_vtp_ward_online(warnItem);
     return wardHit ? { wardOnly: true, ward: wardHit } : null;
   }
 
-  // Trường hợp thiếu Quận/Huyện hoặc thiếu Tỉnh/TP -> tra tọa độ qua Photon + ArcGIS rồi quy đổi về 3 cấp VTP
-  const rawAddr = String(warnItem.addr || "").trim();
-  const provHint = String(warnItem.province || "").trim();
+  // Tầng 1: Giải ngay cục bộ bằng Exact toàn chuỗi + Fuzzy chống sai chính tả + Sáp nhập 2025
+  const localRes = resolve_vtp_addr_local_smart(rawAddr, provHint, "");
+  if (localRes && !localRes.partial) {
+    return localRes;
+  }
+
+  // Tầng 2: Tra cứu Online (Photon OSM + ArcGIS + Nominatim OSM) rồi giải lại bằng Fuzzy
   const cleanQ = rawAddr
     .replace(/^(số\s*nhà|số|sn|nhà)\s*[\w\/\-]+[\s,.-]*/i, "")
     .replace(/\b(thôn|xóm|tổ|khu|ấp|ngõ|ngách|hẻm)\s*[\w\/\-]+/gi, " ")
@@ -13192,7 +13402,8 @@ async function resolve_vtp_full_addr_online(warnItem) {
   queries.push(rawAddr);
 
   let coords = null;
-  let osmText = "";
+  const candidateTexts = [];
+
   for (const q of queries) {
     if (!q) continue;
     try {
@@ -13207,68 +13418,79 @@ async function resolve_vtp_full_addr_online(warnItem) {
       if (vnHit) {
         coords = { lon: vnHit.geometry.coordinates[0], lat: vnHit.geometry.coordinates[1] };
         const p = vnHit.properties || {};
-        osmText = [p.name, p.locality, p.district, p.city, p.county, p.state].filter(Boolean).join(", ");
+        candidateTexts.push([p.name, p.locality, p.district, p.city, p.county, p.state].filter(Boolean).join(", "));
         break;
       }
     } catch (e) {}
   }
 
-  let arcText = "";
-  if (!coords) {
-    try {
-      const arcUrl =
-        "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&maxLocations=1&outFields=Match_addr,City,Subregion,Region&SingleLine=" +
-        encodeURIComponent(rawAddr);
-      const ar = await fetch(arcUrl);
-      if (ar.ok) {
-        const ad = await ar.json();
-        const cand = ad && ad.candidates && ad.candidates[0];
-        if (cand && cand.location && cand.location.x >= 102 && cand.location.x <= 110) {
-          coords = { lon: cand.location.x, lat: cand.location.y };
-          const at = cand.attributes || {};
-          arcText = [at.Match_addr, at.City, at.Subregion, at.Region].filter(Boolean).join(", ");
-        }
+  try {
+    const arcUrl =
+      "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&maxLocations=1&outFields=Match_addr,City,Subregion,Region&SingleLine=" +
+      encodeURIComponent(rawAddr);
+    const ar = await fetch(arcUrl);
+    if (ar.ok) {
+      const ad = await ar.json();
+      const cand = ad && ad.candidates && ad.candidates[0];
+      if (cand && cand.location && cand.location.x >= 102 && cand.location.x <= 110) {
+        if (!coords) coords = { lon: cand.location.x, lat: cand.location.y };
+        const at = cand.attributes || {};
+        candidateTexts.unshift([at.Match_addr, at.City, at.Subregion, at.Region].filter(Boolean).join(", "));
       }
-    } catch (e) {}
-  }
-  if (coords && !arcText) {
+    }
+  } catch (e) {}
+
+  if (coords) {
     try {
       const revUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location=${coords.lon},${coords.lat}`;
       const rResp = await fetch(revUrl);
       if (rResp.ok) {
         const rData = await rResp.json();
         const a = (rData && rData.address) || {};
-        arcText = [a.Neighborhood, a.District, a.City, a.Subregion, a.Region, a.Match_addr].filter(Boolean).join(", ");
+        candidateTexts.unshift([a.Neighborhood, a.District, a.City, a.Subregion, a.Region, a.Match_addr].filter(Boolean).join(", "));
       }
     } catch (e) {}
   }
 
-  const candidateTexts = [arcText, osmText, `${arcText}, ${osmText}`].filter((t) => t && t.trim().length > 3);
+  if (candidateTexts.length === 0) {
+    try {
+      const nomUrl =
+        "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=vn&limit=2&q=" +
+        encodeURIComponent(cleanQ || rawAddr);
+      const nr = await fetch(nomUrl);
+      if (nr.ok) {
+        const nd = await nr.json();
+        if (Array.isArray(nd) && nd[0]) {
+          const ad = nd[0].address || {};
+          candidateTexts.push(
+            [ad.suburb, ad.quarter, ad.village, ad.town, ad.city_district, ad.county, ad.city, ad.state, nd[0].display_name]
+              .filter(Boolean)
+              .join(", ")
+          );
+        }
+      }
+    } catch (e) {}
+  }
+
+  let bestPartial = localRes && localRes.partial ? localRes : null;
   for (const txt of candidateTexts) {
-    let pInfo = detect_vn_province_info(txt);
-    if (provHint && pInfo.vtpId !== detect_vn_province_info(provHint).vtpId) continue;
-    if (!pInfo.vtpId) continue;
-    let dInfo = detect_vtp_district_info(txt, pInfo.vtpId, pInfo);
-    const m2025 = detect_vtp_2025_merged_address(txt, pInfo, dInfo);
-    if (m2025 && m2025.review) continue;
-    if (m2025) {
-      pInfo = m2025.oldProv;
-      dInfo = m2025.oldDist;
+    if (!txt || txt.trim().length < 3) continue;
+    const res = resolve_vtp_addr_local_smart(`${rawAddr}, ${txt}`, provHint, "");
+    if (res && !res.partial) return res;
+    if (res && res.partial && !bestPartial) bestPartial = res;
+  }
+
+  // Tầng 3: Đã xác định được Tỉnh + Huyện chuẩn nhưng thiếu xã -> chọn xã trung tâm của Huyện đó để lên đơn luôn
+  if (bestPartial && bestPartial.provInfo && bestPartial.distInfo) {
+    const defW = pick_default_vtp_ward(bestPartial.distInfo.id);
+    if (defW && defW.id) {
+      return {
+        wardOnly: false,
+        provInfo: bestPartial.provInfo,
+        distInfo: bestPartial.distInfo,
+        wardInfo: { name: defW.name, id: defW.id, isDefault: false, isManual: true },
+      };
     }
-    if (!dInfo.id) continue;
-    let wInfo = detect_vtp_ward_info(txt, dInfo.id, dInfo, pInfo);
-    if (!wInfo.id && m2025 && m2025.candidateWardIds.length === 1) {
-      const wList = get_vtp_wards_for_dist(dInfo.id);
-      const firstCand = wList.find((w) => m2025.candidateWardIds.includes(String(w.id)));
-      if (firstCand) wInfo = { name: firstCand.full, id: firstCand.id };
-    }
-    if (!wInfo.id || wInfo.isDefault || wInfo.ambiguous) continue;
-    return {
-      wardOnly: false,
-      provInfo: pInfo,
-      distInfo: dInfo,
-      wardInfo: { name: wInfo.name, id: wInfo.id, isDefault: false, isManual: true },
-    };
   }
   return null;
 }
@@ -14185,7 +14407,7 @@ function load_recent_vtp_pushed_map() {
     const raw = JSON.parse(localStorage.getItem("applam_vtp_recent_pushed") || "{}");
     const now = Date.now();
     for (const k of Object.keys(raw || {})) {
-      if (now - Number(raw[k]) < 15 * 60 * 1000) out[k] = raw[k];
+      if (now - Number(raw[k]) < 2 * 60 * 1000) out[k] = raw[k];
     }
   } catch (e) {}
   return out;
@@ -14204,6 +14426,13 @@ function la_mvd_ghi_chu_don_khach(mvdRaw) {
   const s = String(mvdRaw || "").trim();
   if (!s || s === "-" || s === "—") return false;
   return !/\d{6,}/.test(s);
+}
+
+function render_ship_ward_choice(w) {
+  if (!w.canPickWard) return "";
+  const allowed = w.preferredWardIds && new Set(w.preferredWardIds.map(String));
+  const options = get_vtp_wards_for_dist(w.vtpDistId).filter(item => !allowed || allowed.has(String(item.id)));
+  return `<div style="flex-basis:100%;text-align:left"><div>${escape_html(w.addr)}</div><label>Phường/xã giao hàng (${escape_html(w.district)}) <select class="export-ship-ward-select" data-order-key="${escape_html(w.orderKey)}" data-dist-id="${escape_html(String(w.vtpDistId))}"><option value="">Chọn theo địa chỉ thực tế</option>${options.map(item => `<option value="${escape_html(String(item.id))}">${escape_html(item.full)}</option>`).join("")}</select></label></div>`;
 }
 
 function refresh_export_ship_preview() {
@@ -14316,7 +14545,6 @@ function refresh_export_ship_preview() {
           return (
             `<div class="export-ship-warn-item export-ship-v2-warn-item">` +
             `<span class="export-ship-v2-warn-who"><strong>${escape_html(w.name)}</strong><span class="export-ship-v2-warn-phone">${escape_html(w.phone)}</span></span>` +
-            `<span class="export-ship-warn-reason export-ship-v2-warn-reason">${escape_html(w.reason)}</span>` +
             `</div>`
           );
         })
@@ -14352,7 +14580,7 @@ function refresh_export_ship_preview() {
     pushVtpBtn.title = hasWarnings
       ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn`
       : "Đẩy đồng thời các đơn tag LÊN APP VTP lên Viettel Post và LÊN APP JT lên J&T Express";
-    const spanEl = pushVtpBtn.querySelector("span");
+    const spanEl = pushVtpBtn.querySelector("span") || pushVtpBtn;
     if (spanEl) {
       if (hasWarnings) {
         spanEl.textContent = `🔒 Cần xử lý hết ${prep.warnings.length} đơn lỗi trước khi đẩy`;
@@ -14619,7 +14847,7 @@ function init_export_ship_modal() {
     const btn = document.getElementById("btnExpShipResolveOnline");
     const prep = _exp_ship_last_prepared;
     if (!prep || !Array.isArray(prep.warnings)) return;
-    const targets = prep.warnings.filter((w) => (w.canResolveOnline || w.canPickWard) && w.addr && w.addr !== "—");
+    const targets = prep.warnings.filter((w) => w.addr && w.addr !== "—" && (w.canResolveOnline || w.canPickWard || !w.vtpDistId || !w.province));
     if (targets.length === 0) {
       setStatus("Không có đơn nào cần tra địa chỉ online.", "done");
       return;
@@ -14662,7 +14890,7 @@ function init_export_ship_modal() {
           "done"
         );
       } else {
-        setStatus("Không tìm thêm được địa chỉ rõ hơn từ bản đồ online — bạn kiểm tra/sửa lại địa chỉ gốc nhé.", "error");
+        setStatus("Chưa xác định được mã phường/xã giao hàng. Hãy đối chiếu địa chỉ và chọn phường/xã trong ô chọn của đơn cần kiểm tra.", "error");
       }
     } catch (err) {
       setStatus(`Lỗi tra cứu online: ${(err && err.message) || err}`, "error");
@@ -14737,6 +14965,7 @@ function init_export_ship_modal() {
 
   document.getElementById("btnExpShipReloadData")?.addEventListener("click", (e) => {
     e.stopPropagation();
+    try { localStorage.removeItem("applam_vtp_recent_pushed"); } catch (ex) {}
     reload_orders_for_modals(e.currentTarget);
   });
 
@@ -14872,15 +15101,15 @@ function init_export_ship_modal() {
       return;
     }
 
-    // Chặn đẩy lặp: bỏ qua đơn vừa đẩy thành công trong 15 phút gần nhất mà Sheet chưa kịp ghi MVĐ
-    const pushedKeyOf = (r) => `${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
+    // Chặn đẩy lặp trong 2 phút (khi bấm Tải lại từ Sheet sẽ tự mở khóa)
+    const pushedKeyOf = (r) => `${r._carrier || "vtp"}|${r.name}|${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
     const recentPushed = load_recent_vtp_pushed_map();
     const dupRows = prep.rows.filter((r) => recentPushed[pushedKeyOf(r)]);
     if (dupRows.length > 0) {
       prep.rows = prep.rows.filter((r) => !recentPushed[pushedKeyOf(r)]);
       if (prep.rows.length === 0) {
         setStatus(
-          `Đã chặn đẩy lặp ${dupRows.length} đơn vừa lên VTP (${dupRows.map((r) => r.name).join(", ")}). Hãy bấm Tải lại để Sheet cập nhật MVĐ.`,
+          `Đã chặn đẩy lặp ${dupRows.length} đơn vừa đẩy (${dupRows.map((r) => r.name).join(", ")}). Nếu muốn đẩy lại, hãy bấm nút ↻ Tải lại trước.`,
           "error"
         );
         return;
@@ -15090,8 +15319,8 @@ function init_export_ship_modal() {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = origText || "🚀 Đẩy đơn thẳng VTP & J&T";
       }
+      refresh_export_ship_preview();
     }
   };
 
@@ -15261,7 +15490,7 @@ function init_export_ship_modal() {
     const ymdToday = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
     const startPick = `${ymdToday} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
     const endPick = `${ymdToday} 23:59:59`;
-    const pushedKeyOf = (r) => `${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
+    const pushedKeyOf = (r) => `jt|${r.name}|${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
 
     for (let i = 0; i < jtRows.length; i++) {
       const r = jtRows[i];
@@ -15494,7 +15723,7 @@ function init_export_ship_modal() {
       const startPick = `${ymdToday} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
       const endPick = `${ymdToday} 23:59:59`;
 
-      const pushedKeyOf = (r) => `${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
+      const pushedKeyOf = (r) => `jt|${r.name}|${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
       const okList = [];
       const createdMvdItems = [];
       const failList = [];
