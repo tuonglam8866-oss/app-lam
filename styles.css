@@ -7224,19 +7224,141 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 
 /* ==================== MODAL UPDATE TRẠNG THÁI ĐƠN VTP (v8.6.365) ==================== */
 .vtp-pass-card {
-  max-width: 420px;
+  width: min(476px, 94vw);
+  max-width: 476px;
+}
+
+.vtp-pass-card .export-cp-header {
+  padding: 16px 20px 14px;
+}
+
+.vtp-pass-card .export-cp-title-wrap {
+  flex-wrap: nowrap;
+  gap: 9px;
+}
+
+.vtp-pass-card .exp-cp-mkt-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vtp-pass-card .export-cp-title {
+  white-space: nowrap;
+  font-size: 15.5px;
+}
+
+.vtp-pass-card .export-cp-subtitle {
+  margin-top: 4px;
 }
 
 .vtp-pass-body {
-  gap: 12px;
+  padding: 18px 20px 20px;
+  gap: 14px;
+}
+
+.vtp-pass-body .auth-input {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
 }
 
 .vtp-pass-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.vtp-pass-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6B4F3A;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: #FAF3EA;
+  border: 1px solid #E5D4C0;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.vtp-pass-remember:hover {
+  border-color: #C2A487;
+  background: #F4E8D8;
+}
+
+.vtp-pass-remember input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid #B69578;
+  background: #FFFDF9;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  margin: 0;
+  transition: all 0.15s ease;
+}
+
+.vtp-pass-remember input[type="checkbox"]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  transform: scale(0);
+  transition: transform 0.12s ease;
+  box-shadow: inset 1em 1em #FFFDF9;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+
+.vtp-pass-remember input[type="checkbox"]:checked {
+  background: #6E4D37;
+  border-color: #5A3D2A;
+}
+
+.vtp-pass-remember input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+.vtp-pass-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.vtp-pass-btn-group .rounded-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+[data-theme="dark"] .vtp-pass-remember {
+  color: #EAD8C5;
+  background: #382920;
+  border-color: #5A4333;
+}
+
+[data-theme="dark"] .vtp-pass-remember:hover {
+  background: #443227;
+  border-color: #7A5C47;
+}
+
+[data-theme="dark"] .vtp-pass-remember input[type="checkbox"] {
+  background: #2B1F18;
+  border-color: #8A6952;
+}
+
+[data-theme="dark"] .vtp-pass-remember input[type="checkbox"]:checked {
+  background: #B5835E;
+  border-color: #CFA07C;
 }
 
 .vtp-sync-days-group {
@@ -8815,4 +8937,44 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   background: rgba(251, 191, 36, 0.18);
   color: #FCD34D;
   border-color: rgba(251, 191, 36, 0.35);
+}
+
+/* ==================== COMPACT LÊN ĐƠN MODAL (v8.6.615) ==================== */
+#exportShipCard {
+  width: min(650px, 94vw) !important;
+  max-width: 650px !important;
+}
+
+#exportShipModal .export-ship-v2-hgrid {
+  grid-template-columns: 1fr !important;
+  gap: 12px !important;
+}
+
+#exportShipModal .export-ship-v2-panel-head {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom: none !important;
+}
+
+#exportShipModal .export-ship-v2-header {
+  position: relative;
+}
+
+#exportShipModal .export-ship-v2-head-top {
+  padding-right: 42px;
+}
+
+#btnCloseExportShip {
+  position: absolute;
+  top: 13px;
+  right: 16px;
+}
+
+.export-ship-reload-btn:disabled {
+  color: #5C3D28 !important;
+  opacity: 0.65;
+}
+
+[data-theme="dark"] .export-ship-reload-btn:disabled {
+  color: #F5E6D3 !important;
 }

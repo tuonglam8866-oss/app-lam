@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.614";
+const APP_FRONTEND_VERSION = "8.6.620";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14113,42 +14113,63 @@ function refresh_export_ship_preview() {
   const vtpXmgEl = document.getElementById("expShipVtpXmg");
   const vtpXmg = vtpXmgEl ? Boolean(vtpXmgEl.checked) : true;
 
-  const isJt = _exp_ship_carrier === "jt";
-  let filteredOrders = get_exp_ship_base_orders_by_date().filter((o) => {
+  const baseOrders = get_exp_ship_base_orders_by_date();
+  const vtpOrders = [];
+  const jtOrders = [];
+  for (const o of baseOrders) {
     const tagNorm = bo_dau_tieng_viet(get_exp_ship_order_tag(o) || "")
       .toUpperCase()
       .replace(/\s+/g, " ")
       .trim();
-    if (isJt) {
-      return tagNorm === "LEN APP JT" || tagNorm === "LEN APPJT";
+    if (tagNorm === "LEN APP VTP" || tagNorm === "LEN APPVTP") {
+      vtpOrders.push(o);
+    } else if (tagNorm === "LEN APP JT" || tagNorm === "LEN APPJT") {
+      jtOrders.push(o);
     }
-    return tagNorm === "LEN APP VTP" || tagNorm === "LEN APPVTP";
-  });
+  }
 
-  const prep = prepare_ship_export_rows(filteredOrders, {
+  const prepVtp = prepare_ship_export_rows(vtpOrders, {
     onlyNoMvd,
     skipErrors,
-    weightGram,
+    weightGram: 1000,
     senderPhone,
     senderAddr,
     vtpService,
     vtpXmg,
     defaultNote,
   });
+  const prepJt = prepare_ship_export_rows(jtOrders, {
+    onlyNoMvd,
+    skipErrors,
+    weightGram: 2000,
+    senderPhone,
+    senderAddr,
+    vtpService,
+    vtpXmg: false,
+    defaultNote,
+  });
+  const vtpRows = (prepVtp.rows || []).map((r) => ({ ...r, _carrier: "vtp" }));
+  const jtRows = (prepJt.rows || []).map((r) => ({ ...r, _carrier: "jt" }));
+  const prep = {
+    rows: [...vtpRows, ...jtRows],
+    vtpRows,
+    jtRows,
+    warnings: [...(prepVtp.warnings || []), ...(prepJt.warnings || [])],
+    validCount: (prepVtp.validCount || 0) + (prepJt.validCount || 0),
+    totalCod: (prepVtp.totalCod || 0) + (prepJt.totalCod || 0),
+    totalQty: (prepVtp.totalQty || 0) + (prepJt.totalQty || 0),
+    totalSource: (prepVtp.totalSource || 0) + (prepJt.totalSource || 0),
+  };
   _exp_ship_last_prepared = prep;
 
   const srcBadge = document.getElementById("expShipSourceBadge");
-  if (srcBadge) srcBadge.textContent = `${prep.totalSource} ${isJt ? "ĐƠN TAG LÊN APP JT" : "ĐƠN TAG LÊN APP VTP"}`;
+  if (srcBadge) srcBadge.textContent = `${prepVtp.totalSource} VTP • ${prepJt.totalSource} J&T`;
   const titleEl = document.getElementById("expShipModalTitle");
-  if (titleEl) titleEl.textContent = isJt ? "LÊN ĐƠN J&T EXPRESS" : "LÊN ĐƠN VIETTEL POST";
+  if (titleEl) titleEl.textContent = "LÊN ĐƠN VTP & J&T";
   const subEl = document.getElementById("expShipModalSubtitle");
   if (subEl) {
-    subEl.textContent = isJt
-      ? "Chuẩn hóa SĐT • Map Tỉnh/Huyện/Xã J&T • Tự ghi MVĐ & Phí Ship"
-      : "Chuẩn hóa SĐT • Đổi địa chỉ mới 2025 → 3 cấp cũ VTP • Tự ghi MVĐ & Phí Ship";
+    subEl.textContent = "Tự tách đơn theo tag LÊN APP VTP & LÊN APP JT • Tự ghi MVĐ & Phí Ship";
   }
-  document.getElementById("btnCarrierTabVtp")?.classList.toggle("active", !isJt);
-  document.getElementById("btnCarrierTabJt")?.classList.toggle("active", isJt);
   const readyBadge = document.getElementById("expShipReadyBadge");
   if (readyBadge) readyBadge.textContent = `${prep.rows.length} đơn xuất`;
 
@@ -14158,7 +14179,7 @@ function refresh_export_ship_preview() {
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">Đơn sẽ xuất</span>` +
       `<span class="export-cp-kpi-val is-orders">${prep.rows.length} đơn</span>` +
-      `<span class="export-cp-kpi-sub">Đạt chuẩn: ${prep.validCount} • ${prep.totalQty} đôi</span>` +
+      `<span class="export-cp-kpi-sub">${vtpRows.length} VTP • ${jtRows.length} J&amp;T • ${prep.totalQty} đôi</span>` +
       `</div>` +
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">Cần kiểm tra</span>` +
@@ -14168,7 +14189,7 @@ function refresh_export_ship_preview() {
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">Tổng thu hộ COD</span>` +
       `<span class="export-cp-kpi-val">${format_tien_vnd(prep.totalCod)}</span>` +
-      `<span class="export-cp-kpi-sub">${_exp_ship_carrier === "jt" ? "J&T Express" : "Viettel Post"}</span>` +
+      `<span class="export-cp-kpi-sub">Viettel Post &amp; J&amp;T Express</span>` +
       `</div>`;
   }
 
@@ -14217,52 +14238,37 @@ function refresh_export_ship_preview() {
   if (shipGridRow2) shipGridRow2.classList.toggle("is-jt", _exp_ship_carrier === "jt");
   const xmgWrap = document.getElementById("expShipVtpXmgWrap");
   if (xmgWrap) xmgWrap.classList.toggle("hidden", _exp_ship_carrier !== "vtp");
-  const isVtp = _exp_ship_carrier === "vtp";
-  const isJtMode = _exp_ship_carrier === "jt";
   const actionsBar = document.getElementById("expShipActionsBar");
-  if (actionsBar) actionsBar.classList.toggle("is-vtp", isVtp || isJtMode);
+  if (actionsBar) actionsBar.classList.add("is-vtp");
   const pushVtpBtn = document.getElementById("btnDoPushVtpApi");
   if (pushVtpBtn) {
-    pushVtpBtn.classList.toggle("hidden", !isVtp);
+    pushVtpBtn.classList.remove("hidden");
     const hasWarnings = prep.warnings.length > 0;
     pushVtpBtn.disabled = prep.rows.length === 0 || hasWarnings;
     pushVtpBtn.title = hasWarnings
-      ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn Viettel Post`
-      : "Đẩy đơn trực tiếp lên Viettel Post qua Token (chuẩn Thu tiền xem hàng 30.000đ)";
+      ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn`
+      : "Đẩy đồng thời các đơn tag LÊN APP VTP lên Viettel Post và LÊN APP JT lên J&T Express";
     const spanEl = pushVtpBtn.querySelector("span");
     if (spanEl) {
-      spanEl.textContent = hasWarnings
-        ? `🔒 Cần xử lý hết ${prep.warnings.length} đơn lỗi trước khi đẩy`
-        : "🚀 Đẩy đơn thẳng Viettel Post";
+      if (hasWarnings) {
+        spanEl.textContent = `🔒 Cần xử lý hết ${prep.warnings.length} đơn lỗi trước khi đẩy`;
+      } else if (prep.rows.length > 0) {
+        const parts = [];
+        if (vtpRows.length > 0) parts.push(`${vtpRows.length} VTP`);
+        if (jtRows.length > 0) parts.push(`${jtRows.length} J&T`);
+        spanEl.textContent = `🚀 Đẩy ${prep.rows.length} đơn (${parts.join(" + ")})`;
+      } else {
+        spanEl.textContent = "🚀 Đẩy đơn thẳng VTP & J&T";
+      }
     }
   }
   const pushJtBtn = document.getElementById("btnDoPushJtApi");
-  if (pushJtBtn) {
-    pushJtBtn.classList.toggle("hidden", !isJtMode);
-    const hasWarnings = prep.warnings.length > 0;
-    pushJtBtn.disabled = prep.rows.length === 0 || hasWarnings;
-    pushJtBtn.title = hasWarnings
-      ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn J&T`
-      : "Đẩy đơn trực tiếp lên J&T Express qua Token";
-    const spanEl = pushJtBtn.querySelector("span");
-    if (spanEl) {
-      spanEl.textContent = hasWarnings
-        ? `🔒 Cần xử lý hết ${prep.warnings.length} đơn lỗi trước khi đẩy`
-        : "🚀 Đẩy đơn thẳng J&T Express";
-    }
-  }
+  if (pushJtBtn) pushJtBtn.classList.add("hidden");
 
   const b1 = document.getElementById("btnDoExportShipXlsx");
   const b2 = document.getElementById("btnDoExportShipCopy");
-  const disabled = prep.rows.length === 0;
-  if (b1) {
-    b1.classList.toggle("hidden", isVtp || isJtMode);
-    b1.disabled = disabled;
-  }
-  if (b2) {
-    b2.classList.toggle("hidden", isVtp || isJtMode);
-    b2.disabled = disabled;
-  }
+  if (b1) b1.classList.add("hidden");
+  if (b2) b2.classList.add("hidden");
 }
 
 function open_export_ship_modal() {
@@ -14777,61 +14783,64 @@ function init_export_ship_modal() {
       }
     }
 
+    const vtpRows = prep.rows.filter((r) => r._carrier !== "jt");
+    const jtRows = prep.rows.filter((r) => r._carrier === "jt");
+
     const vtpXmg = Boolean(document.getElementById("expShipVtpXmg")?.checked ?? true);
     const xmgMoney = Math.max(0, Math.round(Number(document.getElementById("expShipVtpXmgMoney")?.value || 30000) || 0));
     const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
 
-    // Kiểm tra Token VTP (ưu tiên đồng bộ tự động từ Google Apps Script cho máy nhân viên)
-    let hasToken = await sync_vtp_token_with_cloud();
-
-    if (!hasToken) {
-      const pasted = window.prompt("Chưa có Token Viettel Post. Dán Token từ Quản lý token trên viettelpost.vn:", "");
-      if (!pasted || !pasted.trim()) return;
-      const cleanTk = pasted.trim();
-      const sr = await fetch("/api/vtp-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: cleanTk }),
-      });
-      if (!sr.ok) {
-        setStatus("Không lưu được Token Viettel Post.", "error");
-        return;
+    if (vtpRows.length > 0) {
+      let hasToken = await sync_vtp_token_with_cloud();
+      if (!hasToken) {
+        const pasted = window.prompt("Chưa có Token Viettel Post. Dán Token từ Quản lý token trên viettelpost.vn:", "");
+        if (!pasted || !pasted.trim()) return;
+        const cleanTk = pasted.trim();
+        const sr = await fetch("/api/vtp-token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: cleanTk }),
+        });
+        if (!sr.ok) {
+          setStatus("Không lưu được Token Viettel Post.", "error");
+          return;
+        }
+        await push_vtp_token_to_cloud(cleanTk);
       }
-      await push_vtp_token_to_cloud(cleanTk);
     }
 
     const origText = btn ? btn.textContent : "";
     if (btn) btn.disabled = true;
     try {
-      if (btn) btn.textContent = "⏳ Đang lấy kho gửi...";
-      const invResp = await fetch("/api/vtp-proxy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endpoint: "/v2/user/listInventory", method: "GET" }),
-      });
-      const invData = await invResp.json();
-      const invList = Array.isArray(invData && invData.data) ? invData.data : [];
-      if (invList.length === 0) {
-        setStatus(`Không lấy được kho gửi VTP: ${(invData && invData.message) || "Kiểm tra lại Token VTP"}`, "error");
-        return;
-      }
-      // Ưu tiên đúng kho UPYO + SĐT người gửi + 179 Giẽ Thượng
-      const inv =
-        invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone && /UPYO/i.test(String(x.name || "")) && /179/.test(String(x.address || ""))) ||
-        invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone && /179/.test(String(x.address || ""))) ||
-        invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone) ||
-        invList[0];
-
-      const pad2 = (n) => String(n).padStart(2, "0");
-      const now = new Date();
-      const delivDate = `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
-
       const okList = [];
       const createdMvdItems = [];
       const failList = [];
-      for (let i = 0; i < prep.rows.length; i++) {
-        const r = prep.rows[i];
-        if (btn) btn.textContent = `⏳ Đang đẩy ${i + 1}/${prep.rows.length}...`;
+
+      if (vtpRows.length > 0) {
+        if (btn) btn.textContent = "⏳ Đang lấy kho gửi VTP...";
+        const invResp = await fetch("/api/vtp-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: "/v2/user/listInventory", method: "GET" }),
+        });
+        const invData = await invResp.json();
+        const invList = Array.isArray(invData && invData.data) ? invData.data : [];
+        if (invList.length === 0) {
+          failList.push(`VTP: Không lấy được kho gửi (${(invData && invData.message) || "Kiểm tra lại Token VTP"})`);
+        } else {
+          const inv =
+            invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone && /UPYO/i.test(String(x.name || "")) && /179/.test(String(x.address || ""))) ||
+            invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone && /179/.test(String(x.address || ""))) ||
+            invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone) ||
+            invList[0];
+
+          const pad2 = (n) => String(n).padStart(2, "0");
+          const now = new Date();
+          const delivDate = `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+
+          for (let i = 0; i < vtpRows.length; i++) {
+            const r = vtpRows[i];
+            if (btn) btn.textContent = `⏳ Đang đẩy VTP ${i + 1}/${vtpRows.length}...`;
         if (!r.vtpProvId || !r.vtpDistId || !r.vtpWardId) {
           failList.push(`${r.name}: Thiếu Tỉnh/Huyện/Xã (bấm AI sửa địa chỉ chuẩn trước)`);
           continue;
@@ -14943,8 +14952,14 @@ function init_export_ship_modal() {
             shipFee: shipFeeVal,
           });
         } else {
-          failList.push(`${r.name}: ${(cd && cd.message) || "Lỗi không xác định"}`);
+          failList.push(`[VTP] ${r.name}: ${(cd && cd.message) || "Lỗi không xác định"}`);
         }
+          }
+        }
+      }
+
+      if (jtRows.length > 0) {
+        await push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList);
       }
 
       // Tự động ghi Mã vận đơn + Phí Ship lên Google Sheet (giữ nguyên tag)
@@ -14952,7 +14967,7 @@ function init_export_ship_modal() {
 
       if (okList.length > 0 && failList.length === 0) {
         const shortSuffix = okList.length <= 2 ? ` (${okList.join(" • ")})` : "";
-        setStatus(`✅ Đẩy thành công ${okList.length}/${prep.rows.length} đơn VTP${sheetSyncMsg}${shortSuffix}`, "done");
+        setStatus(`✅ Đẩy thành công ${okList.length}/${prep.rows.length} đơn${sheetSyncMsg}${shortSuffix}`, "done");
       } else if (okList.length > 0) {
         const previewFail =
           failList.length <= 2
@@ -14967,11 +14982,11 @@ function init_export_ship_modal() {
         setStatus(`❌ Không đẩy được đơn nào: ${previewFail}`, "error");
       }
     } catch (err) {
-      setStatus(`Lỗi đẩy đơn VTP: ${(err && err.message) || err}`, "error");
+      setStatus(`Lỗi đẩy đơn: ${(err && err.message) || err}`, "error");
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = origText || "🚀 Đẩy thẳng VTP";
+        btn.textContent = origText || "🚀 Đẩy đơn thẳng VTP & J&T";
       }
     }
   };
@@ -15103,6 +15118,225 @@ function init_export_ship_modal() {
 
   async function ensure_jnt_token_interactive() {
     return await ensure_jnt_token_ready();
+  }
+
+  async function push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList) {
+    if (!Array.isArray(jtRows) || jtRows.length === 0) return;
+    const hasToken = await ensure_jnt_token_interactive();
+    if (!hasToken) {
+      failList.push("J&T: Chưa có Token J&T Express");
+      return;
+    }
+    if (btn) btn.textContent = "⏳ Đang lấy kho gửi J&T...";
+    const mailResp = await fetch("/api/jnt-proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: "/api/address/mailing/page",
+        method: "POST",
+        payload: { current: 1, size: 50 },
+      }),
+    });
+    const mailData = await mailResp.json().catch(() => null);
+    const mailList =
+      mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
+        ? mailData.data.records
+        : [];
+    if (mailList.length === 0) {
+      failList.push(`J&T: Không lấy được kho gửi (${(mailData && mailData.msg) || "Kiểm tra Token J&T"})`);
+      return;
+    }
+    const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
+    const sender =
+      mailList.find((x) => Number(x.defaultAddress) === 1) ||
+      mailList.find((x) => String(x.contacts || "").replace(/\D/g, "") === senderPhone) ||
+      mailList[0];
+
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const now = new Date();
+    const ymdToday = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    const startPick = `${ymdToday} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+    const endPick = `${ymdToday} 23:59:59`;
+    const pushedKeyOf = (r) => `${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
+
+    for (let i = 0; i < jtRows.length; i++) {
+      const r = jtRows[i];
+      if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${jtRows.length}...`;
+      const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
+      if (!reg) {
+        failList.push(`[J&T] ${r.name}: Không map được khu vực (${r.province} / ${r.district} / ${r.ward})`);
+        continue;
+      }
+      const weightKgNum = Math.max(0.1, Math.round(((Number(r.weightGram) || (2000 * (Number(r.qty) || 1))) / 1000) * 100) / 100);
+      const weightKg = String(weightKgNum);
+      const itemNameStr = String(r.itemName || "GIÀY").slice(0, 240);
+      const codNum = Math.max(0, Math.round(Number(r.cod) || 0));
+      const codStr = String(codNum);
+
+      const feeResp = await fetch("/api/jnt-proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: "/api/order/pre/calculateFee/v2",
+          method: "POST",
+          payload: {
+            couponCode: "",
+            startDestinationArea: {
+              provinceId: String(sender.provId || ""),
+              cityId: String(sender.cityId || ""),
+              districtId: String(sender.areaId || ""),
+            },
+            endDestinationArea: {
+              provinceId: Number(reg.prov.value),
+              cityId: Number(reg.dist.value),
+              districtId: Number(reg.ward.value),
+            },
+            crossOriginDestinationArea: null,
+            productTypeCode: "1",
+            goodsTypeCode: "bm000010",
+            number: weightKgNum,
+            codMoney: codNum,
+            insuredFee: 0,
+            otherFee: 0,
+            smMode: 2,
+          },
+        }),
+      });
+      const feeJson = await feeResp.json().catch(() => null);
+      const feeData = feeJson && feeJson.code === 1 && feeJson.data ? feeJson.data : null;
+      const jtFeeVal = feeData ? Math.round(Number(feeData.taxAfterFee || feeData.totalFreight || 0)) : 0;
+      const jtPreTax = feeData ? Number(feeData.totalFreight || feeData.standardTotalFreight || feeData.cost || 0) : 0;
+      const jtStdVal = feeData ? Number(feeData.standardTotalFreight || feeData.cost || jtPreTax) : 0;
+      const jtCodFee = feeData && feeData.codFee != null ? String(feeData.codFee) : "0";
+      if (!feeData || jtFeeVal <= 0) {
+        failList.push(`[J&T] ${r.name}: Không tính được cước phí (${(feeJson && feeJson.msg) || "kiểm tra khu vực/trọng lượng"})`);
+        continue;
+      }
+
+      const payload = {
+        createBy: 0,
+        createByCode: "",
+        createByName: "",
+        orderSourceCode: "",
+        orderSourceName: "",
+        orderTypeCode: 2,
+        dispatchCode: "03",
+        dispatchName: "",
+        paidModeCode: "PP_PM",
+        paidModeName: "PP_PM",
+        paymentModeCode: "PP_PM",
+        paymentModeName: "PP_PM",
+        goodsTypeName: "HÀNG HÓA",
+        goodsTypeCode: "bm000010",
+        senderAreaId: String(sender.areaId || ""),
+        senderAreaName: String(sender.area || ""),
+        senderCityId: String(sender.cityId || ""),
+        senderCityName: String(sender.city || ""),
+        senderDetailedAddress: String(sender.address || ""),
+        senderMobilePhone: String(sender.contacts || ""),
+        senderName: String(sender.name || ""),
+        senderProvinceId: String(sender.provId || ""),
+        senderProvinceName: String(sender.prov || ""),
+        senderStreet: String(sender.street || ""),
+        senderTownship: "",
+        customerCode: "",
+        customerOrderId: String(r.orderCode || ""),
+        houseNumber: "",
+        receiverAreaId: Number(reg.ward.value),
+        receiverAreaName: String(reg.ward.label || ""),
+        receiverCityId: Number(reg.dist.value),
+        receiverCityName: String(reg.dist.label || ""),
+        receiverDetailedAddress: String(r.addr || ""),
+        receiverMobilePhone: String(r.phone || ""),
+        receiverName: String(r.name || ""),
+        receiverProvinceId: Number(reg.prov.value),
+        receiverProvinceName: String(reg.prov.label || ""),
+        bestPickTimeEnd: endPick,
+        bestPickTimeStart: startPick,
+        expressTypeCode: "1",
+        expressTypeName: "EXPRESS",
+        codFee: jtCodFee,
+        declaredValue: 0,
+        imageUrl: "",
+        insured: "0",
+        insuredValue: 0,
+        otherFee: 0,
+        appointmentPickupDate: null,
+        sendCode: "1",
+        sendName: "上门取件",
+        goodsName: itemNameStr,
+        packageHigh: null,
+        packageLength: null,
+        packageWide: null,
+        packageTotalWeight: weightKg,
+        packateVolume: 0,
+        isPartialReceipt: 0,
+        codMoney: codStr,
+        standardValue: jtStdVal,
+        totalFreight: String(jtPreTax),
+        amountAfterTax: jtFeeVal,
+        packageNumber: 1,
+        remarks: r.note ? JSON.stringify([String(r.note)]) : "[]",
+        packageImageUrl: "",
+        orderMarksForValueAddedServices: [],
+        isCallBeforeReturn: 2,
+        isStayWarehouse: 0,
+        stayWarehouseDays: 1,
+        isExchange: 0,
+        items: [
+          {
+            chineseName: itemNameStr,
+            englishName: "",
+            extendFields: "",
+            goodsDesc: "",
+            goodsName: itemNameStr,
+            goodsNumber: String(Math.max(1, Number(r.qty) || 1)),
+            goodsTypeName: "HÀNG HÓA",
+            goodsUrl: "",
+            goodsValue: codStr,
+            goodsWeight: weightKg,
+            id: "",
+            inputTime: "",
+            insuredAmount: 0,
+            isDelete: 0,
+            orderId: 0,
+            pricecurrency: "",
+            remarks: "",
+          },
+        ],
+      };
+
+      const addResp = await fetch("/api/jnt-proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint: "/api/order/add", method: "POST", payload }),
+      });
+      const cd = await addResp.json().catch(() => null);
+      const wbNo =
+        cd && cd.code === 1 && cd.data
+          ? typeof cd.data === "string"
+            ? cd.data.trim()
+            : String(cd.data.waybillId || cd.data.waybillNo || cd.data.billCode || cd.data.logisticNo || "").trim()
+          : "";
+      if (wbNo) {
+        const shipFeeVal = Math.round(Number((cd.data && (cd.data.amountAfterTax || cd.data.totalFreight)) || jtFeeVal));
+        mark_vtp_row_pushed(pushedKeyOf(r));
+        okList.push(`[J&T] ${r.name}: ${wbNo}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}`);
+        let ymdDate = "";
+        const dm = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (dm) ymdDate = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
+        else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDate = String(r.orderDateYmd).slice(0, 10);
+        createdMvdItems.push({
+          mvd: wbNo,
+          sdt: r.phone,
+          name: r.name,
+          orderDate: ymdDate,
+          shipFee: shipFeeVal,
+        });
+      } else {
+        failList.push(`[J&T] ${r.name}: ${(cd && (cd.msg || cd.message)) || "Lỗi tạo đơn J&T"}`);
+      }
+    }
   }
 
   const _do_push_jt_api_impl = async () => {
@@ -16295,41 +16529,39 @@ function render_vtp_sync_modal() {
   const scanBtn = document.getElementById("btnVtpSyncScan");
   const excelPickBtn = document.getElementById("btnSyncVtpExcelPick");
 
-  const isJt = _sync_carrier === "jt";
-  document.getElementById("btnSyncTabVtp")?.classList.toggle("active", !isJt);
-  document.getElementById("btnSyncTabJt")?.classList.toggle("active", isJt);
-  if (excelPickBtn) excelPickBtn.classList.toggle("hidden", isJt);
+  const isJt = false;
+  if (excelPickBtn) excelPickBtn.classList.remove("hidden");
 
   const items = _vtp_sync_state.changedItems || [];
   const counts = _vtp_sync_state.counts || {};
   const isCommitted = Boolean(_vtp_sync_state.committed);
   const excelMeta = _vtp_sync_state.excelMeta || null;
-  const isJntSource = isJt || _vtp_sync_state.sourceType === "jnt";
-  const carrierLabel = isJntSource ? "J&T" : "VTP";
+  const isJntSource = false;
+  const carrierLabel = "VTP & J&T";
   const okCount = counts["GIAO THÀNH CÔNG"] || 0;
   const returnCount = (counts["ĐÃ HOÀN"] || 0) + (counts["ĐÃ TRẢ"] || 0) + (counts["ĐANG CHUYỂN HOÀN"] || 0) + (counts["ĐÃ DUYỆT HOÀN"] || 0) + (counts["GIAO 1 PHẦN"] || 0);
 
   if (titleEl) {
-    titleEl.textContent = isJntSource ? "UPDATE TRẠNG THÁI ĐƠN J&T EXPRESS" : "UPDATE TRẠNG THÁI ĐƠN VIETTEL POST";
+    titleEl.textContent = "UPDATE TRẠNG THÁI ĐƠN VTP & J&T";
   }
   if (subEl) {
-    subEl.textContent = isJntSource
-      ? "Quét trạng thái trực tiếp từ J&T Express • Tự chọn đúng tag cột N Google Sheet"
-      : "Quét trạng thái trực tiếp từ Viettel Post • Tự chọn đúng tag cột N (hoặc nạp Excel VTP)";
+    subEl.textContent = "Quét trực tiếp cả Viettel Post & J&T Express cùng lúc • Tự ghi cột N Google Sheet";
   }
   if (badgeEl) {
     badgeEl.textContent = excelMeta
       ? `EXCEL VTP: ${excelMeta.totalRows} ĐƠN`
-      : `${carrierLabel} API: ${_vtp_sync_state.totalChecked || 0} ĐƠN`;
+      : `VTP & J&T: ${_vtp_sync_state.totalChecked || 0} ĐƠN`;
   }
   if (chipEl) chipEl.textContent = isCommitted ? `Đã ghi ${items.length} đơn` : `${items.length} đơn đổi`;
 
   if (kpiEl) {
+    const vtpChk = Number(_vtp_sync_state.vtpChecked || 0);
+    const jntChk = Number(_vtp_sync_state.jntChecked || 0);
     kpiEl.innerHTML =
       `<div class="export-cp-kpi-card">` +
-      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : `QUÉT ${carrierLabel} API`}</span>` +
+      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : "QUÉT VTP & J&T"}</span>` +
       `<span class="export-cp-kpi-val">${excelMeta ? excelMeta.totalRows : (_vtp_sync_state.totalChecked || 0)} đơn</span>` +
-      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : `${items.length} đơn có thay đổi`}</span>` +
+      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : `${vtpChk} VTP • ${jntChk} J&T`}</span>` +
       `</div>` +
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">${isCommitted ? "ĐÃ CẬP NHẬT" : "CẦN CẬP NHẬT"}</span>` +
@@ -16380,16 +16612,16 @@ function render_vtp_sync_modal() {
   if (commitBtn) {
     const canCommit = !_vtp_sync_busy && _vtp_sync_state.scanned && items.length > 0 && !isCommitted;
     commitBtn.disabled = !canCommit;
-    commitBtn.classList.toggle("export-ship-btn-jt-api", isJntSource);
+    commitBtn.classList.remove("export-ship-btn-jt-api");
     const sp = commitBtn.querySelector("span");
     if (sp) {
       sp.textContent = _vtp_sync_busy
-        ? `⏳ Đang xử lý đơn ${carrierLabel}...`
+        ? "⏳ Đang quét VTP & J&T..."
         : isCommitted
-          ? `✅ Đã cập nhật ${items.length} đơn ${carrierLabel} lên Sheet`
+          ? `✅ Đã cập nhật ${items.length} đơn lên Sheet`
           : items.length > 0
-            ? `✅ Cập nhật ${items.length} đơn ${carrierLabel} lên Sheet`
-            : `✅ Không có đơn ${carrierLabel} cần cập nhật`;
+            ? `✅ Cập nhật ${items.length} đơn lên Sheet`
+            : "✅ Không có đơn cần cập nhật";
     }
   }
 
@@ -16533,6 +16765,256 @@ async function ensure_jnt_token_ready() {
   }
 
   return localHas || Boolean(cloudToken);
+}
+
+async function scan_combined_status_sync_modal() {
+  if (_vtp_sync_busy) return;
+  _vtp_sync_busy = true;
+  _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "all", committed: false };
+  set_vtp_sync_status_msg("⏳ Đang tải danh sách đơn & quét đồng thời Viettel Post + J&T Express...", "done");
+
+  const scanBtn = document.getElementById("btnVtpSyncScan");
+  const origScanTxt = scanBtn ? scanBtn.textContent : "";
+  if (scanBtn) {
+    scanBtn.disabled = true;
+    scanBtn.textContent = "⏳ Đang quét...";
+  }
+  render_vtp_sync_modal();
+
+  try {
+    const cutoffDate = new Date(Date.now() - _vtp_sync_days * 86400000);
+    const cutoffYmd = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
+    const effCutoffYmd = typeof clamp_min_data_date === "function" ? clamp_min_data_date(cutoffYmd) : cutoffYmd;
+    if (
+      (!Array.isArray(data_hien_tai) || data_hien_tai.length === 0 || !thong_ke_loaded_start || thong_ke_loaded_start > effCutoffYmd) &&
+      typeof tai_du_lieu_google_sheets === "function"
+    ) {
+      await tai_du_lieu_google_sheets(false, effCutoffYmd, "", false).catch(() => false);
+    }
+
+    const allOrders = typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function"
+      ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
+      : [];
+
+    const PROTECTED_NORM = new Set([
+      "DON TEST",
+      "TRUNG",
+      "DOI HANG",
+      "HOAN DE DOI HANG",
+      "CHUA CHOT DUOC",
+      "GIAO THANH CONG",
+      "DA HOAN",
+      "DA TRA",
+      "SHOP HUY LAY",
+      "VTP HUY LAY",
+    ]);
+
+    const normSt = (s) =>
+      bo_dau_tieng_viet(String(s || ""))
+        .toUpperCase()
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const mvdMap = new Map();
+    for (const o of allOrders) {
+      const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
+      if (ymd && ymd < cutoffYmd) continue;
+      const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
+      if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
+      const mvdKey = rawMvd.toUpperCase();
+      const stNorm = normSt(o.trang_thai);
+      const q = typeof infer_ship_order_qty === "function" ? infer_ship_order_qty(o) : 1;
+
+      let entry = mvdMap.get(mvdKey);
+      if (!entry) {
+        entry = {
+          mvd: rawMvd,
+          carrier: is_jnt_mvd(rawMvd) ? "jnt" : "vtp",
+          name: String(o.ho_ten || o.parent_ho_ten || "").trim(),
+          phone: String(o.sdt || o.parent_sdt || "").trim(),
+          date: String(o.ngay_only || "").trim(),
+          oldStatus: String(o.trang_thai || "").trim(),
+          totalQty: 0,
+          rowStatuses: new Set(),
+          hasUpdatable: false,
+        };
+        mvdMap.set(mvdKey, entry);
+      } else {
+        if (!entry.name && o.ho_ten) entry.name = String(o.ho_ten).trim();
+        if (!entry.phone && o.sdt) entry.phone = String(o.sdt).trim();
+        if (!entry.oldStatus && o.trang_thai) entry.oldStatus = String(o.trang_thai).trim();
+      }
+      entry.totalQty += q;
+      entry.rowStatuses.add(stNorm);
+      if (!PROTECTED_NORM.has(stNorm)) entry.hasUpdatable = true;
+    }
+
+    const vtpTargets = [];
+    const jntTargets = [];
+    for (const entry of mvdMap.values()) {
+      if (!entry.hasUpdatable) continue;
+      if (entry.carrier === "jnt") jntTargets.push(entry);
+      else vtpTargets.push(entry);
+    }
+
+    _vtp_sync_state.vtpChecked = vtpTargets.length;
+    _vtp_sync_state.jntChecked = jntTargets.length;
+    _vtp_sync_state.totalChecked = vtpTargets.length + jntTargets.length;
+    if (_vtp_sync_state.totalChecked === 0) {
+      _vtp_sync_state.scanned = true;
+      set_vtp_sync_status_msg(`Không có đơn VTP/J&T chưa chốt nào trong ${_vtp_sync_days} ngày gần nhất.`, "done");
+      render_vtp_sync_modal();
+      return;
+    }
+    render_vtp_sync_modal();
+
+    const warnMsgs = [];
+    const changedItems = [];
+    const counts = {};
+
+    const scanVtpPart = async () => {
+      if (vtpTargets.length === 0) return;
+      const hasVtpTk = typeof sync_vtp_token_with_cloud === "function"
+        ? await sync_vtp_token_with_cloud().catch(() => false)
+        : true;
+      if (!hasVtpTk) {
+        warnMsgs.push("Chưa có Token VTP");
+        return;
+      }
+      const CHUNK_SZ = 40;
+      for (let idx = 0; idx < vtpTargets.length; idx += CHUNK_SZ) {
+        const chunk = vtpTargets.slice(idx, idx + CHUNK_SZ);
+        const rVtp = await fetch("/api/vtp-batch-status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mvds: chunk.map((e) => e.mvd) }),
+        });
+        const dVtp = await rVtp.json().catch(() => null);
+        if (!dVtp || !dVtp.ok) {
+          warnMsgs.push(`VTP: ${(dVtp && dVtp.message) || "lỗi tra cứu"}`);
+          break;
+        }
+        for (const rec of dVtp.results || []) {
+          const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+          const info = mvdMap.get(mvdKey);
+          if (!info) continue;
+          const rawTargetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
+          if (!rawTargetTag) continue;
+          let targetTag = rawTargetTag;
+          if (normSt(targetTag) === "DA HUY") {
+            const hasTransit = Array.from(info.rowStatuses).some((c) =>
+              ["DANG VAN CHUYEN", "DANG GIAO HANG", "DA LAY HANG", "CHO PHAT LAI", "CHO XU LY", "PHAT TIEP", "DANG CHUYEN HOAN", "GIAO 1 PHAN"].includes(c)
+            );
+            if (hasTransit) targetTag = "CHỜ XỬ LÝ";
+          }
+          const targetNorm = normSt(targetTag);
+          let needUpdate = false;
+          for (const curNorm of info.rowStatuses) {
+            if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
+              if (curNorm === "DA HUY" && ["LEN APP VTP", "DA TIEP NHAN", "DANG LAY HANG"].includes(targetNorm)) continue;
+              needUpdate = true;
+              break;
+            }
+          }
+          if (!needUpdate) continue;
+          changedItems.push({
+            carrier: "vtp",
+            mvd: info.mvd,
+            status: targetTag,
+            name: info.name,
+            phone: info.phone,
+            date: info.date,
+            qty: info.totalQty,
+            oldStatus: info.oldStatus,
+          });
+          counts[targetTag] = (counts[targetTag] || 0) + 1;
+        }
+      }
+    };
+
+    const scanJntPart = async () => {
+      if (jntTargets.length === 0) return;
+      const hasJntTk = await ensure_jnt_token_ready().catch(() => false);
+      if (!hasJntTk) {
+        warnMsgs.push("Chưa có Token J&T");
+        return;
+      }
+      const rJnt = await fetch("/api/jnt-batch-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mvds: jntTargets.map((e) => e.mvd) }),
+      });
+      const dJnt = await rJnt.json().catch(() => null);
+      if (!dJnt || !dJnt.ok) {
+        warnMsgs.push(`J&T: ${(dJnt && dJnt.message) || "lỗi tra cứu"}`);
+        return;
+      }
+      for (const rec of dJnt.results || []) {
+        const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+        const info = mvdMap.get(mvdKey);
+        if (!info) continue;
+        const targetTag = map_jnt_status_to_sheet_tag(rec);
+        if (!targetTag) continue;
+        const targetNorm = normSt(targetTag);
+        let needUpdate = false;
+        for (const curNorm of info.rowStatuses) {
+          if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
+            needUpdate = true;
+            break;
+          }
+        }
+        if (!needUpdate) continue;
+        changedItems.push({
+          carrier: "jnt",
+          mvd: info.mvd,
+          status: targetTag,
+          name: info.name,
+          phone: info.phone,
+          date: info.date,
+          qty: info.totalQty,
+          oldStatus: info.oldStatus,
+        });
+        counts[targetTag] = (counts[targetTag] || 0) + 1;
+      }
+    };
+
+    await Promise.all([scanVtpPart(), scanJntPart()]);
+
+    _vtp_sync_state = {
+      totalChecked: vtpTargets.length + jntTargets.length,
+      vtpChecked: vtpTargets.length,
+      jntChecked: jntTargets.length,
+      changedItems,
+      counts,
+      scanned: true,
+      sourceType: "all",
+      committed: false,
+    };
+    const vtpChg = changedItems.filter((x) => x.carrier === "vtp").length;
+    const jntChg = changedItems.filter((x) => x.carrier === "jnt").length;
+    const warnSuffix = warnMsgs.length > 0 ? ` (⚠️ ${warnMsgs.join("; ")})` : "";
+    if (changedItems.length > 0) {
+      set_vtp_sync_status_msg(
+        `Tìm thấy ${changedItems.length} đơn đổi (${vtpChg} VTP • ${jntChg} J&T). Bấm "✅ Cập nhật ${changedItems.length} đơn lên Sheet" để ghi cột N.${warnSuffix}`,
+        "done"
+      );
+    } else {
+      set_vtp_sync_status_msg(
+        `Đã quét xong ${vtpTargets.length} VTP & ${jntTargets.length} J&T — tất cả đều khớp Google Sheet.${warnSuffix}`,
+        warnMsgs.length > 0 ? "error" : "done"
+      );
+    }
+  } catch (err) {
+    _vtp_sync_state.scanned = true;
+    set_vtp_sync_status_msg(`Lỗi quét trạng thái: ${(err && err.message) || err}`, "error");
+  } finally {
+    _vtp_sync_busy = false;
+    if (scanBtn) {
+      scanBtn.disabled = false;
+      scanBtn.textContent = origScanTxt || "↻ Quét lại";
+    }
+    render_vtp_sync_modal();
+  }
 }
 
 async function scan_jnt_status_sync_modal() {
@@ -16953,7 +17435,7 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
     hadOldDaHuy && Number.isFinite(matchedMvdsCount) && matchedMvdsCount < itemsToSend.length
       ? ` ⚠️ Còn ${itemsToSend.length - matchedMvdsCount} đơn đang là ĐÃ HỦY chưa được ghi (cần cập nhật file applam_v8.6.405.gs lên Apps Script hoặc đổi tay ĐÃ HỦY trên Sheet).`
       : "";
-  const srcLabel = _vtp_sync_state.excelMeta ? "Excel VTP" : (_sync_carrier === "jt" ? "J&T Express" : "Viettel Post");
+  const srcLabel = _vtp_sync_state.excelMeta ? "Excel VTP" : "VTP & J&T";
   const okMsg = `✅ Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? itemsToSend.length} dòng lên cột N (${summaryParts.join(", ")})${partialNote}`;
   _vtp_sync_state.committed = true;
   set_vtp_sync_status_msg(okMsg, "done");
@@ -16972,14 +17454,13 @@ function open_vtp_status_sync_modal() {
     b.classList.toggle("active", b.getAttribute("data-filter") === "all");
   });
   if (!_vtp_sync_busy) {
-    _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: _sync_carrier };
+    _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: "all" };
     set_vtp_sync_status_msg("", "done");
   }
   modal.classList.remove("hidden");
   render_vtp_sync_modal();
   if (!_vtp_sync_busy) {
-    if (_sync_carrier === "jt") scan_jnt_status_sync_modal();
-    else scan_vtp_status_sync_modal();
+    scan_combined_status_sync_modal();
   }
 }
 
@@ -17222,6 +17703,15 @@ async function scan_vtp_excel_file_to_modal(file) {
 }
 
 const VTP_SYNC_PASS_HASH = "9f81d297ced7c1a39e6bef29cc373a5416730d1043d7841326acbf78962809c6";
+const STORAGE_KEY_VTP_SYNC_REMEMBER = "applam_vtp_sync_remember_hash_v1";
+
+function is_vtp_sync_remembered_on_device() {
+  try {
+    return localStorage.getItem(STORAGE_KEY_VTP_SYNC_REMEMBER) === VTP_SYNC_PASS_HASH;
+  } catch (e) {
+    return false;
+  }
+}
 
 function close_vtp_sync_pass_modal() {
   const modal = document.getElementById("vtpSyncPassModal");
@@ -17259,6 +17749,10 @@ function init_vtp_status_sync_modal() {
 
   document.getElementById("btnVtpStatusModal")?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (is_vtp_sync_remembered_on_device()) {
+      open_vtp_status_sync_modal();
+      return;
+    }
     open_vtp_sync_pass_modal();
   });
 
@@ -17287,6 +17781,14 @@ function init_vtp_status_sync_modal() {
     const rawPass = inp ? String(inp.value || "") : "";
     const digest = await compute_sha256(rawPass);
     if (digest === VTP_SYNC_PASS_HASH) {
+      const remCb = document.getElementById("vtpSyncPassRemember");
+      try {
+        if (remCb && remCb.checked) {
+          localStorage.setItem(STORAGE_KEY_VTP_SYNC_REMEMBER, VTP_SYNC_PASS_HASH);
+        } else {
+          localStorage.removeItem(STORAGE_KEY_VTP_SYNC_REMEMBER);
+        }
+      } catch (exStore) {}
       close_vtp_sync_pass_modal();
       open_vtp_status_sync_modal();
       return;
@@ -17335,22 +17837,9 @@ function init_vtp_status_sync_modal() {
     render_vtp_sync_modal();
   });
 
-  document.getElementById("btnSyncTabVtp")?.addEventListener("click", () => {
-    if (_vtp_sync_busy || _sync_carrier === "vtp") return;
-    _sync_carrier = "vtp";
-    scan_vtp_status_sync_modal();
-  });
-
-  document.getElementById("btnSyncTabJt")?.addEventListener("click", () => {
-    if (_vtp_sync_busy || _sync_carrier === "jt") return;
-    _sync_carrier = "jt";
-    scan_jnt_status_sync_modal();
-  });
-
   document.getElementById("btnVtpSyncScan")?.addEventListener("click", () => {
     if (_vtp_sync_busy) return;
-    if (_sync_carrier === "jt") scan_jnt_status_sync_modal();
-    else scan_vtp_status_sync_modal();
+    scan_combined_status_sync_modal();
   });
 
   document.getElementById("btnSyncVtpExcelPick")?.addEventListener("click", () => {

@@ -360,7 +360,7 @@
       <div class="settings-section settings-inline-row">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.614</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.620</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -874,10 +874,10 @@
         <div class="export-ship-v2-head-top">
           <div class="export-cp-title-col">
             <div class="export-cp-title-wrap">
-              <span class="exp-cp-mkt-badge" id="expShipSourceBadge">0 ĐƠN TAG LÊN APP VTP</span>
-              <h2 class="export-cp-title" id="expShipModalTitle">LÊN ĐƠN VIETTEL POST</h2>
+              <span class="exp-cp-mkt-badge" id="expShipSourceBadge">0 VTP • 0 J&amp;T</span>
+              <h2 class="export-cp-title" id="expShipModalTitle">LÊN ĐƠN VTP &amp; J&amp;T</h2>
             </div>
-            <div class="export-cp-subtitle" id="expShipModalSubtitle">Chuẩn hóa SĐT • Đổi địa chỉ mới 2025 → 3 cấp cũ VTP • Tự ghi MVĐ &amp; Phí Ship</div>
+            <div class="export-cp-subtitle" id="expShipModalSubtitle">Tự tách đơn theo tag LÊN APP VTP &amp; LÊN APP JT • Tự ghi MVĐ &amp; Phí Ship</div>
           </div>
           <div class="export-ship-header-btns export-ship-v2-toolbar">
             <span class="export-ship-v2-date-label">Thời gian:</span>
@@ -918,11 +918,11 @@
         </div>
 
         <div class="export-ship-v2-hgrid">
-          <!-- Cột Trái: Thông số vận chuyển -->
-          <div class="export-ship-v2-left">
+          <!-- Cột Trái: Ẩn hoàn toàn thông số mặc định (giữ nguyên DOM ID cho JS) -->
+          <div class="export-ship-v2-left hidden" aria-hidden="true">
             <div class="export-cp-panel export-ship-v2-panel">
               <div class="export-ship-v2-panel-head">
-                <span class="export-cp-section-label">Thông số vận chuyển</span>
+                <span class="export-cp-section-label">Hãng vận chuyển</span>
                 <div class="export-ship-v2-carrier-pill">
                   <div class="exp-ship-carrier-tabs" role="tablist" aria-label="Hãng vận chuyển">
                     <button type="button" class="exp-ship-carrier-tab active" id="btnCarrierTabVtp" data-carrier="vtp">📮 Viettel Post</button>
@@ -932,7 +932,7 @@
                 </div>
               </div>
 
-              <div class="export-ship-v2-grid3">
+              <div class="export-ship-v2-grid3 hidden" aria-hidden="true">
                 <label class="export-ship-field export-ship-v2-field">
                   <span>Trọng lượng / 1 đôi (g)</span>
                   <input type="number" id="expShipWeight" min="50" max="50000" step="100" value="1000" />
@@ -973,7 +973,7 @@
                 </label>
               </div>
 
-              <div class="export-ship-v2-grid2" id="expShipGridRow2">
+              <div class="export-ship-v2-grid2 hidden" id="expShipGridRow2" aria-hidden="true">
                 <label class="export-ship-field export-ship-v2-field">
                   <span>Ghi chú mặc định</span>
                   <input type="text" id="expShipDefaultNote" value="Cho xem hàng và thử, ko nhận thu 30k" placeholder="VD: Cho xem hàng và thử, ko nhận thu 30k" />
@@ -984,7 +984,7 @@
                 </label>
               </div>
 
-              <div class="export-ship-v2-xmg-bar">
+              <div class="export-ship-v2-xmg-bar hidden" aria-hidden="true">
                 <label class="export-ship-check export-ship-v2-xmg-check" id="expShipVtpXmgWrap" title="Bật dịch vụ Thu tiền xem hàng (XMG) kèm số tiền thu khi khách xem không nhận">
                   <input type="checkbox" id="expShipVtpXmg" checked />
                   <span>Thu tiền xem hàng (<strong>XMG</strong>):</span>
@@ -1043,7 +1043,7 @@
             <span class="exp-cp-mkt-badge">🔒 BẢO MẬT</span>
             <h2 class="export-cp-title">UPDATE TRẠNG THÁI ĐƠN</h2>
           </div>
-          <div class="export-cp-subtitle">Vui lòng nhập mật khẩu để mở chức năng cập nhật đơn Viettel Post</div>
+          <div class="export-cp-subtitle">Vui lòng nhập mật khẩu để mở chức năng cập nhật đơn VTP &amp; J&amp;T</div>
         </div>
         <button type="button" class="od-close-btn" id="btnCloseVtpSyncPass" aria-label="Đóng" title="Đóng">✕</button>
       </div>
@@ -1072,8 +1072,14 @@
           Mật khẩu không chính xác, vui lòng thử lại!
         </div>
         <div class="vtp-pass-actions">
-          <button type="button" class="rounded-btn btn-default" id="btnCancelVtpSyncPass">Hủy</button>
-          <button type="submit" class="rounded-btn btn-choco" id="btnSubmitVtpSyncPass">🔓 Mở khóa</button>
+          <label class="vtp-pass-remember" title="Không hỏi lại mật khẩu khi mở trên máy này">
+            <input type="checkbox" id="vtpSyncPassRemember" />
+            <span>Ghi nhớ trên thiết bị này</span>
+          </label>
+          <div class="vtp-pass-btn-group">
+            <button type="button" class="rounded-btn btn-default" id="btnCancelVtpSyncPass">Hủy</button>
+            <button type="submit" class="rounded-btn btn-choco" id="btnSubmitVtpSyncPass">🔓 Mở khóa</button>
+          </div>
         </div>
       </form>
     </div>
@@ -1086,20 +1092,13 @@
         <div class="export-ship-v2-head-top">
           <div class="export-cp-title-col">
             <div class="export-cp-title-wrap">
-              <span class="exp-cp-mkt-badge" id="vtpSyncSourceBadge">VTP API</span>
-              <h2 class="export-cp-title" id="vtpSyncModalTitle">UPDATE TRẠNG THÁI ĐƠN VIETTEL POST</h2>
+              <span class="exp-cp-mkt-badge" id="vtpSyncSourceBadge">VTP &amp; J&amp;T API</span>
+              <h2 class="export-cp-title" id="vtpSyncModalTitle">UPDATE TRẠNG THÁI ĐƠN VTP &amp; J&amp;T</h2>
             </div>
-            <div class="export-cp-subtitle" id="vtpSyncModalSubtitle">Quét trạng thái trực tiếp từ Viettel Post • Tự chọn đúng tag cột N Google Sheet</div>
+            <div class="export-cp-subtitle" id="vtpSyncModalSubtitle">Quét trực tiếp cả Viettel Post &amp; J&amp;T Express cùng lúc • Tự ghi cột N Google Sheet</div>
           </div>
           <div class="export-ship-header-btns export-ship-v2-toolbar">
-            <div class="export-ship-v2-carrier-pill">
-              <div class="exp-ship-carrier-tabs" role="tablist" aria-label="Chọn hãng vận chuyển">
-                <button type="button" class="exp-ship-carrier-tab active" id="btnSyncTabVtp" data-carrier="vtp">📮 Viettel Post</button>
-                <button type="button" class="exp-ship-carrier-tab" id="btnSyncTabJt" data-carrier="jt">🔴 J&amp;T Express</button>
-              </div>
-            </div>
-            <button type="button" id="btnSyncVtpExcelPick" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Tùy chọn: nạp file Excel VTP để đối soát COD">📂 Excel VTP</button>
-            <button type="button" id="btnVtpSyncScan" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Quét lại trạng thái mới nhất từ hãng vận chuyển">↻ Quét lại</button>
+            <button type="button" id="btnVtpSyncScan" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Quét lại trạng thái mới nhất từ cả VTP và J&amp;T">↻ Quét lại</button>
             <button type="button" class="od-close-btn" id="btnCloseVtpSync" aria-label="Đóng" title="Đóng">✕</button>
           </div>
         </div>
