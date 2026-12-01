@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.640";
+const APP_FRONTEND_VERSION = "8.6.641";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15436,15 +15436,23 @@ function init_export_ship_modal() {
   });
   document.getElementById("btnCarrierTabJt")?.addEventListener("click", async () => {
     if (_exp_ship_carrier === "jt") return;
+    const ok = await ensure_jnt_live_token_on_switch((msg) => setStatus(msg, "info"));
+    if (!ok) {
+      _exp_ship_carrier = "vtp";
+      const wEl = document.getElementById("expShipWeight");
+      if (wEl) {
+        const prefs = read_exp_ship_prefs();
+        wEl.value = String(prefs.unitWeight || 1000);
+      }
+      setStatus("", "");
+      refresh_export_ship_preview();
+      return;
+    }
     _exp_ship_carrier = "jt";
     const wEl = document.getElementById("expShipWeight");
     if (wEl) wEl.value = "2000";
     setStatus("", "");
     refresh_export_ship_preview();
-    const ok = await ensure_jnt_live_token_on_switch((msg) => setStatus(msg, "info"));
-    if (ok) {
-      setStatus("", "");
-    }
   });
 
   // Khóa đồng bộ ngay khi bấm: tránh bấm đúp / giữ phím tạo 2-3 đơn VTP trùng nhau
@@ -18468,16 +18476,16 @@ function init_vtp_status_sync_modal() {
 
   document.getElementById("btnSyncCarrierJt")?.addEventListener("click", async () => {
     if (_vtp_sync_busy || _sync_carrier === "jt") return;
-    _sync_carrier = "jt";
-    _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "jnt", committed: false };
-    render_vtp_sync_modal();
     const ok = await ensure_jnt_live_token_on_switch((msg) => set_vtp_sync_status_msg(msg, "done"));
     if (!ok) {
-      _vtp_sync_state.scanned = true;
-      set_vtp_sync_status_msg("Chưa đăng nhập J&T Express.", "error");
+      _sync_carrier = "vtp";
+      set_vtp_sync_status_msg("", "done");
       render_vtp_sync_modal();
       return;
     }
+    _sync_carrier = "jt";
+    _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "jnt", committed: false };
+    render_vtp_sync_modal();
     scan_jnt_status_sync_modal();
   });
 
