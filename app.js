@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.629";
+const APP_FRONTEND_VERSION = "8.6.630";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13374,8 +13374,8 @@ async function resolve_vtp_full_addr_online(warnItem) {
   const rawAddr = String(warnItem.addr || "").trim();
   const provHint = String(warnItem.province || "").trim();
 
-  // Nếu đã có sẵn Quận/Huyện -> giải Phường/Xã thông minh (exact + fuzzy + online + fallback)
-  if (warnItem.vtpDistId) {
+  // Nếu đã có sẵn Quận/Huyện (và không bị cảnh báo addrReview mơ hồ tỉnh/huyện) -> giải Phường/Xã thông minh
+  if (warnItem.vtpDistId && !warnItem.addrReview) {
     const wardHit = await resolve_vtp_ward_online(warnItem);
     return wardHit ? { wardOnly: true, ward: wardHit } : null;
   }
@@ -14102,7 +14102,8 @@ function prepare_ship_export_rows(orders, opts) {
         wardName: ward,
         preferredWardIds: merged2025 ? merged2025.candidateWardIds : null,
         canPickWard: Boolean(!addrReview && distInfo.id && (wardInfo.isDefault || !ward)),
-        canResolveOnline: Boolean(!addrReview && !provInfo.ambiguous && !distInfo.ambiguous && !wardInfo.ambiguous && addr && addr.length >= 6 && (!province || !district || !ward || wardInfo.isDefault)),
+        addrReview: addrReview || "",
+        canResolveOnline: Boolean(addr && addr.length >= 4 && (addrReview || !province || !district || !ward || wardInfo.isDefault || provInfo.ambiguous || distInfo.ambiguous || wardInfo.ambiguous)),
       });
     } else {
       validCount += 1;
@@ -14847,7 +14848,7 @@ function init_export_ship_modal() {
     const btn = document.getElementById("btnExpShipResolveOnline");
     const prep = _exp_ship_last_prepared;
     if (!prep || !Array.isArray(prep.warnings)) return;
-    const targets = prep.warnings.filter((w) => w.addr && w.addr !== "—" && (w.canResolveOnline || w.canPickWard || !w.vtpDistId || !w.province));
+    const targets = prep.warnings.filter((w) => w.addr && w.addr !== "—");
     if (targets.length === 0) {
       setStatus("Không có đơn nào cần tra địa chỉ online.", "done");
       return;
