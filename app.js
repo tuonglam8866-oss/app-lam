@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.631";
+const APP_FRONTEND_VERSION = "8.6.632";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -820,11 +820,34 @@ function xac_dinh_mkt_tu_camp_fb(actId, campName) {
 }
 
 const TU_DIEN_PHAT_AM = {
-  victora: "vích to ra",
   victoria: "vích to ri a",
-  upyo: "ắp dô",
-  combo: "com bo",
+  victora: "vích to ra",
+  carlton: "ca tơn",
+  cartlon: "ca tơn",
+  montia: "mon ti a",
+  monita: "mon ti a",
+  vesper: "vét pơ",
+  dorian: "đo ri ân",
   piany: "pi a ni",
+  piani: "pi a ni",
+  lauro: "lau rô",
+  elite: "ê lít",
+  penny: "pen ni",
+  gloss: "gờ lót",
+  royal: "roi ồ",
+  elios: "ê li ốt",
+  verge: "vơ ch",
+  noble: "nô bồ",
+  roger: "rô gơ",
+  frank: "phờ ranh",
+  homer: "hô mơ",
+  combo: "com bo",
+  upyo: "ắp dô",
+  como: "cô mô",
+  cove: "cô vơ",
+  sole: "sô",
+  muse: "miu",
+  smit: "sờ mít",
   set: "sét",
   vip: "víp",
   pro: "pờ rô",
@@ -1931,7 +1954,7 @@ function escape_html(str) {
 function chuan_hoa_tieng_anh(text) {
   let text_lower = String(text || "").toLowerCase();
   for (const [tu_goc, phat_am] of Object.entries(TU_DIEN_PHAT_AM)) {
-    text_lower = text_lower.split(tu_goc).join(phat_am);
+    text_lower = text_lower.replace(new RegExp(`\\b${tu_goc}\\b`, "g"), phat_am);
   }
   return text_lower;
 }
