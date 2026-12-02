@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.651";
+const APP_FRONTEND_VERSION = "8.6.652";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -760,6 +760,9 @@ function la_don_hop_le_de_dem(trang_thai_raw) {
     s.includes("L\u00caN APP VTP") ||
     noDau.includes("LEN APP VTP") ||
     noDau.includes("LEN APPVTP") ||
+    s.includes("L\u00caN APP JT") ||
+    noDau.includes("LEN APP JT") ||
+    noDau.includes("LEN APPJT") ||
     noDau.includes("DANG GIAO HANG") ||
     noDau.includes("DANG VAN CHUYEN") ||
     noDau.includes("DA LAY HANG") ||
@@ -4634,6 +4637,8 @@ function get_status_pill_cls(statusRaw) {
     s.includes("LEN APP LAM") ||
     s.includes("LEN APP VTP") ||
     s.includes("LEN APPVTP") ||
+    s.includes("LEN APP JT") ||
+    s.includes("LEN APPJT") ||
     s.includes("DANG GIAO HANG") ||
     s.includes("DANG VAN CHUYEN") ||
     s.includes("DA LAY HANG") ||
