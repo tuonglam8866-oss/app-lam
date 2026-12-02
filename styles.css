@@ -9132,7 +9132,11 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   opacity: 0.72 !important;
   pointer-events: none;
   user-select: none;
-  overflow: hidden;
+  overflow: hidden !important;
+}
+
+.export-ship-v2-body.is-data-reloading {
+  clip-path: inset(0 round 0 0 18px 18px);
 }
 
 .is-data-reloading::after {

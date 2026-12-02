@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.667";
+const APP_FRONTEND_VERSION = "8.6.669";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15985,6 +15985,59 @@ function init_export_ship_modal() {
     return await ensure_jnt_token_ready();
   }
 
+  let _jnt_default_sender_cache = null;
+  async function resolve_jnt_sender_warehouse(mailList) {
+    const TARGET_NAME = "Kho mặc định";
+    const TARGET_PHONE = "0915519166";
+    const TARGET_ADDR = "Số nhà 179 Glẽ Thượng, xã Chuyên Mỹ, Hà Nội (địa chỉ mới)";
+
+    const list = Array.isArray(mailList) ? mailList : [];
+    const hitInList = list.find((x) => {
+      const ph = String((x && x.contacts) || "").replace(/\D/g, "");
+      const addr = bo_dau_tieng_viet(String((x && x.address) || "")).toUpperCase();
+      const area = bo_dau_tieng_viet(String((x && x.area) || "")).toUpperCase();
+      return (
+        ph === TARGET_PHONE ||
+        area.includes("024HPX02") ||
+        (addr.includes("179") && (addr.includes("CHUYEN MY") || addr.includes("GLE THUONG")))
+      );
+    });
+    if (hitInList) {
+      return {
+        ...hitInList,
+        name: TARGET_NAME,
+        contacts: TARGET_PHONE,
+        address: TARGET_ADDR,
+      };
+    }
+
+    if (_jnt_default_sender_cache) return _jnt_default_sender_cache;
+    try {
+      const reg = await resolve_jnt_region_ids("Hà Nội", "Huyện Phú Xuyên", "Thị trấn Phú Xuyên");
+      if (reg && reg.prov && reg.dist && reg.ward) {
+        _jnt_default_sender_cache = {
+          name: TARGET_NAME,
+          contacts: TARGET_PHONE,
+          address: TARGET_ADDR,
+          provId: String(reg.prov.value || ""),
+          prov: String(reg.prov.label || "Hà Nội"),
+          cityId: String(reg.dist.value || ""),
+          city: String(reg.dist.label || "Huyện Phú Xuyên"),
+          areaId: String(reg.ward.value || ""),
+          area: String(reg.ward.label || "Thị trấn Phú Xuyên-024HPX02"),
+          street: "",
+        };
+        return _jnt_default_sender_cache;
+      }
+    } catch (e) {}
+
+    return (
+      list.find((x) => Number(x.defaultAddress) === 1) ||
+      list[0] ||
+      null
+    );
+  }
+
   async function push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList) {
     if (!Array.isArray(jtRows) || jtRows.length === 0) return;
     const hasToken = await ensure_jnt_token_interactive();
@@ -16007,15 +16060,11 @@ function init_export_ship_modal() {
       mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
         ? mailData.data.records
         : [];
-    if (mailList.length === 0) {
+    const sender = await resolve_jnt_sender_warehouse(mailList);
+    if (!sender) {
       failList.push(`J&T: Không lấy được kho gửi (${(mailData && mailData.msg) || "Kiểm tra Token J&T"})`);
       return;
     }
-    const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
-    const sender =
-      mailList.find((x) => Number(x.defaultAddress) === 1) ||
-      mailList.find((x) => String(x.contacts || "").replace(/\D/g, "") === senderPhone) ||
-      mailList[0];
 
     const pad2 = (n) => String(n).padStart(2, "0");
     const now = new Date();
@@ -16299,15 +16348,11 @@ function init_export_ship_modal() {
         mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
           ? mailData.data.records
           : [];
-      if (mailList.length === 0) {
+      const sender = await resolve_jnt_sender_warehouse(mailList);
+      if (!sender) {
         setStatus(`Không lấy được kho gửi J&T: ${(mailData && mailData.msg) || "Kiểm tra lại Token J&T (có thể đã hết hạn)"}`, "error");
         return;
       }
-      const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
-      const sender =
-        mailList.find((x) => Number(x.defaultAddress) === 1) ||
-        mailList.find((x) => String(x.contacts || "").replace(/\D/g, "") === senderPhone) ||
-        mailList[0];
 
       const pad2 = (n) => String(n).padStart(2, "0");
       const now = new Date();
