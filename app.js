@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.652";
+const APP_FRONTEND_VERSION = "8.6.657";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3293,9 +3293,15 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
   const mktRaw = r.length > 12 ? String(r[12] || "").trim() : "";
   const mktVal = mktOverride !== undefined && mktOverride !== null ? mktOverride : (mktRaw ? mktRaw.toUpperCase() : "");
   const trangThai = r.length > 13 ? String(r[13] || "").trim() : "";
-  const soLuongStr = r.length > 14 ? String(r[14] || "").trim() : "";
+  const hdrRow = Array.isArray(data_hien_tai) && data_hien_tai.length > 0 ? data_hien_tai[0] : null;
+  const hdr14 = hdrRow && hdrRow.length > 14 ? bo_dau_tieng_viet(String(hdrRow[14] || "")).toUpperCase() : "";
+  const hasCodColO = hdr14.includes("COD");
+  const codThuVe = hasCodColO && r.length > 14 ? parse_gia_tien(r[14]) : 0;
+  const soLuongIdx = hasCodColO ? 15 : 14;
+  const ghiChuIdx = hasCodColO ? 16 : 15;
+  const soLuongStr = r.length > soLuongIdx ? String(r[soLuongIdx] || "").trim() : "";
   const soLuongNum = parseInt(soLuongStr, 10) || (soLuongStr ? 1 : 0);
-  const ghiChu = r.length > 15 ? String(r[15] || "").trim() : "";
+  const ghiChu = r.length > ghiChuIdx ? String(r[ghiChuIdx] || "").trim() : "";
 
   return {
     row_num: rowNum,
@@ -3317,6 +3323,7 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
     mkt: mktVal,
     mkt_raw: mktRaw,
     trang_thai: trangThai,
+    cod_thu_ve: codThuVe,
     so_luong: soLuongStr,
     so_luong_num: soLuongNum,
     ghi_chu: ghiChu,
@@ -13397,6 +13404,51 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
   };
 }
 
+function find_unique_vtp_ward_across_prov(rawText, provInfo, preferredDistIds = null) {
+  if (!rawText || !provInfo || !provInfo.vtpId) return null;
+  const dists = get_vtp_districts_for_prov(provInfo.vtpId);
+  if (!dists || dists.length === 0) return null;
+  const prefSet = Array.isArray(preferredDistIds) && preferredDistIds.length > 0
+    ? new Set(preferredDistIds.map((x) => String(x)))
+    : null;
+  const scopeDists = prefSet ? dists.filter((d) => prefSet.has(String(d.id))) : dists;
+  const searchDists = scopeDists.length > 0 ? scopeDists : dists;
+  const fullNorm = " " + norm_vn_geo_fuzzy(rawText) + " ";
+
+  let bestDist = null;
+  let bestWard = null;
+  let bestKeyLen = -1;
+  let bestIdx = -1;
+  let tiedDifferentDist = false;
+
+  for (const d of searchDists) {
+    const wList = get_vtp_wards_for_dist(d.id);
+    for (const w of wList) {
+      for (const k of w.explicitKeys || []) {
+        const idx = fullNorm.lastIndexOf(` ${k} `);
+        if (idx === -1) continue;
+        if (k.length > bestKeyLen || (k.length === bestKeyLen && idx > bestIdx)) {
+          bestKeyLen = k.length;
+          bestIdx = idx;
+          bestDist = d;
+          bestWard = w;
+          tiedDifferentDist = false;
+        } else if (k.length === bestKeyLen && idx === bestIdx && bestDist && String(bestDist.id) !== String(d.id)) {
+          tiedDifferentDist = true;
+        }
+      }
+    }
+  }
+
+  if (!bestDist || !bestWard || tiedDifferentDist) return null;
+  return {
+    wardOnly: false,
+    provInfo,
+    distInfo: { name: bestDist.full, id: bestDist.id, matchIdx: -1, matchKey: "" },
+    wardInfo: { name: bestWard.full, id: bestWard.id, isDefault: false, isManual: true },
+  };
+}
+
 async function resolve_vtp_ward_online(warnItem) {
   if (!warnItem || !warnItem.vtpDistId || !warnItem.addr) return null;
   const wList = get_vtp_wards_for_dist(warnItem.vtpDistId);
@@ -13594,12 +13646,33 @@ async function resolve_vtp_full_addr_online(warnItem) {
     } catch (e) {}
   }
 
+  const resolveProvHintForOnline = () => {
+    let p = detect_vn_province_info(rawAddr);
+    if ((!p || !p.vtpId) && provHint) p = detect_vn_province_info(provHint);
+    return p && p.vtpId ? p : null;
+  };
+  const baseProv = resolveProvHintForOnline();
+
   let bestPartial = localRes && localRes.partial ? localRes : null;
   for (const txt of candidateTexts) {
     if (!txt || txt.trim().length < 3) continue;
-    const res = resolve_vtp_addr_local_smart(`${rawAddr}, ${txt}`, provHint, "");
+    const res = resolve_vtp_addr_local_smart(txt, provHint, "");
     if (res && !res.partial) return res;
     if (res && res.partial && !bestPartial) bestPartial = res;
+    if (baseProv) {
+      const mInfo = detect_vtp_2025_merged_address(rawAddr, baseProv, {});
+      const prefDists = mInfo && mInfo.review ? (get_vtp_merger_2025_for_prov(baseProv.vtpId).find((m) => norm_vn_geo_fuzzy(rawAddr).includes(m.wKey))?.groups || []).map((g) => g.oldDistId) : null;
+      const crossHit = find_unique_vtp_ward_across_prov(txt, baseProv, prefDists);
+      if (crossHit) return crossHit;
+    }
+    const resCombined = resolve_vtp_addr_local_smart(`${rawAddr}, ${txt}`, provHint, "");
+    if (resCombined && !resCombined.partial) return resCombined;
+    if (resCombined && resCombined.partial && !bestPartial) bestPartial = resCombined;
+  }
+
+  if (baseProv) {
+    const rawCross = find_unique_vtp_ward_across_prov(rawAddr, baseProv);
+    if (rawCross) return rawCross;
   }
 
   // Tầng 3: Đã xác định được Tỉnh + Huyện chuẩn nhưng thiếu xã -> chọn xã trung tâm của Huyện đó để lên đơn luôn
@@ -17012,7 +17085,7 @@ function extract_vtp_excel_status_rows(grid) {
       if (!h) continue;
       if (fMvd === -1 && (h.includes("ma van don") || h.includes("so van don") || h === "mvd") && !h.includes("ma don hang")) fMvd = c;
       if (fSt === -1 && (h === "trang thai" || h.includes("trang thai don")) && !h.includes("doi soat") && !h.includes("thanh toan") && !h.includes("ngay")) fSt = c;
-      if (fThu === -1 && (h.includes("tien thu ho") || h === "cod" || h.includes("thu ho (4)"))) fThu = c;
+      if (fThu === -1 && (h.includes("tien thu ho") || h === "cod" || h.includes("thu ho (4)") || (h.includes("thu ho") && !h.includes("phi") && !h.includes("trang thai")))) fThu = c;
       if (fRecPay === -1 && h.includes("tien thu nguoi nhan")) fRecPay = c;
     }
     if (fMvd !== -1 && fSt !== -1) {
@@ -17167,7 +17240,9 @@ function render_vtp_sync_modal() {
     commitBtn.disabled = !canCommit;
     commitBtn.classList.remove("export-ship-btn-jt-api");
     const sp = commitBtn.querySelector("span");
-    if (sp) {
+    if (excelMeta && !isCommitted) {
+      if (sp) sp.textContent = "Đang nạp Excel VTP...";
+    } else if (sp) {
       sp.textContent = _vtp_sync_busy
         ? (isJt ? "Đang quét J&T..." : "Đang quét Viettel Post...")
         : isCommitted
@@ -17815,7 +17890,9 @@ async function scan_jnt_status_sync_modal() {
           date: String(o.ngay_only || "").trim(),
           oldStatus: String(o.trang_thai || "").trim(),
           totalQty: 0,
+          totalGiaBan: 0,
           rowStatuses: new Set(),
+          hasCod: false,
           hasUpdatable: false,
         };
         mvdMap.set(mvdKey, entry);
@@ -17825,7 +17902,9 @@ async function scan_jnt_status_sync_modal() {
         if (!entry.oldStatus && o.trang_thai) entry.oldStatus = String(o.trang_thai).trim();
       }
       entry.totalQty += q;
+      entry.totalGiaBan += Math.max(0, Math.round(Number(o.gia_ban) || 0));
       entry.rowStatuses.add(stNorm);
+      if (Number(o.cod_thu_ve) > 0) entry.hasCod = true;
       if (!PROTECTED_NORM.has(stNorm)) {
         entry.hasUpdatable = true;
       }
@@ -17862,6 +17941,10 @@ async function scan_jnt_status_sync_modal() {
       const targetTag = map_jnt_status_to_sheet_tag(rec);
       if (!targetTag) continue;
       const targetNorm = normSt(targetTag);
+      const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
+      const realCod = Math.round(Number(rec.realCodValue) || 0);
+      const baseCod = Math.round(Number(rec.codValue) || 0);
+      const codCollected = isDelivered ? (realCod > 0 ? realCod : baseCod) : 0;
 
       let needUpdate = false;
       for (const curNorm of info.rowStatuses) {
@@ -17870,12 +17953,13 @@ async function scan_jnt_status_sync_modal() {
           break;
         }
       }
-      if (!needUpdate) continue;
+      if (!needUpdate && !(isDelivered && !info.hasCod && codCollected > 0)) continue;
 
       changedItems.push({
         carrier: "jnt",
         mvd: info.mvd,
         status: targetTag,
+        codCollected: codCollected > 0 ? codCollected : 0,
         name: info.name,
         phone: info.phone,
         date: info.date,
@@ -17894,7 +17978,7 @@ async function scan_jnt_status_sync_modal() {
       committed: false,
     };
     if (changedItems.length > 0) {
-      set_vtp_sync_status_msg(`Quét J&T tìm thấy ${changedItems.length} đơn thay đổi. Bấm "Cập nhật ${changedItems.length} đơn J&T lên Sheet" để ghi cột N.`, "done");
+      set_vtp_sync_status_msg(`Quét J&T tìm thấy ${changedItems.length} đơn thay đổi. Bấm "Cập nhật ${changedItems.length} đơn J&T lên Sheet" để ghi cột N & O.`, "done");
     } else {
       set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn J&T — tất cả đều khớp với Google Sheet.`, "done");
     }
@@ -17991,7 +18075,9 @@ async function scan_vtp_status_sync_modal() {
           date: String(o.ngay_only || "").trim(),
           oldStatus: String(o.trang_thai || "").trim(),
           totalQty: 0,
+          totalGiaBan: 0,
           rowStatuses: new Set(),
+          hasCod: false,
           hasUpdatable: false,
         };
         mvdMap.set(mvdKey, entry);
@@ -18001,7 +18087,9 @@ async function scan_vtp_status_sync_modal() {
         if (!entry.oldStatus && o.trang_thai) entry.oldStatus = String(o.trang_thai).trim();
       }
       entry.totalQty += q;
+      entry.totalGiaBan += Math.max(0, Math.round(Number(o.gia_ban) || 0));
       entry.rowStatuses.add(stNorm);
+      if (Number(o.cod_thu_ve) > 0) entry.hasCod = true;
       if (!PROTECTED_NORM.has(stNorm)) {
         entry.hasUpdatable = true;
       }
@@ -18071,6 +18159,9 @@ async function scan_vtp_status_sync_modal() {
         }
       }
       const targetNorm = normSt(targetTag);
+      const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
+      const apiCod = Math.round(Number(rec.moneyCollection) || 0);
+      const codCollected = isDelivered && apiCod > 0 ? apiCod : 0;
 
       let needUpdate = false;
       for (const curNorm of info.rowStatuses) {
@@ -18082,12 +18173,13 @@ async function scan_vtp_status_sync_modal() {
           break;
         }
       }
-      if (!needUpdate) continue;
+      if (!needUpdate && !(isDelivered && !info.hasCod && codCollected > 0)) continue;
 
       changedItems.push({
         carrier: "vtp",
         mvd: info.mvd,
         status: targetTag,
+        codCollected: codCollected > 0 ? codCollected : 0,
         name: info.name,
         phone: info.phone,
         date: info.date,
@@ -18129,8 +18221,13 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
     throw new Error("Chưa có khóa xác thực Apps Script, vui lòng đăng nhập lại.");
   }
 
-  const itemsToSend = changedItems.map((it) => ({ mvd: it.mvd, status: it.status }));
-  set_vtp_sync_status_msg(`⏳ Đã khớp ${itemsToSend.length} đơn cần đổi trạng thái! Đang ghi vào cột N Google Sheet...`, "done");
+  const itemsToSend = changedItems.map((it) => ({
+    mvd: it.mvd,
+    status: it.status,
+    codCollected: Number(it.codCollected) > 0 ? Math.round(Number(it.codCollected)) : 0,
+    overwriteCod: Boolean(it.overwriteCod),
+  }));
+  set_vtp_sync_status_msg(`⏳ Đã khớp ${itemsToSend.length} đơn cần cập nhật! Đang ghi vào cột N & O Google Sheet...`, "done");
   render_vtp_sync_modal();
 
   const syncUrl = build_apps_script_url("mode=sync_vtp_status");
@@ -18156,7 +18253,8 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
       ? ` ⚠️ Còn ${itemsToSend.length - matchedMvdsCount} đơn đang là ĐÃ HỦY chưa được ghi (cần cập nhật file applam_v8.6.405.gs lên Apps Script hoặc đổi tay ĐÃ HỦY trên Sheet).`
       : "";
   const srcLabel = _vtp_sync_state.excelMeta ? "Excel VTP" : "VTP & J&T";
-  const okMsg = `✅ Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? itemsToSend.length} dòng lên cột N (${summaryParts.join(", ")})${partialNote}`;
+  const codNote = Number(sd.codUpdatedRows) > 0 ? ` • ${sd.codUpdatedRows} COD cột O` : "";
+  const okMsg = `Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? itemsToSend.length} dòng lên cột N & O (${summaryParts.join(", ")}${codNote})${partialNote}`;
   _vtp_sync_state.committed = true;
   set_vtp_sync_status_msg(okMsg, "done");
   if (typeof show_update_toast_notification === "function") {
@@ -18248,6 +18346,7 @@ async function scan_vtp_excel_file_to_modal(file) {
       const stNorm = normSt(o.trang_thai);
       const q = typeof infer_ship_order_qty === "function" ? infer_ship_order_qty(o) : 1;
       const rowCod = Math.max(0, Math.round(Number(o.gia_ban) || 0));
+      const rowCodThu = Math.max(0, Math.round(Number(o.cod_thu_ve) || 0));
 
       let entry = mvdMap.get(mvdKey);
       if (!entry) {
@@ -18259,6 +18358,7 @@ async function scan_vtp_excel_file_to_modal(file) {
           oldStatus: String(o.trang_thai || "").trim(),
           totalQty: 0,
           sheetCod: 0,
+          sheetCodThuVe: 0,
           rowStatuses: new Set(),
           hasUpdatable: false,
         };
@@ -18271,6 +18371,7 @@ async function scan_vtp_excel_file_to_modal(file) {
       }
       entry.totalQty += q;
       entry.sheetCod += rowCod;
+      if (rowCodThu > 0 && entry.sheetCodThuVe === 0) entry.sheetCodThuVe = rowCodThu;
       entry.rowStatuses.add(stNorm);
       if (!PROTECTED_NORM.has(stNorm)) {
         entry.hasUpdatable = true;
@@ -18291,11 +18392,6 @@ async function scan_vtp_excel_file_to_modal(file) {
       const altKey = stripPkeKey(mvdKey);
       const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
       if (!info) continue;
-      if (!info.hasUpdatable) {
-        skippedAlreadyFinal += 1;
-        continue;
-      }
-      matchedCount += 1;
 
       const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
       if (!targetTag) continue;
@@ -18316,8 +18412,17 @@ async function scan_vtp_excel_file_to_modal(file) {
         }
       }
       const targetNorm = normSt(finalTag);
+      const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
+      const thuVal = isDelivered ? Math.max(0, Math.round(Number(rowVtp.thuVal) || 0)) : 0;
+      const needCodUpdate = isDelivered && thuVal > 0 && thuVal !== info.sheetCodThuVe;
 
-      let needUpdate = false;
+      if (!info.hasUpdatable && !needCodUpdate) {
+        skippedAlreadyFinal += 1;
+        continue;
+      }
+      matchedCount += 1;
+
+      let needStatusUpdate = false;
       for (const curNorm of info.rowStatuses) {
         if (PROTECTED_NORM.has(curNorm) || curNorm === targetNorm) continue;
         // Không hạ ngược đơn đang vận chuyển / đang giao / đang chuyển hoàn xuống LÊN APP VTP
@@ -18327,20 +18432,22 @@ async function scan_vtp_excel_file_to_modal(file) {
         if (curNorm === "DA HUY" && (targetNorm === "LEN APP VTP" || targetNorm === "DA TIEP NHAN" || targetNorm === "DANG LAY HANG")) {
           continue;
         }
-        needUpdate = true;
+        needStatusUpdate = true;
         break;
       }
-      if (!needUpdate) continue;
+      if (!needStatusUpdate && !needCodUpdate) continue;
 
       changedItems.push({
         mvd: info.mvd,
         status: finalTag,
+        codCollected: thuVal,
+        overwriteCod: needCodUpdate,
         name: info.name,
         phone: info.phone,
         date: info.date,
         qty: info.totalQty,
         oldStatus: info.oldStatus,
-        codNote: `Thu VTP: ${format_tien_vnd(rowVtp.thuVal)} / COD Sheet: ${format_tien_vnd(info.sheetCod)}`,
+        codNote: thuVal > 0 ? `COD thu về: ${format_tien_vnd(thuVal)}` : "",
       });
       counts[finalTag] = (counts[finalTag] || 0) + 1;
     }
