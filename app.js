@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.659";
+const APP_FRONTEND_VERSION = "8.6.661";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1539,26 +1539,47 @@ function t() {
 // ==============================================================
 // HIỆU ỨNG ĐẾM SỐ MƯỢT (COUNT-UP ANIMATION)
 // ==============================================================
+const _animNumMap = new Map();
+let _animNumRafId = 0;
+
+function _run_animate_number_frame(now) {
+  _animNumRafId = 0;
+  for (const [el, job] of _animNumMap) {
+    if (!el || !el.isConnected) {
+      _animNumMap.delete(el);
+      continue;
+    }
+    const elapsed = now - job.startTime;
+    const progress = Math.min(elapsed / job.duration, 1);
+    const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+    const current = job.target * easeOutQuart;
+    el.textContent = job.formatter(progress >= 1 ? job.target : current);
+    if (progress >= 1) {
+      _animNumMap.delete(el);
+    }
+  }
+  if (_animNumMap.size > 0) {
+    _animNumRafId = requestAnimationFrame(_run_animate_number_frame);
+  }
+}
+
 function animate_number(el, targetVal, formatter, duration = 560) {
   if (!el) return;
   const target = Number(targetVal) || 0;
   if (target === 0 || window._silentDashboardRerender) {
+    _animNumMap.delete(el);
     el.textContent = formatter(target);
     return;
   }
-  const startTime = performance.now();
-
-  function tick(now) {
-    const elapsed = now - startTime;
-    const progress = Math.min(elapsed / duration, 1);
-    const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-    const current = target * easeOutQuart;
-    el.textContent = formatter(progress >= 1 ? target : current);
-    if (progress < 1) {
-      requestAnimationFrame(tick);
-    }
+  _animNumMap.set(el, {
+    target,
+    formatter,
+    startTime: performance.now(),
+    duration: Math.max(1, Number(duration) || 560),
+  });
+  if (!_animNumRafId) {
+    _animNumRafId = requestAnimationFrame(_run_animate_number_frame);
   }
-  requestAnimationFrame(tick);
 }
 
 // ==============================================================
@@ -3278,6 +3299,37 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   };
 }
 
+function build_od_search_index(o) {
+  if (!o) return o;
+  const raw = [
+    o.thoi_gian,
+    o.ma_van_don,
+    o.ho_ten,
+    o.sdt,
+    o.dia_chi,
+    o.parent_ma_van_don,
+    o.parent_ho_ten,
+    o.parent_sdt,
+    o.parent_dia_chi,
+    o.dong_sp,
+    o.mau_sac,
+    o.size,
+    o.gia_ban_str,
+    o.phi_ship_str,
+    o.nen_tang,
+    o.sale,
+    o.mkt,
+    o.trang_thai,
+    o.so_luong,
+    o.ghi_chu,
+  ]
+    .join(" | ")
+    .toLowerCase();
+  o._search_raw = raw;
+  o._search_nodau = bo_dau_tieng_viet(raw).toLowerCase();
+  return o;
+}
+
 // Chuyển 1 dòng dữ liệu từ bảng Google Sheets (Cột A -> P) thành object chuẩn
 function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
   let sdt = String(r[3] || "").trim();
@@ -3303,7 +3355,7 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
   const soLuongNum = parseInt(soLuongStr, 10) || (soLuongStr ? 1 : 0);
   const ghiChu = r.length > ghiChuIdx ? String(r[ghiChuIdx] || "").trim() : "";
 
-  return {
+  return build_od_search_index({
     row_num: rowNum,
     thoi_gian: tgRaw,
     ngay_only: ngayOnly,
@@ -3327,7 +3379,7 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
     so_luong: soLuongStr,
     so_luong_num: soLuongNum,
     ghi_chu: ghiChu,
-  };
+  });
 }
 
 // Lấy TOÀN BỘ đơn hàng thực có trong bảng từ cột A đến cột P (Loại bỏ các dòng mẫu trống ở cuối Sheet chỉ có sẵn ngày)
@@ -3385,6 +3437,7 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
         mapped.parent_ho_ten = lastCustomerCtx.ho_ten;
         mapped.parent_sdt = lastCustomerCtx.sdt;
         mapped.parent_dia_chi = lastCustomerCtx.dia_chi;
+        build_od_search_index(mapped);
       } else {
         groupCounter += 1;
         mapped.group_id = groupCounter;
@@ -5409,7 +5462,26 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
   return results;
 }
 
+const _odReconcileMemo = {
+  loi: null,
+  dup: null,
+};
+
+function reset_od_reconcile_memo() {
+  _odReconcileMemo.loi = null;
+  _odReconcileMemo.dup = null;
+}
+
 function lay_danh_sach_don_loi_vao_don() {
+  const m = _odReconcileMemo.loi;
+  if (
+    m &&
+    m.raw === current_od_raw_list &&
+    m.tong === data_tong_don_upyo &&
+    m.pan === data_pancake_orders
+  ) {
+    return m.result;
+  }
   const byRowNum = new Map();
   const srcIdx = build_customer_source_mkt_index();
   const dupMktRowNums = new Set(lay_danh_sach_don_trung_mkt(srcIdx).map((r) => r.row_num));
@@ -5442,7 +5514,7 @@ function lay_danh_sach_don_loi_vao_don() {
     }
   }
 
-  return Array.from(byRowNum.values())
+  const loiRes = Array.from(byRowNum.values())
     .filter((row) => !dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi))
     .sort((a, b) => {
       const ya = parse_order_ymd(a) || "";
@@ -5450,6 +5522,13 @@ function lay_danh_sach_don_loi_vao_don() {
       if (ya !== yb) return yb.localeCompare(ya);
       return ((b.group_id || b.row_num || 0) - (a.group_id || a.row_num || 0)) || ((a.row_num || 0) - (b.row_num || 0));
     });
+  _odReconcileMemo.loi = {
+    raw: current_od_raw_list,
+    tong: data_tong_don_upyo,
+    pan: data_pancake_orders,
+    result: loiRes,
+  };
+  return loiRes;
 }
 
 function chuan_hoa_ten_hoac_dia_chi_trung(raw, minWords, minLen) {
@@ -5465,6 +5544,15 @@ function chuan_hoa_ten_hoac_dia_chi_trung(raw, minWords, minLen) {
 }
 
 function lay_danh_sach_don_trung_mkt(cachedSrcIdx = null) {
+  const m = _odReconcileMemo.dup;
+  if (
+    m &&
+    m.raw === current_od_raw_list &&
+    m.tong === data_tong_don_upyo &&
+    m.pan === data_pancake_orders
+  ) {
+    return m.result;
+  }
   const list = Array.isArray(current_od_raw_list) ? current_od_raw_list : [];
   const srcIdx = cachedSrcIdx || build_customer_source_mkt_index();
   const custRows = [];
@@ -5632,6 +5720,12 @@ function lay_danh_sach_don_trung_mkt(cachedSrcIdx = null) {
     });
   }
 
+  _odReconcileMemo.dup = {
+    raw: current_od_raw_list,
+    tong: data_tong_don_upyo,
+    pan: data_pancake_orders,
+    result: results,
+  };
   return results;
 }
 
@@ -6279,6 +6373,11 @@ function dong_bang_don_hang_chi_tiet() {
   const modal = document.getElementById("orderDetailModal");
   if (modal) modal.classList.add("hidden");
   clear_od_sheet_selection();
+  const tbody = document.getElementById("odTableBody");
+  if (tbody) tbody.innerHTML = "";
+  current_od_raw_list = [];
+  current_od_filtered_list = [];
+  reset_od_reconcile_memo();
   khoi_phuc_du_lieu_dashboard_neu_lech_ngay();
 }
 
@@ -6295,6 +6394,15 @@ function dong_bang_camp_mkt() {
   current_mc_sp = "";
   const modal = document.getElementById("mktCampModal");
   if (modal) modal.classList.add("hidden");
+  const mcBody = document.getElementById("mcTableBody");
+  if (mcBody) mcBody.innerHTML = "";
+  const mcFoot = document.getElementById("mcTableFoot");
+  if (mcFoot) mcFoot.innerHTML = "";
+  last_mc_orders_by_camp = {};
+  last_mc_camps_by_id = {};
+  last_mc_revenue_by_camp = {};
+  mc_custom_camps_map = null;
+  last_mc_outside_reconcile = null;
   khoi_phuc_du_lieu_dashboard_neu_lech_ngay();
 }
 
@@ -6402,6 +6510,8 @@ function dong_bang_khach_hang_camp() {
   current_cc_camp_id = null;
   const modal = document.getElementById("campCustomersModal");
   if (modal) modal.classList.add("hidden");
+  const ccBody = document.getElementById("ccTableBody");
+  if (ccBody) ccBody.innerHTML = "";
 }
 
 function mo_bang_khach_hang_camp(campId) {
@@ -7607,33 +7717,9 @@ function apply_od_filters_and_render(resetLimit = false) {
     }
 
     if (qRaw) {
-      const haystackRaw = [
-        o.thoi_gian,
-        o.ma_van_don,
-        o.ho_ten,
-        o.sdt,
-        o.dia_chi,
-        o.parent_ma_van_don,
-        o.parent_ho_ten,
-        o.parent_sdt,
-        o.parent_dia_chi,
-        o.dong_sp,
-        o.mau_sac,
-        o.size,
-        o.gia_ban_str,
-        o.phi_ship_str,
-        o.nen_tang,
-        o.sale,
-        o.mkt,
-        o.trang_thai,
-        o.so_luong,
-        o.ghi_chu,
-      ]
-        .join(" | ")
-        .toLowerCase();
-      if (haystackRaw.includes(qRaw)) return true;
-      const haystackNoDau = bo_dau_tieng_viet(haystackRaw).toLowerCase();
-      return haystackNoDau.includes(qNoDau);
+      if (o._search_raw === undefined) build_od_search_index(o);
+      if (o._search_raw.includes(qRaw)) return true;
+      return o._search_nodau.includes(qNoDau);
     }
 
     return true;
@@ -8078,6 +8164,15 @@ function init_od_sheet_interactions() {
     }
   });
 
+  let _odDragRafId = 0;
+  const schedule_od_drag_render = () => {
+    if (_odDragRafId) return;
+    _odDragRafId = requestAnimationFrame(() => {
+      _odDragRafId = 0;
+      render_od_sheet_selection();
+    });
+  };
+
   table.addEventListener("mouseover", (e) => {
     if (!odSheetSel.dragging || !odSheetSel.active) return;
     if (odSheetSel.mode === "col") {
@@ -8088,7 +8183,7 @@ function init_od_sheet_interactions() {
         const cIdx = parseInt(rawC, 10);
         if (!Number.isNaN(cIdx) && cIdx !== odSheetSel.c2) {
           odSheetSel.c2 = cIdx;
-          render_od_sheet_selection();
+          schedule_od_drag_render();
         }
       }
       return;
@@ -8099,7 +8194,7 @@ function init_od_sheet_interactions() {
         const rIdx = parseInt(rowEl.getAttribute("data-r"), 10);
         if (!Number.isNaN(rIdx) && rIdx !== odSheetSel.r2) {
           odSheetSel.r2 = rIdx;
-          render_od_sheet_selection();
+          schedule_od_drag_render();
         }
       }
       return;
@@ -8111,13 +8206,18 @@ function init_od_sheet_interactions() {
       if (!Number.isNaN(rIdx) && !Number.isNaN(cIdx) && (rIdx !== odSheetSel.r2 || cIdx !== odSheetSel.c2)) {
         odSheetSel.r2 = rIdx;
         odSheetSel.c2 = cIdx;
-        render_od_sheet_selection();
+        schedule_od_drag_render();
       }
     }
   });
 
   window.addEventListener("mouseup", () => {
     odSheetSel.dragging = false;
+    if (_odDragRafId) {
+      cancelAnimationFrame(_odDragRafId);
+      _odDragRafId = 0;
+      render_od_sheet_selection();
+    }
   });
 
   document.getElementById("btnOdCopySelection")?.addEventListener("click", (e) => {
@@ -9529,6 +9629,7 @@ function cap_nhat_giao_dien_toggle_init() {
 // LUỒNG ĐỒNG BỘ SỰ KIỆN NATIVE EXE (quet_don_dinh_ky)
 // ==============================================================
 async function quet_don_dinh_ky() {
+  if (document.hidden) return;
   try {
     // Chế độ Native EXE: Chỉ nhận sự kiện cập nhật phiên bản từ C# server (đã bỏ hoàn toàn quét & thông báo đơn mới)
     if (native_exe_mode) {
@@ -9593,10 +9694,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   update_date_buttons_text();
 
-  window.addEventListener("mousemove", (e) => {
-    last_mouse_x = e.clientX;
-    last_mouse_y = e.clientY;
-  });
+  const confettiCv = document.getElementById("confettiCanvas");
+  if (confettiCv) {
+    confettiCv.width = 0;
+    confettiCv.height = 0;
+  }
 
   document.getElementById("btnToday")?.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -10336,14 +10438,23 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   const odSearchInput = document.getElementById("odSearchInput");
   const odClearBtn = document.getElementById("btnClearOdSearch");
+  let _odSearchTimer = null;
 
   odSearchInput?.addEventListener("input", () => {
     const q = odSearchInput.value.trim();
     if (odClearBtn) odClearBtn.classList.toggle("hidden", !q);
-    apply_od_filters_and_render(true);
+    if (_odSearchTimer) clearTimeout(_odSearchTimer);
+    _odSearchTimer = setTimeout(() => {
+      _odSearchTimer = null;
+      apply_od_filters_and_render(true);
+    }, 150);
   });
 
   odClearBtn?.addEventListener("click", () => {
+    if (_odSearchTimer) {
+      clearTimeout(_odSearchTimer);
+      _odSearchTimer = null;
+    }
     if (odSearchInput) {
       odSearchInput.value = "";
       odClearBtn.classList.add("hidden");
@@ -10384,10 +10495,19 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   const mcSearchInput = document.getElementById("mcSearchInput");
   const mcClearBtn = document.getElementById("btnClearMcSearch");
+  let _mcSearchTimer = null;
   mcSearchInput?.addEventListener("input", () => {
-    render_mc_table_rows();
+    if (_mcSearchTimer) clearTimeout(_mcSearchTimer);
+    _mcSearchTimer = setTimeout(() => {
+      _mcSearchTimer = null;
+      render_mc_table_rows();
+    }, 150);
   });
   mcClearBtn?.addEventListener("click", () => {
+    if (_mcSearchTimer) {
+      clearTimeout(_mcSearchTimer);
+      _mcSearchTimer = null;
+    }
     if (mcSearchInput) {
       mcSearchInput.value = "";
       mcSearchInput.focus();
@@ -10464,10 +10584,19 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   const ccSearchInput = document.getElementById("ccSearchInput");
   const ccClearBtn = document.getElementById("btnClearCcSearch");
+  let _ccSearchTimer = null;
   ccSearchInput?.addEventListener("input", () => {
-    render_camp_customers_modal();
+    if (_ccSearchTimer) clearTimeout(_ccSearchTimer);
+    _ccSearchTimer = setTimeout(() => {
+      _ccSearchTimer = null;
+      render_camp_customers_modal();
+    }, 150);
   });
   ccClearBtn?.addEventListener("click", () => {
+    if (_ccSearchTimer) {
+      clearTimeout(_ccSearchTimer);
+      _ccSearchTimer = null;
+    }
     if (ccSearchInput) {
       ccSearchInput.value = "";
       ccSearchInput.focus();
@@ -10598,7 +10727,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   await quet_don_dinh_ky();
-  setInterval(quet_don_dinh_ky, 3000);
+  setInterval(quet_don_dinh_ky, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) quet_don_dinh_ky();
+  });
 });
 
 // ==============================================================

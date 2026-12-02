@@ -1083,14 +1083,13 @@ button, input, select, textarea, optgroup {
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
+  contain: layout style;
   box-shadow:
     0 3px 10px rgba(61, 35, 20, 0.04),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transition:
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.22s ease,
-    background 0.22s ease;
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.16s ease;
   animation: card-enter 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   animation-delay: calc(var(--card-index, 0) * 45ms);
 }
@@ -1717,7 +1716,22 @@ button, input, select, textarea, optgroup {
     inset 0 1px 0 rgba(255, 255, 255, 0.78),
     0 4px 14px rgba(61, 35, 20, 0.04);
   overflow: hidden;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  contain: layout paint;
+  transition: border-color 0.2s ease;
+}
+
+.cards-list-frame::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  background: linear-gradient(to bottom, rgba(251, 245, 237, 0.96) 0%, rgba(251, 245, 237, 0) 100%);
 }
 
 [data-theme="dark"] .cards-list-frame {
@@ -1726,6 +1740,10 @@ button, input, select, textarea, optgroup {
   box-shadow:
     inset 0 1px 0 rgba(255, 240, 225, 0.04),
     0 4px 16px rgba(0, 0, 0, 0.22);
+}
+
+[data-theme="dark"] .cards-list-frame::before {
+  background: linear-gradient(to bottom, rgba(34, 25, 19, 0.96) 0%, rgba(34, 25, 19, 0) 100%);
 }
 
 .cards-list {
@@ -1739,9 +1757,8 @@ button, input, select, textarea, optgroup {
   padding: 2px 6px 14px 2px;
 }
 
-.cards-list-frame.is-scrolled .cards-list {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
+.cards-list-frame.is-scrolled::before {
+  opacity: 1;
 }
 
 .empty-state-msg {
@@ -2505,6 +2522,7 @@ button, input, select, textarea, optgroup {
   .cards-list-frame {
     flex: none;
     overflow: visible;
+    contain: none;
     padding: 10px;
   }
   .cards-list {
@@ -2512,9 +2530,8 @@ button, input, select, textarea, optgroup {
     overflow: visible;
     padding: 0;
   }
-  .cards-list-frame.is-scrolled .cards-list {
-    -webkit-mask-image: none;
-    mask-image: none;
+  .cards-list-frame::before {
+    display: none;
   }
   .col-mkt.is-mkt-detail .col-sticky-top,
   .col-sp > .col-header-row {
