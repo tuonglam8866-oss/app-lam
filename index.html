@@ -312,7 +312,7 @@
         </div>
       </div>
 
-      <!-- Hàng 2: Popup góc màn hình | Tài khoản J&T -->
+      <!-- Hàng 2: Popup góc màn hình | Kích thước giao diện -->
       <div class="settings-section settings-card-block">
         <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
         <div class="settings-pair-row">
@@ -321,6 +321,31 @@
           </button>
           <button type="button" id="btnTestPopup" class="rounded-btn btn-default settings-sub-btn">
             💬 Xem thử Popup
+          </button>
+        </div>
+      </div>
+
+      <div class="settings-section settings-card-block">
+        <label class="settings-label" id="lblSettingUiScale">Kích thước giao diện:</label>
+        <div class="scale-control-group scale-control-wide">
+          <button type="button" id="btnUiDec" class="rounded-btn btn-default scale-step-btn" title="Thu nhỏ giao diện">−</button>
+          <button type="button" id="uiScaleVal" class="rounded-btn btn-default scale-val-badge" title="Nhấn để đặt lại 100%">100%</button>
+          <button type="button" id="btnUiInc" class="rounded-btn btn-default scale-step-btn" title="Phóng to giao diện">+</button>
+        </div>
+      </div>
+
+      <!-- Hàng 3: Tài khoản Viettel Post | Tài khoản J&T Express -->
+      <div class="settings-section settings-card-block settings-jnt-card">
+        <div class="settings-jnt-head">
+          <label class="settings-label" id="lblSettingVtpAccount">Tài khoản Viettel Post:</label>
+          <span class="jnt-status-badge" id="vtpAccountStatusBadge">Đang kiểm tra...</span>
+        </div>
+        <div class="settings-jnt-action-row">
+          <button type="button" id="btnReconnectVtp" class="rounded-btn btn-default settings-sub-btn settings-jnt-full-btn" title="Mở cửa sổ đăng nhập Viettel Post">
+            Đăng nhập VTP
+          </button>
+          <button type="button" id="btnLogoutVtp" class="rounded-btn btn-default settings-sub-btn btn-jnt-logout settings-jnt-full-btn hidden" title="Đăng xuất tài khoản Viettel Post khỏi máy này">
+            Đăng xuất
           </button>
         </div>
       </div>
@@ -340,17 +365,8 @@
         </div>
       </div>
 
-      <!-- Hàng 3: Kích thước giao diện | Chế độ tối + Khởi động cùng Win -->
-      <div class="settings-section settings-card-block">
-        <label class="settings-label" id="lblSettingUiScale">Kích thước giao diện:</label>
-        <div class="scale-control-group scale-control-wide">
-          <button type="button" id="btnUiDec" class="rounded-btn btn-default scale-step-btn" title="Thu nhỏ giao diện">−</button>
-          <button type="button" id="uiScaleVal" class="rounded-btn btn-default scale-val-badge" title="Nhấn để đặt lại 100%">100%</button>
-          <button type="button" id="btnUiInc" class="rounded-btn btn-default scale-step-btn" title="Phóng to giao diện">+</button>
-        </div>
-      </div>
-
-      <div class="settings-dual-grid">
+      <!-- Hàng 4 (Full 2 cột): Chế độ tối | Khởi động cùng Win -->
+      <div class="settings-dual-grid settings-footer-span">
         <div class="settings-section settings-mini-card">
           <label class="settings-label" id="lblSettingTheme">Chế độ tối:</label>
           <button type="button" id="btnToggleTheme" class="rounded-btn btn-default settings-toggle-btn settings-mini-action-btn">
@@ -366,11 +382,11 @@
         </div>
       </div>
 
-      <!-- Hàng 4 (Full 2 cột): Phiên bản + Cập nhật -->
+      <!-- Hàng 5 (Full 2 cột): Phiên bản + Cập nhật -->
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.661</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.667</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1117,7 +1133,6 @@
               <button type="button" class="exp-ship-carrier-tab active" id="btnSyncCarrierVtp" data-carrier="vtp">Viettel Post</button>
               <button type="button" class="exp-ship-carrier-tab" id="btnSyncCarrierJt" data-carrier="jt">J&amp;T Express</button>
             </div>
-            <button type="button" id="btnSyncVtpExcelPick" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Nạp file Excel xuất từ Viettel Post để ghi COD thu về (cột O) &amp; trạng thái (cột N)">COD thu về VTP</button>
             <button type="button" id="btnVtpSyncScan" class="rounded-btn od-no-mvd-btn export-ship-reload-btn" title="Quét lại trạng thái mới nhất">↻ Quét lại</button>
             <button type="button" class="od-close-btn" id="btnCloseVtpSync" aria-label="Đóng" title="Đóng">✕</button>
           </div>
@@ -1142,7 +1157,7 @@
                 </div>
               </div>
               <div id="vtpSyncPreviewList" class="vtp-sync-preview-list">
-                <div class="vtp-sync-empty">Đang chuẩn bị quét dữ liệu từ Viettel Post...</div>
+                <div class="vtp-sync-empty">Đang chuẩn bị quét dữ liệu...</div>
               </div>
             </div>
           </div>
@@ -1165,8 +1180,7 @@
               </div>
 
               <div class="export-cp-actions export-ship-actions-3 is-vtp">
-                <input type="file" id="vtpSyncExcelInput" class="hidden" accept=".xlsx,.csv,.tsv,.txt,.xls" />
-                <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-v2-cta" id="btnDoCommitVtpSync" title="Cập nhật trực tiếp các đơn đã thay đổi lên cột N Google Sheet">
+                <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-v2-cta" id="btnDoCommitVtpSync" title="Cập nhật trực tiếp các đơn đã thay đổi lên cột N &amp; O Google Sheet">
                   <span>Cập nhật lên Sheet</span>
                 </button>
               </div>
