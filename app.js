@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.657";
+const APP_FRONTEND_VERSION = "8.6.659";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4324,8 +4324,24 @@ function toggle_avg_call_time_popup(anchorEl) {
   pop.style.top = `${rect.bottom + 7}px`;
   pop.style.maxHeight = `${Math.max(240, window.innerHeight - rect.bottom - 24)}px`;
 }
-function get_cpds_pill_cls(pct) {
+function get_date_range_day_count(start_str, end_str) {
+  const s = String(start_str || current_start_date || "").trim();
+  const e = String(end_str || current_end_date || s).trim();
+  if (!s) return 1;
+  const d1 = parse_ymd_date(s);
+  const d2 = parse_ymd_date(e || s);
+  const diffDays = Math.round(Math.abs(d2 - d1) / 86400000) + 1;
+  return Number.isFinite(diffDays) && diffDays >= 1 ? diffDays : 1;
+}
+
+function get_cpds_pill_cls(pct, start_str, end_str) {
   const pctDisp = Number(Number(pct || 0).toFixed(1));
+  const dayCount = get_date_range_day_count(start_str, end_str);
+  if (dayCount >= 1 && dayCount <= 7) {
+    if (pctDisp >= 20) return "val-red";
+    if (pctDisp >= 15) return "val-highlight";
+    return "val-green";
+  }
   if (pctDisp >= 25) return "val-red";
   if (pctDisp >= 20) return "val-highlight";
   return "val-green";
@@ -7107,7 +7123,7 @@ function cap_nhat_reconcile_bar_mc(ten_mkt, spFilterNorm, campsList, outsideReco
     }
 
     const pctOut = rec.outsideTotalDs > 0 && fullMktSpend > 0 ? (fullMktSpend / rec.outsideTotalDs) * 100 : 0;
-    const pctClsOut = get_cpds_pill_cls(pctOut);
+    const pctClsOut = get_cpds_pill_cls(pctOut, mc_date_start, mc_date_end);
     const pctOutBadge = (rec.outsideTotalDs > 0 && fullMktSpend > 0)
       ? `<span class="cpds-pill mc-cpds-pill ${pctClsOut}">${pctOut.toFixed(1)}%</span>`
       : "";
@@ -7356,7 +7372,7 @@ function render_mc_table_rows() {
     const cpdsHtml = (spend > 0 && ds > 0)
       ? (() => {
           const pct = (spend / ds) * 100;
-          const pctCls = get_cpds_pill_cls(pct);
+          const pctCls = get_cpds_pill_cls(pct, mc_date_start, mc_date_end);
           return `<span class="cpds-pill mc-cpds-pill ${pctCls}">${pct.toFixed(1)}%</span>`;
         })()
       : `<span class="mc-metric-val">-</span>`;
@@ -7459,7 +7475,7 @@ function render_mc_table_rows() {
     const footCpdsHtml = (totalSpend > 0 && totalRevenue > 0)
       ? (() => {
           const pct = (totalSpend / totalRevenue) * 100;
-          const pctCls = get_cpds_pill_cls(pct);
+          const pctCls = get_cpds_pill_cls(pct, mc_date_start, mc_date_end);
           return `<span class="cpds-pill mc-cpds-pill ${pctCls}">${pct.toFixed(1)}%</span>`;
         })()
       : `<span class="mc-metric-val">-</span>`;
@@ -17138,7 +17154,7 @@ function get_vtp_sync_category(tag) {
   return "shipping";
 }
 
-let _sync_carrier = "vtp";
+let _sync_carrier = "";
 
 function render_vtp_sync_modal() {
   const listEl = document.getElementById("vtpSyncPreviewList");
@@ -17152,11 +17168,13 @@ function render_vtp_sync_modal() {
   const scanBtn = document.getElementById("btnVtpSyncScan");
   const excelPickBtn = document.getElementById("btnSyncVtpExcelPick");
 
+  const isUnselected = !_sync_carrier;
+  const isVtp = _sync_carrier === "vtp";
   const isJt = _sync_carrier === "jt";
-  document.getElementById("btnSyncCarrierVtp")?.classList.toggle("active", !isJt);
+  document.getElementById("btnSyncCarrierVtp")?.classList.toggle("active", isVtp);
   document.getElementById("btnSyncCarrierJt")?.classList.toggle("active", isJt);
   document.querySelector("#vtpStatusSyncModal .vtp-sync-hgrid")?.classList.toggle("is-data-reloading", Boolean(_vtp_sync_busy));
-  if (excelPickBtn) excelPickBtn.classList.toggle("hidden", isJt);
+  if (excelPickBtn) excelPickBtn.classList.toggle("hidden", !isVtp);
 
   const items = _vtp_sync_state.changedItems || [];
   const counts = _vtp_sync_state.counts || {};
@@ -17166,16 +17184,24 @@ function render_vtp_sync_modal() {
   const returnCount = (counts["ĐÃ HOÀN"] || 0) + (counts["ĐÃ TRẢ"] || 0) + (counts["ĐANG CHUYỂN HOÀN"] || 0) + (counts["ĐÃ DUYỆT HOÀN"] || 0) + (counts["GIAO 1 PHẦN"] || 0);
 
   if (titleEl) {
-    titleEl.textContent = isJt ? "UPDATE TRẠNG THÁI ĐƠN J&T EXPRESS" : "UPDATE TRẠNG THÁI ĐƠN VIETTEL POST";
+    titleEl.textContent = isUnselected
+      ? "UPDATE TRẠNG THÁI ĐƠN"
+      : isJt
+      ? "UPDATE TRẠNG THÁI ĐƠN J&T EXPRESS"
+      : "UPDATE TRẠNG THÁI ĐƠN VIETTEL POST";
   }
   if (subEl) {
-    subEl.textContent = isJt
-      ? "Quét trực tiếp trạng thái từ J&T Express • Tự ghi cột N Google Sheet"
+    subEl.textContent = isUnselected
+      ? "Chọn đơn vị vận chuyển bên trên để bắt đầu quét • Tự ghi cột N & O Google Sheet"
+      : isJt
+      ? "Quét trực tiếp trạng thái từ J&T Express • Tự ghi cột N & O Google Sheet"
       : "Quét trực tiếp trạng thái từ Viettel Post • Tự ghi cột N Google Sheet";
   }
   if (badgeEl) {
     badgeEl.textContent = excelMeta
       ? `EXCEL VTP: ${excelMeta.totalRows} ĐƠN`
+      : isUnselected
+      ? "CHỌN ĐVVC"
       : isJt
       ? `J&T: ${_vtp_sync_state.totalChecked || 0} ĐƠN`
       : `VTP: ${_vtp_sync_state.totalChecked || 0} ĐƠN`;
@@ -17185,9 +17211,9 @@ function render_vtp_sync_modal() {
   if (kpiEl) {
     kpiEl.innerHTML =
       `<div class="export-cp-kpi-card">` +
-      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : isJt ? "QUÉT J&amp;T EXPRESS" : "QUÉT VIETTEL POST"}</span>` +
+      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : isUnselected ? "ĐƠN QUÉT" : isJt ? "QUÉT J&amp;T EXPRESS" : "QUÉT VIETTEL POST"}</span>` +
       `<span class="export-cp-kpi-val">${excelMeta ? excelMeta.totalRows : (_vtp_sync_state.totalChecked || 0)} đơn</span>` +
-      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : isJt ? "Đơn J&amp;T chưa chốt" : "Đơn Viettel Post chưa chốt"}</span>` +
+      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : isUnselected ? "Chưa chọn ĐVVC" : isJt ? "Đơn J&amp;T chưa chốt" : "Đơn Viettel Post chưa chốt"}</span>` +
       `</div>` +
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">${isCommitted ? "ĐÃ CẬP NHẬT" : "CẦN CẬP NHẬT"}</span>` +
@@ -17203,10 +17229,12 @@ function render_vtp_sync_modal() {
 
   if (breakdownEl) {
     const keys = Object.keys(counts);
-    if (_vtp_sync_state.idleReady && !_vtp_sync_state.scanned) {
+    if (isUnselected && !_vtp_sync_state.scanned) {
+      breakdownEl.innerHTML = `<span class="vtp-sync-empty" style="padding:14px 4px;">Chọn Viettel Post hoặc J&amp;T Express bên trên để bắt đầu quét.</span>`;
+    } else if (_vtp_sync_state.idleReady && !_vtp_sync_state.scanned) {
       breakdownEl.innerHTML = `<span class="vtp-sync-empty" style="padding:14px 4px;">Bấm nút xanh bên dưới để chọn file Excel xuất từ Viettel Post.</span>`;
     } else if (!_vtp_sync_state.scanned) {
-      breakdownEl.innerHTML = `<span class="vtp-sync-empty" style="padding:14px 4px;">Đang đối chiếu trạng thái từ Viettel Post...</span>`;
+      breakdownEl.innerHTML = `<span class="vtp-sync-empty" style="padding:14px 4px;">Đang đối chiếu trạng thái từ ${isJt ? "J&amp;T Express" : "Viettel Post"}...</span>`;
     } else if (keys.length === 0) {
       if (excelMeta && excelMeta.rawVtpCounts && Object.keys(excelMeta.rawVtpCounts).length > 0) {
         breakdownEl.innerHTML = Object.keys(excelMeta.rawVtpCounts)
@@ -17229,10 +17257,11 @@ function render_vtp_sync_modal() {
   }
 
   if (scanBtn) {
-    scanBtn.disabled = _vtp_sync_busy;
+    scanBtn.classList.toggle("hidden", isUnselected);
+    scanBtn.disabled = _vtp_sync_busy || isUnselected;
   }
   if (excelPickBtn) {
-    excelPickBtn.disabled = _vtp_sync_busy;
+    excelPickBtn.disabled = _vtp_sync_busy || !isVtp;
   }
 
   if (commitBtn) {
@@ -17243,7 +17272,9 @@ function render_vtp_sync_modal() {
     if (excelMeta && !isCommitted) {
       if (sp) sp.textContent = "Đang nạp Excel VTP...";
     } else if (sp) {
-      sp.textContent = _vtp_sync_busy
+      sp.textContent = isUnselected && !_vtp_sync_busy
+        ? "Chọn ĐVVC để quét"
+        : _vtp_sync_busy
         ? (isJt ? "Đang quét J&T..." : "Đang quét Viettel Post...")
         : isCommitted
           ? `Đã cập nhật ${items.length} đơn lên Sheet`
@@ -17254,12 +17285,16 @@ function render_vtp_sync_modal() {
   }
 
   if (listEl) {
+    if (isUnselected && !_vtp_sync_state.scanned) {
+      listEl.innerHTML = `<div class="vtp-sync-empty">Vui lòng chọn <strong>Viettel Post</strong> hoặc <strong>J&amp;T Express</strong> ở góc phải bên trên để bắt đầu quét.</div>`;
+      return;
+    }
     if (_vtp_sync_state.idleReady && !_vtp_sync_state.scanned) {
       listEl.innerHTML = `<div class="vtp-sync-empty">📂 Bấm nút <strong>Chọn Excel VTP &amp; Cập nhật lên Sheet</strong> ở góc dưới bên phải để nạp file Excel tải từ Viettel Post (app tự lọc COD &gt; 50k / = COD Sheet và ghi cột N).</div>`;
       return;
     }
     if (!_vtp_sync_state.scanned) {
-      listEl.innerHTML = `<div class="vtp-sync-empty">⏳ Đang xử lý &amp; đối chiếu dữ liệu từ Viettel Post...</div>`;
+      listEl.innerHTML = `<div class="vtp-sync-empty">⏳ Đang xử lý &amp; đối chiếu dữ liệu từ ${isJt ? "J&amp;T Express" : "Viettel Post"}...</div>`;
       return;
     }
     const qSearch = String(document.getElementById("vtpSyncSearchInput")?.value || "").trim();
@@ -18268,22 +18303,19 @@ function open_vtp_status_sync_modal() {
   if (typeof sync_jnt_token_with_cloud === "function") {
     sync_jnt_token_with_cloud(false).catch(() => {});
   }
-  _sync_carrier = "vtp";
-  _vtp_sync_filter = "all";
-  const sIn = document.getElementById("vtpSyncSearchInput");
-  if (sIn) sIn.value = "";
-  document.querySelectorAll("#vtpSyncFilterPills .vtp-sync-filter-pill").forEach((b) => {
-    b.classList.toggle("active", b.getAttribute("data-filter") === "all");
-  });
   if (!_vtp_sync_busy) {
-    _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: "vtp" };
+    _sync_carrier = "";
+    _vtp_sync_filter = "all";
+    const sIn = document.getElementById("vtpSyncSearchInput");
+    if (sIn) sIn.value = "";
+    document.querySelectorAll("#vtpSyncFilterPills .vtp-sync-filter-pill").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-filter") === "all");
+    });
+    _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: "" };
     set_vtp_sync_status_msg("", "done");
   }
   modal.classList.remove("hidden");
   render_vtp_sync_modal();
-  if (!_vtp_sync_busy) {
-    scan_vtp_status_sync_modal();
-  }
 }
 
 function close_vtp_status_sync_modal() {
@@ -18668,27 +18700,31 @@ function init_vtp_status_sync_modal() {
   document.getElementById("btnSyncCarrierVtp")?.addEventListener("click", () => {
     if (_vtp_sync_busy || _sync_carrier === "vtp") return;
     _sync_carrier = "vtp";
+    _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "vtp", committed: false };
+    set_vtp_sync_status_msg("", "done");
     render_vtp_sync_modal();
     scan_vtp_status_sync_modal();
   });
 
   document.getElementById("btnSyncCarrierJt")?.addEventListener("click", async () => {
     if (_vtp_sync_busy || _sync_carrier === "jt") return;
+    const prevCarrier = _sync_carrier;
     const ok = await ensure_jnt_live_token_on_switch((msg) => set_vtp_sync_status_msg(msg, "done"));
     if (!ok) {
-      _sync_carrier = "vtp";
+      _sync_carrier = prevCarrier === "jt" ? "vtp" : prevCarrier;
       set_vtp_sync_status_msg("", "done");
       render_vtp_sync_modal();
       return;
     }
     _sync_carrier = "jt";
     _vtp_sync_state = { totalChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "jnt", committed: false };
+    set_vtp_sync_status_msg("", "done");
     render_vtp_sync_modal();
     scan_jnt_status_sync_modal();
   });
 
   document.getElementById("btnVtpSyncScan")?.addEventListener("click", () => {
-    if (_vtp_sync_busy) return;
+    if (_vtp_sync_busy || !_sync_carrier) return;
     if (_sync_carrier === "jt") scan_jnt_status_sync_modal();
     else scan_vtp_status_sync_modal();
   });
