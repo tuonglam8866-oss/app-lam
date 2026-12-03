@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.676";
+const APP_FRONTEND_VERSION = "8.6.677";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18762,20 +18762,16 @@ async function scan_vtp_status_sync_modal() {
     const changedItems = [];
     const counts = {};
     const seenChangedMvd = new Set();
+    const matchedExcelMvds = new Set();
     const vtpVerifiedUpdates = {};
 
-    for (const rowVtp of allParsedRows) {
-      const mvdKey = String(rowVtp.mvd || "").trim().toUpperCase();
-      const altKey = stripPkeKey(mvdKey);
-      const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
-      if (!info) continue;
+    const processVtpResolvedItem = (info, rawTargetTag, rawThuVal) => {
+      if (!info || !rawTargetTag) return;
       const canonicalKey = info.mvd.toUpperCase();
       const canonicalAlt = stripPkeKey(canonicalKey);
-      if (seenChangedMvd.has(canonicalKey)) continue;
+      if (seenChangedMvd.has(canonicalKey)) return;
 
-      const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
-      if (!targetTag) continue;
-      let finalTag = targetTag;
+      let finalTag = rawTargetTag;
       if (normSt(finalTag) === "DA HUY") {
         const hasTransitStatus = Array.from(info.rowStatuses).some((curNorm) =>
           curNorm === "DANG VAN CHUYEN" ||
@@ -18793,7 +18789,7 @@ async function scan_vtp_status_sync_modal() {
       }
       const targetNorm = normSt(finalTag);
       const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
-      const thuVal = isDelivered ? Math.max(0, Math.round(Number(rowVtp.thuVal) || 0)) : 0;
+      const thuVal = isDelivered ? Math.max(0, Math.round(Number(rawThuVal) || 0)) : 0;
       const needCodUpdate = isDelivered && thuVal > 0 && thuVal !== info.sheetCodThuVe;
 
       let needStatusUpdate = false;
@@ -18814,7 +18810,7 @@ async function scan_vtp_status_sync_modal() {
           vtpVerifiedUpdates[canonicalKey] = recV;
           if (canonicalAlt && canonicalAlt !== canonicalKey) vtpVerifiedUpdates[canonicalAlt] = recV;
         }
-        continue;
+        return;
       }
 
       const vtpNoteParts = [];
@@ -18836,6 +18832,49 @@ async function scan_vtp_status_sync_modal() {
         codNote: vtpNoteParts.join(" • "),
       });
       counts[finalTag] = (counts[finalTag] || 0) + 1;
+    };
+
+    for (const rowVtp of allParsedRows) {
+      const mvdKey = String(rowVtp.mvd || "").trim().toUpperCase();
+      const altKey = stripPkeKey(mvdKey);
+      const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
+      if (!info) continue;
+      matchedExcelMvds.add(info.mvd.toUpperCase());
+
+      const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
+      processVtpResolvedItem(info, targetTag, rowVtp.thuVal);
+    }
+
+    // Nếu vẫn còn đơn bị thiếu trong file Excel VTP trả về (vd đơn >30 ngày đầu kỳ cần điền COD cột P), tra bù qua Partner API detail-v2
+    const missingVtpTargets = targetMvds.filter((e) => !matchedExcelMvds.has(e.mvd.toUpperCase()) && (e.needCodFill || e.hasUpdatable));
+    if (missingVtpTargets.length > 0) {
+      try {
+        const hasVtpTk = typeof sync_vtp_token_with_cloud === "function"
+          ? await sync_vtp_token_with_cloud().catch(() => false)
+          : true;
+        if (hasVtpTk) {
+          set_vtp_sync_status_msg(`⏳ Đang tra bù ${missingVtpTargets.length} đơn VTP chưa có trong file Excel...`, "done");
+          const CHUNK_FALLBACK = 40;
+          for (let fi = 0; fi < missingVtpTargets.length; fi += CHUNK_FALLBACK) {
+            const fChunk = missingVtpTargets.slice(fi, fi + CHUNK_FALLBACK);
+            const rFb = await fetch("/api/vtp-batch-status", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ mvds: fChunk.map((e) => e.mvd) }),
+            });
+            const dFb = await rFb.json().catch(() => null);
+            if (!dFb || !dFb.ok) break;
+            for (const rec of dFb.results || []) {
+              const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+              const altKey = stripPkeKey(mvdKey);
+              const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
+              if (!info) continue;
+              const rawTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
+              processVtpResolvedItem(info, rawTag, rec.moneyCollection);
+            }
+          }
+        }
+      } catch (eFb) {}
     }
 
     // Bổ sung các đơn đôi/nhiều đôi đang thiếu MVĐ ở dòng phụ dù không nằm trong danh sách trả về từ VTP
