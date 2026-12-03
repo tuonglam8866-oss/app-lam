@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.673";
+const APP_FRONTEND_VERSION = "8.6.674";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -17516,6 +17516,117 @@ function get_vtp_sync_category(tag) {
   return "shipping";
 }
 
+const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v1";
+const FINAL_CARRIER_SYNC_NORM = new Set([
+  "GIAO THANH CONG",
+  "DA HOAN",
+  "DA TRA",
+  "SHOP HUY LAY",
+  "VTP HUY LAY",
+  "DA HUY",
+]);
+let _carrierVerifiedMemCache = null;
+
+function read_carrier_verified_cache() {
+  if (_carrierVerifiedMemCache) return _carrierVerifiedMemCache;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CARRIER_VERIFIED);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      _carrierVerifiedMemCache = parsed;
+      return _carrierVerifiedMemCache;
+    }
+  } catch (e) {}
+  _carrierVerifiedMemCache = {};
+  return _carrierVerifiedMemCache;
+}
+
+function save_carrier_verified_entries(entriesMap) {
+  if (!entriesMap || typeof entriesMap !== "object") return;
+  const cache = read_carrier_verified_cache();
+  const keys = Object.keys(entriesMap);
+  if (keys.length === 0) return;
+  const nowSec = Math.floor(Date.now() / 1000);
+  let dirty = false;
+  for (const k of keys) {
+    const val = entriesMap[k];
+    if (!val || !val.s) continue;
+    const prev = cache[k];
+    const nextC = Math.max(0, Math.round(Number(val.c) || 0));
+    const keepC = nextC > 0 ? nextC : (prev && prev.s === val.s && Number(prev.c) > 0 ? Number(prev.c) : 0);
+    if (!prev || prev.s !== val.s || Number(prev.c || 0) !== keepC || nowSec - Number(prev.t || 0) > 86400) {
+      cache[k] = { s: val.s, r: val.r || val.s, c: keepC, t: nowSec };
+      dirty = true;
+    }
+  }
+  if (!dirty) return;
+  const allKeys = Object.keys(cache);
+  if (allKeys.length > 6000) {
+    const cutoffSec = nowSec - 60 * 86400;
+    for (const ck of allKeys) {
+      if (Number((cache[ck] && cache[ck].t) || 0) < cutoffSec) delete cache[ck];
+    }
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY_CARRIER_VERIFIED, JSON.stringify(cache));
+  } catch (e) {}
+}
+
+function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250) {
+  const verifiedCache = read_carrier_verified_cache();
+  const recentDt = new Date(Date.now() - 7 * 86400000);
+  const recent7Ymd = `${recentDt.getFullYear()}-${String(recentDt.getMonth() + 1).padStart(2, "0")}-${String(recentDt.getDate()).padStart(2, "0")}`;
+
+  const priorityTargets = [];
+  const oldUnverifiedFinal = [];
+  let skippedVerifiedCount = 0;
+
+  for (const entry of mvdMap.values()) {
+    const mvdKey = String(entry.mvd || "").trim().toUpperCase();
+    const altKey = stripAltFn ? stripAltFn(mvdKey) : "";
+    const cached = verifiedCache[mvdKey] || (altKey ? verifiedCache[altKey] : null);
+    const statuses = entry.rowStatuses ? Array.from(entry.rowStatuses) : [];
+    const allFinalOnSheet = statuses.length > 0 && statuses.every((st) => FINAL_CARRIER_SYNC_NORM.has(st));
+    const sheetCodThu = Number(entry.sheetCodThuVe !== undefined ? entry.sheetCodThuVe : (entry.hasCod ? 1 : 0)) || 0;
+    const mustFixIssue = Boolean(entry.hasBlankChildMvd || entry.needCodFill);
+
+    let verifiedClean = false;
+    if (cached && cached.s && allFinalOnSheet && !mustFixIssue) {
+      const statusMatch = statuses.every((st) => st === cached.s);
+      const cachedCod = Number(cached.c) || 0;
+      const isDeliveredCached = cached.s === "GIAO THANH CONG" || cached.s === "GIAO 1 PHAN";
+      const codMatch = !isDeliveredCached || cachedCod <= 0 || sheetCodThu === cachedCod;
+      if (statusMatch && codMatch) {
+        verifiedClean = true;
+      }
+    }
+
+    if (verifiedClean) {
+      skippedVerifiedCount++;
+      continue;
+    }
+
+    // Nếu không phải đơn đã chốt hoặc có lỗi/lệch cache/trong 7 ngày gần nhất -> luôn quét
+    if (!allFinalOnSheet || mustFixIssue || (cached && !verifiedClean) || !entry.ymd || entry.ymd >= recent7Ymd) {
+      priorityTargets.push(entry);
+    } else {
+      oldUnverifiedFinal.push(entry);
+    }
+  }
+
+  // Mỗi lần quét chỉ kiểm tra tối đa 1 lượt nhỏ các đơn chốt cũ (>7 ngày) chưa có trong bộ nhớ
+  oldUnverifiedFinal.sort((a, b) => String(b.ymd || "").localeCompare(String(a.ymd || "")));
+  const extraOld = oldBatchCap > 0 ? oldUnverifiedFinal.slice(0, oldBatchCap) : oldUnverifiedFinal;
+  const deferredOldCount = Math.max(0, oldUnverifiedFinal.length - extraOld.length);
+
+  return {
+    targets: priorityTargets.concat(extraOld),
+    skippedVerifiedCount,
+    deferredOldCount,
+    totalUnique: mvdMap.size,
+  };
+}
+
 let _sync_carrier = "";
 
 function render_vtp_sync_modal() {
@@ -18286,26 +18397,37 @@ async function scan_jnt_status_sync_modal() {
           name: String(o.ho_ten || o.parent_ho_ten || "").trim(),
           phone: String(o.sdt || o.parent_sdt || "").trim(),
           date: String(o.ngay_only || "").trim(),
+          ymd: ymd || "",
           oldStatus: String(o.trang_thai || "").trim(),
           totalQty: 0,
           totalGiaBan: 0,
           rowStatuses: new Set(),
           hasCod: false,
+          sheetCodThuVe: 0,
           hasUpdatable: false,
           hasBlankChildMvd: false,
+          needCodFill: false,
         };
         mvdMap.set(mvdKey, entry);
       } else {
         if (!entry.name && o.ho_ten) entry.name = String(o.ho_ten).trim();
         if (!entry.phone && o.sdt) entry.phone = String(o.sdt).trim();
         if (!entry.oldStatus && o.trang_thai) entry.oldStatus = String(o.trang_thai).trim();
+        if (!entry.ymd && ymd) entry.ymd = ymd;
       }
       entry.totalQty += q;
       entry.totalGiaBan += Math.max(0, Math.round(Number(o.gia_ban) || 0));
       entry.rowStatuses.add(stNorm);
-      if (Number(o.cod_thu_ve) > 0) entry.hasCod = true;
+      const jntRowCodThu = Math.max(0, Math.round(Number(o.cod_thu_ve) || 0));
+      if (jntRowCodThu > 0) {
+        entry.hasCod = true;
+        if (entry.sheetCodThuVe === 0) entry.sheetCodThuVe = jntRowCodThu;
+      }
       if (!PROTECTED_NORM.has(stNorm)) {
         entry.hasUpdatable = true;
+      }
+      if ((stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") && entry.sheetCodThuVe === 0 && entry.totalGiaBan > 0) {
+        entry.needCodFill = true;
       }
       const ownMvdCell = String(o.ma_van_don || "").trim();
       if (o.parent_ma_van_don && (!ownMvdCell || ownMvdCell === "-" || ownMvdCell === "—")) {
@@ -18313,21 +18435,25 @@ async function scan_jnt_status_sync_modal() {
       }
     }
 
-    const targetMvds = [];
-    for (const entry of mvdMap.values()) {
-      if (entry.hasUpdatable || entry.hasBlankChildMvd) targetMvds.push(entry);
+    const filteredAllMap = new Map();
+    for (const [k, entry] of mvdMap.entries()) {
+      if (entry.hasUpdatable || entry.hasBlankChildMvd || entry.needCodFill) filteredAllMap.set(k, entry);
     }
+    const smartSel = select_smart_carrier_scan_targets(filteredAllMap, null, 200);
+    const targetMvds = smartSel.targets;
 
     _vtp_sync_state.totalChecked = targetMvds.length;
     if (targetMvds.length === 0) {
       _vtp_sync_state.scanned = true;
-      set_vtp_sync_status_msg(`Không có đơn J&T chưa chốt nào có MVĐ (12 số 8...) trong ${_vtp_sync_days} ngày gần nhất.`, "done");
+      const skipNote = smartSel.skippedVerifiedCount > 0 ? ` (đã bỏ qua nhanh ${smartSel.skippedVerifiedCount} đơn đã chốt khớp chuẩn)` : "";
+      set_vtp_sync_status_msg(`Không có đơn J&T cần tra cứu trong ${_vtp_sync_days} ngày gần nhất${skipNote}.`, "done");
       render_vtp_sync_modal();
       return;
     }
 
     if (scanBtn) scanBtn.textContent = `⏳ Tra 0/${targetMvds.length} MVĐ...`;
-    set_vtp_sync_status_msg(`⏳ Đang tra 0/${targetMvds.length} MVĐ trên J&T Express...`, "done");
+    const jntSkipHint = smartSel.skippedVerifiedCount > 0 ? ` (bỏ qua nhanh ${smartSel.skippedVerifiedCount} đơn đã chốt chuẩn)` : "";
+    set_vtp_sync_status_msg(`⏳ Đang tra 0/${targetMvds.length} MVĐ trên J&T Express${jntSkipHint}...`, "done");
     render_vtp_sync_modal();
 
     const jntAllResults = [];
@@ -18351,6 +18477,7 @@ async function scan_jnt_status_sync_modal() {
 
     const changedItems = [];
     const counts = {};
+    const jntVerifiedUpdates = {};
     for (const rec of jntAllResults) {
       const mvdKey = String(rec.mvd || "").trim().toUpperCase();
       const info = mvdMap.get(mvdKey);
@@ -18371,7 +18498,12 @@ async function scan_jnt_status_sync_modal() {
           break;
         }
       }
-      if (!needUpdate && !(isDelivered && !info.hasCod && codCollected > 0) && !info.hasBlankChildMvd) continue;
+      if (!needUpdate && !(isDelivered && !info.hasCod && codCollected > 0) && !info.hasBlankChildMvd) {
+        if (FINAL_CARRIER_SYNC_NORM.has(targetNorm) && (!isDelivered || codCollected > 0 || info.totalGiaBan === 0)) {
+          jntVerifiedUpdates[info.mvd.toUpperCase()] = { s: targetNorm, r: targetTag, c: codCollected };
+        }
+        continue;
+      }
 
       const noteParts = [];
       if (codCollected > 0) noteParts.push(`COD thu về: ${format_tien_vnd(codCollected)}`);
@@ -18391,6 +18523,7 @@ async function scan_jnt_status_sync_modal() {
       });
       counts[targetTag] = (counts[targetTag] || 0) + 1;
     }
+    save_carrier_verified_entries(jntVerifiedUpdates);
 
     _vtp_sync_state = {
       totalChecked: targetMvds.length,
@@ -18400,10 +18533,11 @@ async function scan_jnt_status_sync_modal() {
       sourceType: "jnt",
       committed: false,
     };
+    const jntDoneSkip = smartSel.skippedVerifiedCount > 0 ? ` (đã bỏ qua nhanh ${smartSel.skippedVerifiedCount} đơn khớp chuẩn)` : "";
     if (changedItems.length > 0) {
-      set_vtp_sync_status_msg(`Quét J&T tìm thấy ${changedItems.length} đơn thay đổi. Bấm "Cập nhật ${changedItems.length} đơn J&T lên Sheet" để ghi cột N & O.`, "done");
+      set_vtp_sync_status_msg(`Quét ${targetMvds.length} đơn J&T${jntDoneSkip} tìm thấy ${changedItems.length} đơn thay đổi. Bấm nút bên dưới để ghi cột N & P.`, "done");
     } else {
-      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn J&T — tất cả đều khớp với Google Sheet.`, "done");
+      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn J&T${jntDoneSkip} — tất cả đều khớp với Google Sheet.`, "done");
     }
   } catch (err) {
     _vtp_sync_state.scanned = true;
@@ -18486,6 +18620,7 @@ async function scan_vtp_status_sync_modal() {
           name: String(o.ho_ten || o.parent_ho_ten || "").trim(),
           phone: String(o.sdt || o.parent_sdt || "").trim(),
           date: String(o.ngay_only || "").trim(),
+          ymd: ymd || "",
           oldStatus: String(o.trang_thai || "").trim(),
           totalQty: 0,
           sheetCod: 0,
@@ -18501,6 +18636,7 @@ async function scan_vtp_status_sync_modal() {
         if (!entry.name && o.ho_ten) entry.name = String(o.ho_ten).trim();
         if (!entry.phone && o.sdt) entry.phone = String(o.sdt).trim();
         if (!entry.oldStatus && o.trang_thai) entry.oldStatus = String(o.trang_thai).trim();
+        if (!entry.ymd && ymd) entry.ymd = ymd;
       }
       entry.totalQty += q;
       entry.sheetCod += rowCod;
@@ -18518,15 +18654,18 @@ async function scan_vtp_status_sync_modal() {
       }
     }
 
-    const targetMvds = [];
-    for (const entry of mvdMap.values()) {
-      if (entry.hasUpdatable || entry.needCodFill || entry.hasBlankChildMvd) targetMvds.push(entry);
+    const vtpAllMap = new Map();
+    for (const [k, entry] of mvdMap.entries()) {
+      if (entry.hasUpdatable || entry.needCodFill || entry.hasBlankChildMvd) vtpAllMap.set(k, entry);
     }
+    const vtpSmart = select_smart_carrier_scan_targets(vtpAllMap, stripPkeKey, 250);
+    const targetMvds = vtpSmart.targets;
 
     _vtp_sync_state.totalChecked = targetMvds.length;
     if (targetMvds.length === 0) {
       _vtp_sync_state.scanned = true;
-      set_vtp_sync_status_msg(`Không có đơn VTP chưa chốt hoặc thiếu COD nào trong ${_vtp_sync_days} ngày gần nhất.`, "done");
+      const skipNote = vtpSmart.skippedVerifiedCount > 0 ? ` (đã bỏ qua nhanh ${vtpSmart.skippedVerifiedCount} đơn đã chốt khớp chuẩn)` : "";
+      set_vtp_sync_status_msg(`Không có đơn VTP cần kiểm tra trong ${_vtp_sync_days} ngày gần nhất${skipNote}.`, "done");
       render_vtp_sync_modal();
       return;
     }
@@ -18537,7 +18676,8 @@ async function scan_vtp_status_sync_modal() {
     const endTimeStr = `${String(nowDt.getDate()).padStart(2, "0")}/${String(nowDt.getMonth() + 1).padStart(2, "0")}/${nowDt.getFullYear()}`;
 
     if (scanBtn) scanBtn.textContent = `⏳ Tải ${targetMvds.length} đơn VTP...`;
-    set_vtp_sync_status_msg(`⏳ Đang lấy tự động trạng thái & COD của ${targetMvds.length} đơn từ Viettel Post...`, "done");
+    const vtpSkipHint = vtpSmart.skippedVerifiedCount > 0 ? ` (đã bỏ qua nhanh ${vtpSmart.skippedVerifiedCount} đơn đã chốt chuẩn)` : "";
+    set_vtp_sync_status_msg(`⏳ Đang lấy tự động trạng thái & COD của ${targetMvds.length} đơn từ Viettel Post${vtpSkipHint}...`, "done");
     render_vtp_sync_modal();
 
     const rExp = await fetch("/api/vtp-export-excel", {
@@ -18578,6 +18718,7 @@ async function scan_vtp_status_sync_modal() {
     const changedItems = [];
     const counts = {};
     const seenChangedMvd = new Set();
+    const vtpVerifiedUpdates = {};
 
     for (const rowVtp of allParsedRows) {
       const mvdKey = String(rowVtp.mvd || "").trim().toUpperCase();
@@ -18585,6 +18726,7 @@ async function scan_vtp_status_sync_modal() {
       const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
       if (!info) continue;
       const canonicalKey = info.mvd.toUpperCase();
+      const canonicalAlt = stripPkeKey(canonicalKey);
       if (seenChangedMvd.has(canonicalKey)) continue;
 
       const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
@@ -18622,7 +18764,14 @@ async function scan_vtp_status_sync_modal() {
         needStatusUpdate = true;
         break;
       }
-      if (!needStatusUpdate && !needCodUpdate && !info.hasBlankChildMvd) continue;
+      if (!needStatusUpdate && !needCodUpdate && !info.hasBlankChildMvd) {
+        if (FINAL_CARRIER_SYNC_NORM.has(targetNorm) && (!isDelivered || thuVal > 0 || info.sheetCod === 0)) {
+          const recV = { s: targetNorm, r: finalTag, c: thuVal };
+          vtpVerifiedUpdates[canonicalKey] = recV;
+          if (canonicalAlt && canonicalAlt !== canonicalKey) vtpVerifiedUpdates[canonicalAlt] = recV;
+        }
+        continue;
+      }
 
       const vtpNoteParts = [];
       if (thuVal > 0) vtpNoteParts.push(`COD thu về: ${format_tien_vnd(thuVal)}`);
@@ -18668,6 +18817,8 @@ async function scan_vtp_status_sync_modal() {
       counts[keepTag] = (counts[keepTag] || 0) + 1;
     }
 
+    save_carrier_verified_entries(vtpVerifiedUpdates);
+
     _vtp_sync_state = {
       totalChecked: targetMvds.length,
       changedItems,
@@ -18677,11 +18828,12 @@ async function scan_vtp_status_sync_modal() {
       committed: false,
     };
     const codCount = changedItems.filter((x) => Number(x.codCollected) > 0).length;
+    const vtpDoneSkip = vtpSmart.skippedVerifiedCount > 0 ? ` (đã bỏ qua nhanh ${vtpSmart.skippedVerifiedCount} đơn khớp chuẩn)` : "";
     if (changedItems.length > 0) {
       const codTxt = codCount > 0 ? ` (gồm ${codCount} đơn cập nhật COD cột P)` : "";
-      set_vtp_sync_status_msg(`Quét VTP tìm thấy ${changedItems.length} đơn thay đổi${codTxt}. Bấm nút bên dưới để ghi cột N & P.`, "done");
+      set_vtp_sync_status_msg(`Quét ${targetMvds.length} đơn VTP${vtpDoneSkip} tìm thấy ${changedItems.length} đơn thay đổi${codTxt}. Bấm nút bên dưới để ghi cột N & P.`, "done");
     } else {
-      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn VTP — trạng thái & COD thu về đều đã khớp Google Sheet.`, "done");
+      set_vtp_sync_status_msg(`Đã quét xong ${targetMvds.length} đơn VTP${vtpDoneSkip} — trạng thái & COD thu về đều đã khớp Google Sheet.`, "done");
     }
     if (typeof window.refresh_vtp_settings_status === "function") {
       window.refresh_vtp_settings_status();
@@ -18725,6 +18877,22 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
   if (!sd || !sd.ok) {
     throw new Error((sd && sd.error) || "Apps Script chưa hỗ trợ sync_vtp_status (cần cập nhật file applam_v8.6.364.gs).");
   }
+
+  // Ghi nhận trạng thái & COD đã đối soát chuẩn cho những đơn đã chốt để lần sau không cần quét lại
+  const committedCacheUpdates = {};
+  for (const it of changedItems) {
+    const kUp = String(it.mvd || "").trim().toUpperCase();
+    if (!kUp) continue;
+    const stNorm = bo_dau_tieng_viet(String(it.status || "")).toUpperCase().replace(/\s+/g, " ").trim();
+    if (!FINAL_CARRIER_SYNC_NORM.has(stNorm)) continue;
+    const cVal = Math.max(0, Math.round(Number(it.codCollected) || 0));
+    if (stNorm === "GIAO THANH CONG" && cVal === 0 && Number(it.codCollected) === 0 && !String(it.codNote || "").includes("Điền đủ MVĐ")) continue;
+    const recC = { s: stNorm, r: it.status, c: cVal };
+    committedCacheUpdates[kUp] = recC;
+    const altK = kUp.replace(/^PKE(?=\d)/, "");
+    if (altK && altK !== kUp) committedCacheUpdates[altK] = recC;
+  }
+  save_carrier_verified_entries(committedCacheUpdates);
 
   set_vtp_sync_status_msg(`⏳ Đã ghi ${sd.updatedRows || itemsToSend.length} dòng! Đang đồng bộ lại bảng APPLAM...`, "done");
   await tai_va_cap_nhat_theo_ngay(false, false, true);
