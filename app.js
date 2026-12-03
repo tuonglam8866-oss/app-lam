@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.682";
+const APP_FRONTEND_VERSION = "8.6.683";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4492,7 +4492,11 @@ function get_date_range_day_count(start_str, end_str) {
   const e = String(end_str || current_end_date || s).trim();
   if (!s) return 1;
   const d1 = parse_ymd_date(s);
-  const d2 = parse_ymd_date(e || s);
+  let d2 = parse_ymd_date(e || s);
+  const todayEnd = parse_ymd_date(format_ymd_date(new Date()));
+  if (d1 <= todayEnd && d2 > todayEnd) {
+    d2 = todayEnd;
+  }
   const diffDays = Math.round(Math.abs(d2 - d1) / 86400000) + 1;
   return Number.isFinite(diffDays) && diffDays >= 1 ? diffDays : 1;
 }
@@ -9214,7 +9218,7 @@ function get_cal_preset_range(preset, refNow) {
   if (preset === "this_month") {
     return {
       start: format_ymd_date(new Date(now.getFullYear(), now.getMonth(), 1)),
-      end: format_ymd_date(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+      end: format_ymd_date(now),
     };
   }
   if (preset === "last_month") {
@@ -9230,6 +9234,18 @@ function get_cal_preset_range(preset, refNow) {
     return { start: format_ymd_date(stDate), end: format_ymd_date(now) };
   }
   return { start: null, end: null };
+}
+
+function clamp_current_full_month_to_today(st, en) {
+  if (!st || !en) return { start: st, end: en };
+  const now = new Date();
+  const todayStr = format_ymd_date(now);
+  const curMonthStart = format_ymd_date(new Date(now.getFullYear(), now.getMonth(), 1));
+  const curMonthFullEnd = format_ymd_date(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  if (st === curMonthStart && en === curMonthFullEnd && en > todayStr) {
+    return { start: st, end: todayStr };
+  }
+  return { start: st, end: en };
 }
 
 function detect_active_cal_preset(st, en, isOdCal) {
@@ -9520,8 +9536,11 @@ function render_calendar_grid(year, month) {
         update_cal_range_highlight();
       } else {
         // Click lần 2: Chốt khoảng ngày và tải/lọc dữ liệu
-        const st = d_str < cal_temp_start ? d_str : cal_temp_start;
-        const en = d_str < cal_temp_start ? cal_temp_start : d_str;
+        const rawSt = d_str < cal_temp_start ? d_str : cal_temp_start;
+        const rawEn = d_str < cal_temp_start ? cal_temp_start : d_str;
+        const clampedRange = clamp_current_full_month_to_today(rawSt, rawEn);
+        const st = clampedRange.start;
+        const en = clampedRange.end;
         cal_pick_step = 0;
         cal_temp_start = null;
         cal_hover_date = null;
@@ -9841,8 +9860,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   const savedStart = sessionStorage.getItem("applam_start_date");
   const savedEnd = sessionStorage.getItem("applam_end_date");
   if (savedStart && savedEnd) {
-    current_start_date = savedStart;
-    current_end_date = savedEnd;
+    const clampedSaved = clamp_current_full_month_to_today(savedStart, savedEnd);
+    current_start_date = clampedSaved.start;
+    current_end_date = clampedSaved.end;
   } else {
     current_start_date = todayStr;
     current_end_date = todayStr;
