@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.674";
+const APP_FRONTEND_VERSION = "8.6.675";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -833,6 +833,27 @@ function la_don_hoan(trang_thai_raw) {
   if (!trang_thai_raw) return false;
   const noDau = bo_dau_tieng_viet(String(trang_thai_raw).trim()).toUpperCase();
   return noDau.includes("HOAN") || noDau.includes("DA TRA");
+}
+
+const MIN_COD_THU_VE_FOR_DS = 100000;
+
+function get_sheet_cod_thu_col_idx() {
+  const hdrRow = Array.isArray(data_hien_tai) && data_hien_tai.length > 0 ? data_hien_tai[0] : null;
+  if (hdrRow && hdrRow.length > 14) {
+    for (let hc = 14; hc < hdrRow.length && hc <= 18; hc++) {
+      const hTxt = bo_dau_tieng_viet(String(hdrRow[hc] || "")).toUpperCase().trim();
+      if (hTxt && hTxt.includes("COD")) return hc;
+    }
+    if (hdrRow.length >= 17) return 15;
+  }
+  return -1;
+}
+
+function parse_entered_cod_thu_ve(r, codIdx) {
+  if (!r || codIdx < 0 || r.length <= codIdx) return null;
+  const raw = String(r[codIdx] || "").trim();
+  if (!raw || !/\d/.test(raw)) return null;
+  return Math.max(0, parse_gia_tien(raw));
 }
 
 function la_don_da_giao_khach(trang_thai_raw) {
@@ -3250,6 +3271,8 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   let lastCustSdt = "";
   let lastCustAddr = "";
   let lastCustDate = "";
+  let lastCustCodThu = null;
+  const codThuColIdx = get_sheet_cod_thu_col_idx();
 
   for (let i = 0; i < data_hien_tai.length; i++) {
     const r = data_hien_tai[i];
@@ -3258,19 +3281,25 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
       const dateOnly = tg ? tg.split(/\s+/)[0] : "";
       const sdtCell = String(r[3] || "").trim();
       const addrCell = String(r[4] || "").trim();
-      if (sdtCell || addrCell || String(r[2] || "").trim()) {
+      const hoTenCell = String(r[2] || "").trim();
+      const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
+      if (sdtCell || addrCell || hoTenCell) {
         lastCustSdt = sdtCell;
         lastCustAddr = addrCell;
         lastCustDate = dateOnly;
+        lastCustCodThu = rowCodVal;
       }
 
       const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
 
       if (is_matched_date) {
-        const isValid = la_don_hop_le_de_dem(r[13]);
-        const isHoan = !isValid && la_don_hoan(r[13]);
+        const sameDateCtx = !dateOnly || !lastCustDate || dateOnly === lastCustDate;
+        const effCodVal = rowCodVal !== null ? rowCodVal : (sameDateCtx ? lastCustCodThu : null);
+        const lowCodExcluded = effCodVal !== null && effCodVal < MIN_COD_THU_VE_FOR_DS;
+        const isStatusValid = la_don_hop_le_de_dem(r[13]);
+        const isValid = !lowCodExcluded && isStatusValid;
+        const isHoan = !isStatusValid && la_don_hoan(r[13]);
         if (isValid || isHoan) {
-          const sameDateCtx = !dateOnly || !lastCustDate || dateOnly === lastCustDate;
           const fallbackSdt = !sdtCell && sameDateCtx ? lastCustSdt : "";
           const fallbackAddr = !addrCell && sameDateCtx ? lastCustAddr : "";
           const mkt_norm = resolve_row_mkt_for_dashboard(r, fallbackSdt, fallbackAddr, i + 1);
@@ -3537,6 +3566,8 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
   let lastCustSdt = "";
   let lastCustAddr = "";
   let lastCustDate = "";
+  let lastCustCodThu = null;
+  const codThuColIdx = get_sheet_cod_thu_col_idx();
   for (let i = 0; i < data_hien_tai.length; i++) {
     const r = data_hien_tai[i];
     if (r.length <= 13) continue;
@@ -3545,19 +3576,26 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
     const dateOnly = tg ? tg.split(/\s+/)[0] : "";
     const sdtCell = String(r[3] || "").trim();
     const addrCell = String(r[4] || "").trim();
-    if (sdtCell || addrCell || String(r[2] || "").trim()) {
+    const hoTenCell = String(r[2] || "").trim();
+    const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
+    if (sdtCell || addrCell || hoTenCell) {
       lastCustSdt = sdtCell;
       lastCustAddr = addrCell;
       lastCustDate = dateOnly;
+      lastCustCodThu = rowCodVal;
     }
 
     const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
     if (!is_matched_date) continue;
 
+    const sameDateCtx = !dateOnly || !lastCustDate || dateOnly === lastCustDate;
+    const effCodVal = rowCodVal !== null ? rowCodVal : (sameDateCtx ? lastCustCodThu : null);
+    const lowCodExcluded = effCodVal !== null && effCodVal < MIN_COD_THU_VE_FOR_DS;
+    if (!onlyReturned && lowCodExcluded) continue;
+
     const statusOk = onlyReturned ? la_don_hoan(r[13]) : la_don_hop_le_de_dem(r[13]);
     if (!statusOk) continue;
 
-    const sameDateCtx = !dateOnly || !lastCustDate || dateOnly === lastCustDate;
     const fallbackSdt = !sdtCell && sameDateCtx ? lastCustSdt : "";
     const fallbackAddr = !addrCell && sameDateCtx ? lastCustAddr : "";
     const mkt_norm = resolve_row_mkt_for_dashboard(r, fallbackSdt, fallbackAddr, i + 1);
@@ -7118,6 +7156,8 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
     let lastCustAddr = "";
     let lastCustDate = "";
     let lastCustMvd = "";
+    let lastCustCodThu = null;
+    const codThuColIdx = get_sheet_cod_thu_col_idx();
 
     for (let i = 0; i < data_hien_tai.length; i++) {
       const r = data_hien_tai[i];
@@ -7134,6 +7174,7 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
       const hoTenCell = r.length > 2 ? String(r[2] || "").trim() : "";
       const addrCell = r.length > 4 ? String(r[4] || "").trim() : "";
       const mvdCell = r.length > 1 ? String(r[1] || "").trim() : "";
+      const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
       if (sdtCell || hoTenCell || addrCell) {
         lastCustSdtRaw = sdtCellRaw;
         lastCustSdtNorm = sdtCell;
@@ -7141,6 +7182,7 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
         lastCustAddr = addrCell;
         lastCustDate = ymd;
         lastCustMvd = mvdCell;
+        lastCustCodThu = rowCodVal;
       } else if (mvdCell) {
         if (lastCustMvd && mvdCell.toUpperCase() !== lastCustMvd.toUpperCase()) {
           lastCustSdtRaw = "";
@@ -7148,13 +7190,15 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
           lastCustHoTen = "";
           lastCustAddr = "";
           lastCustDate = ymd;
+          lastCustCodThu = rowCodVal;
         }
         lastCustMvd = mvdCell;
       }
 
-      if (r.length <= 13 || !la_don_hop_le_de_dem(r[13])) continue;
-
       const sameDateCtx = !ymd || !lastCustDate || ymd === lastCustDate;
+      const effCodVal = rowCodVal !== null ? rowCodVal : (sameDateCtx ? lastCustCodThu : null);
+      if (effCodVal !== null && effCodVal < MIN_COD_THU_VE_FOR_DS) continue;
+      if (r.length <= 13 || !la_don_hop_le_de_dem(r[13])) continue;
       const effSdt = sdtCell || (sameDateCtx ? lastCustSdtNorm : "");
       const effSdtDisplay = sdtCellRaw || (sameDateCtx ? lastCustSdtRaw : "");
       const fallbackAddr = !addrCell && sameDateCtx ? lastCustAddr : "";
