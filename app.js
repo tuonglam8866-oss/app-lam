@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.677";
+const APP_FRONTEND_VERSION = "8.6.679";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -824,6 +824,8 @@ function la_don_hop_le_de_dem(trang_thai_raw) {
     noDau.includes("DA TIEP NHAN") ||
     noDau.includes("CHO PHAT LAI") ||
     noDau.includes("CHO XU LY") ||
+    noDau.includes("KIEN VAN DE") ||
+    noDau.includes("DOI LAY HANG") ||
     noDau.includes("PHAT TIEP") ||
     noDau.includes("GIAO 1 PHAN")
   );
@@ -4829,6 +4831,8 @@ function get_status_pill_cls(statusRaw) {
     s.includes("DA TIEP NHAN") ||
     s.includes("CHO PHAT LAI") ||
     s.includes("CHO XU LY") ||
+    s.includes("KIEN VAN DE") ||
+    s.includes("DOI LAY HANG") ||
     s.includes("PHAT TIEP")
   )
     return "pill-status-direct";
@@ -17356,12 +17360,17 @@ function map_vtp_status_to_sheet_tag(vtpRec, sheetTotalQty) {
     return "GIAO THÀNH CÔNG";
   }
   if (st === 504) return "ĐÃ HOÀN";
-  if (st === 502 || st === 505 || st === 515) return "ĐANG CHUYỂN HOÀN";
+  if (st === 505) return "ĐÃ DUYỆT HOÀN";
+  if (st === 502 || st === 515) return "ĐANG CHUYỂN HOÀN";
   if (st === 503) return "CHỜ XỬ LÝ";
   if (st === 107 || st === 201) return "ĐÃ HỦY";
-  if (
-    [105, 200, 202, 300, 301, 302, 303, 320, 400, 401, 402, 403, 500, 506, 507, 508, 509].includes(st)
-  ) {
+  if (st === 100) return "LÊN APP VTP";
+  if ([102, 103, 104].includes(st)) return "ĐANG LẤY HÀNG";
+  if (st === 105) return "ĐÃ LẤY HÀNG";
+  if ([200, 202, 300, 301, 302, 303, 320, 400, 401, 402, 403].includes(st)) {
+    return "ĐANG VẬN CHUYỂN";
+  }
+  if ([500, 506, 507, 508, 509].includes(st)) {
     return "ĐANG GIAO HÀNG";
   }
   return "";
@@ -17556,18 +17565,29 @@ function set_vtp_sync_status_msg(text, state = "done") {
 
 function get_vtp_sync_category(tag) {
   if (tag === "GIAO THÀNH CÔNG") return "ok";
-  if (tag === "ĐÃ HOÀN" || tag === "ĐÃ TRẢ" || tag === "ĐANG CHUYỂN HOÀN" || tag === "ĐÃ DUYỆT HOÀN" || tag === "GIAO 1 PHẦN") return "return";
+  if (
+    tag === "ĐÃ HOÀN" ||
+    tag === "ĐÃ TRẢ" ||
+    tag === "ĐANG CHUYỂN HOÀN" ||
+    tag === "ĐÃ DUYỆT HOÀN" ||
+    tag === "ĐĂNG KÝ CHUYỂN HOÀN" ||
+    tag === "KÝ NHẬN CHUYỂN HOÀN" ||
+    tag === "GIAO 1 PHẦN"
+  ) return "return";
   return "shipping";
 }
 
-const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v1";
+const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v3";
 const FINAL_CARRIER_SYNC_NORM = new Set([
   "GIAO THANH CONG",
   "DA HOAN",
+  "KY NHAN CHUYEN HOAN",
   "DA TRA",
   "SHOP HUY LAY",
   "VTP HUY LAY",
   "DA HUY",
+  "HUY",
+  "KET THUC",
 ]);
 let _carrierVerifiedMemCache = null;
 
@@ -17632,7 +17652,7 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     const statuses = entry.rowStatuses ? Array.from(entry.rowStatuses) : [];
     const allFinalOnSheet = statuses.length > 0 && statuses.every((st) => FINAL_CARRIER_SYNC_NORM.has(st));
     const sheetCodThu = Number(entry.sheetCodThuVe !== undefined ? entry.sheetCodThuVe : (entry.hasCod ? 1 : 0)) || 0;
-    const mustFixIssue = Boolean(entry.hasBlankChildMvd || entry.needCodFill);
+    const mustFixIssue = Boolean(entry.hasBlankChildMvd || entry.needCodFill || entry.needStatusRemap);
 
     let verifiedClean = false;
     if (cached && cached.s && allFinalOnSheet && !mustFixIssue) {
@@ -17696,7 +17716,14 @@ function render_vtp_sync_modal() {
   const isCommitted = Boolean(_vtp_sync_state.committed);
   const excelMeta = _vtp_sync_state.excelMeta || null;
   const okCount = counts["GIAO THÀNH CÔNG"] || 0;
-  const returnCount = (counts["ĐÃ HOÀN"] || 0) + (counts["ĐÃ TRẢ"] || 0) + (counts["ĐANG CHUYỂN HOÀN"] || 0) + (counts["ĐÃ DUYỆT HOÀN"] || 0) + (counts["GIAO 1 PHẦN"] || 0);
+  const returnCount =
+    (counts["ĐÃ HOÀN"] || 0) +
+    (counts["ĐÃ TRẢ"] || 0) +
+    (counts["ĐANG CHUYỂN HOÀN"] || 0) +
+    (counts["ĐÃ DUYỆT HOÀN"] || 0) +
+    (counts["ĐĂNG KÝ CHUYỂN HOÀN"] || 0) +
+    (counts["KÝ NHẬN CHUYỂN HOÀN"] || 0) +
+    (counts["GIAO 1 PHẦN"] || 0);
 
   if (titleEl) {
     titleEl.textContent = isUnselected
@@ -17763,7 +17790,18 @@ function render_vtp_sync_modal() {
         .map((k) => {
           let cls = "is-ship";
           if (k === "GIAO THÀNH CÔNG") cls = "is-ok";
-          else if (k === "ĐÃ HOÀN" || k === "ĐÃ TRẢ" || k === "ĐANG CHUYỂN HOÀN" || k === "ĐÃ DUYỆT HOÀN" || k === "ĐÃ HỦY" || k === "SHOP HỦY LẤY" || k === "VTP HỦY LẤY") cls = "is-return";
+          else if (
+          k === "ĐÃ HOÀN" ||
+          k === "ĐÃ TRẢ" ||
+          k === "ĐANG CHUYỂN HOÀN" ||
+          k === "ĐÃ DUYỆT HOÀN" ||
+          k === "ĐĂNG KÝ CHUYỂN HOÀN" ||
+          k === "KÝ NHẬN CHUYỂN HOÀN" ||
+          k === "ĐÃ HỦY" ||
+          k === "HỦY" ||
+          k === "SHOP HỦY LẤY" ||
+          k === "VTP HỦY LẤY"
+        ) cls = "is-return";
           else if (k === "GIAO 1 PHẦN") cls = "is-partial";
           return `<span class="vtp-sync-stat-pill"><span>${escape_html(k)}</span><span class="vtp-sync-stat-count ${cls}">${counts[k]}</span></span>`;
         })
@@ -17880,24 +17918,64 @@ function map_jnt_status_to_sheet_tag(jntRec) {
   if (!jntRec) return "";
   const code = String(jntRec.statusCode || "").trim().toUpperCase();
   const name = String(jntRec.statusName || "").trim();
+  const nameNorm = bo_dau_tieng_viet(name).toUpperCase().replace(/\s+/g, " ").trim();
   const partSign = String(jntRec.partSign || "0").trim();
-  if (code === "D203" || name.includes("派件成功")) {
+  if (code === "D203" || name.includes("派件成功") || nameNorm.includes("GIAO THANH CONG")) {
     return partSign === "2" ? "GIAO 1 PHẦN" : "GIAO THÀNH CÔNG";
   }
-  if (code === "206" || name.includes("退件登记")) {
+  if (
+    ["211", "208", "D208", "212", "213"].includes(code) ||
+    name.includes("退件确认") ||
+    name.includes("退回签收") ||
+    name.includes("退件签收") ||
+    nameNorm.includes("KY NHAN CHUYEN HOAN")
+  ) {
+    return "KÝ NHẬN CHUYỂN HOÀN";
+  }
+  if (code === "206" || code === "D206" || name.includes("退件登记") || nameNorm.includes("DANG KY CHUYEN HOAN")) {
+    return "ĐĂNG KÝ CHUYỂN HOÀN";
+  }
+  if (
+    code === "207" ||
+    name.includes("退件中") ||
+    name.includes("退回中") ||
+    name.includes("退件运输中") ||
+    nameNorm.includes("DANG CHUYEN HOAN")
+  ) {
     return "ĐANG CHUYỂN HOÀN";
   }
-  if (["211", "208", "D208", "212", "213"].includes(code) || name.includes("退件确认") || name.includes("退回签收")) {
-    return "ĐÃ HOÀN";
+  if (code === "D204" || code === "204" || name.includes("问题件") || nameNorm.includes("KIEN VAN DE")) {
+    return "KIỆN VẤN ĐỀ";
   }
-  if (code === "D104" || name === "取消") {
-    return "ĐÃ HỦY";
+  if (code === "D104" || code === "104" || name.includes("取消") || nameNorm === "HUY" || nameNorm.includes("DA HUY")) {
+    return "HỦY";
   }
-  if (code === "D202" || code === "D207" || name.includes("派件中") || name.includes("运输中")) {
+  if (
+    ["D209", "209", "D300", "300", "END", "FINISHED"].includes(code) ||
+    name.includes("完结") ||
+    name.includes("结束") ||
+    nameNorm.includes("KET THUC")
+  ) {
+    return "KẾT THÚC";
+  }
+  if (code === "D202" || code === "202" || name.includes("派件中") || nameNorm.includes("DANG GIAO HANG")) {
     return "ĐANG GIAO HÀNG";
   }
-  if (code === "D204" || name.includes("问题件")) {
-    return "CHỜ XỬ LÝ";
+  if (code === "D207" || name.includes("运输中") || nameNorm.includes("DANG VAN CHUYEN")) {
+    return "ĐANG VẬN CHUYỂN";
+  }
+  if (code === "D201" || code === "201" || name.includes("已揽收") || name.includes("揽件") || nameNorm.includes("DA LAY HANG")) {
+    return "ĐÃ LẤY HÀNG";
+  }
+  if (
+    ["D101", "101", "D102", "102", "D103", "103"].includes(code) ||
+    name.includes("待揽收") ||
+    name.includes("未揽收") ||
+    name.includes("已下单") ||
+    nameNorm.includes("DOI LAY HANG") ||
+    nameNorm.includes("CHO LAY HANG")
+  ) {
+    return "ĐỢI LẤY HÀNG";
   }
   return "";
 }
@@ -18142,13 +18220,7 @@ async function scan_combined_status_sync_modal() {
       ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
       : [];
 
-    const PROTECTED_NORM = new Set([
-      "DON TEST",
-      "TRUNG",
-      "DOI HANG",
-      "HOAN DE DOI HANG",
-      "CHUA CHOT DUOC",
-    ]);
+    const PROTECTED_NORM = new Set();
 
     const normSt = (s) =>
       bo_dau_tieng_viet(String(s || ""))
@@ -18239,20 +18311,12 @@ async function scan_combined_status_sync_modal() {
           const mvdKey = String(rec.mvd || "").trim().toUpperCase();
           const info = mvdMap.get(mvdKey);
           if (!info) continue;
-          const rawTargetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
-          if (!rawTargetTag) continue;
-          let targetTag = rawTargetTag;
-          if (normSt(targetTag) === "DA HUY") {
-            const hasTransit = Array.from(info.rowStatuses).some((c) =>
-              ["DANG VAN CHUYEN", "DANG GIAO HANG", "DA LAY HANG", "CHO PHAT LAI", "CHO XU LY", "PHAT TIEP", "DANG CHUYEN HOAN", "GIAO 1 PHAN"].includes(c)
-            );
-            if (hasTransit) targetTag = "CHỜ XỬ LÝ";
-          }
+          const targetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
+          if (!targetTag) continue;
           const targetNorm = normSt(targetTag);
           let needUpdate = false;
           for (const curNorm of info.rowStatuses) {
             if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
-              if (curNorm === "DA HUY" && ["LEN APP VTP", "DA TIEP NHAN", "DANG LAY HANG"].includes(targetNorm)) continue;
               needUpdate = true;
               break;
             }
@@ -18409,13 +18473,7 @@ async function scan_jnt_status_sync_modal() {
       ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
       : [];
 
-    const PROTECTED_NORM = new Set([
-      "DON TEST",
-      "TRUNG",
-      "DOI HANG",
-      "HOAN DE DOI HANG",
-      "CHUA CHOT DUOC",
-    ]);
+    const PROTECTED_NORM = new Set();
 
     const normSt = (s) =>
       bo_dau_tieng_viet(String(s || ""))
@@ -18451,6 +18509,7 @@ async function scan_jnt_status_sync_modal() {
           hasUpdatable: false,
           hasBlankChildMvd: false,
           needCodFill: false,
+          needStatusRemap: false,
         };
         mvdMap.set(mvdKey, entry);
       } else {
@@ -18472,6 +18531,9 @@ async function scan_jnt_status_sync_modal() {
       }
       if ((stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") && entry.sheetCodThuVe === 0 && entry.totalGiaBan > 0) {
         entry.needCodFill = true;
+      }
+      if (stNorm === "DA HOAN" || stNorm === "DA HUY" || stNorm === "CHO XU LY" || stNorm === "DA DUYET HOAN") {
+        entry.needStatusRemap = true;
       }
       const ownMvdCell = String(o.ma_van_don || "").trim();
       if (o.parent_ma_van_don && (!ownMvdCell || ownMvdCell === "-" || ownMvdCell === "—")) {
@@ -18625,13 +18687,7 @@ async function scan_vtp_status_sync_modal() {
       ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
       : [];
 
-    const PROTECTED_NORM = new Set([
-      "DON TEST",
-      "TRUNG",
-      "DOI HANG",
-      "HOAN DE DOI HANG",
-      "CHUA CHOT DUOC",
-    ]);
+    const PROTECTED_NORM = new Set();
 
     const normSt = (s) =>
       bo_dau_tieng_viet(String(s || ""))
@@ -18771,22 +18827,7 @@ async function scan_vtp_status_sync_modal() {
       const canonicalAlt = stripPkeKey(canonicalKey);
       if (seenChangedMvd.has(canonicalKey)) return;
 
-      let finalTag = rawTargetTag;
-      if (normSt(finalTag) === "DA HUY") {
-        const hasTransitStatus = Array.from(info.rowStatuses).some((curNorm) =>
-          curNorm === "DANG VAN CHUYEN" ||
-          curNorm === "DANG GIAO HANG" ||
-          curNorm === "DA LAY HANG" ||
-          curNorm === "CHO PHAT LAI" ||
-          curNorm === "CHO XU LY" ||
-          curNorm === "PHAT TIEP" ||
-          curNorm === "DANG CHUYEN HOAN" ||
-          curNorm === "GIAO 1 PHAN"
-        );
-        if (hasTransitStatus) {
-          finalTag = "CHỜ XỬ LÝ";
-        }
-      }
+      const finalTag = rawTargetTag;
       const targetNorm = normSt(finalTag);
       const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
       const thuVal = isDelivered ? Math.max(0, Math.round(Number(rawThuVal) || 0)) : 0;
@@ -18795,12 +18836,6 @@ async function scan_vtp_status_sync_modal() {
       let needStatusUpdate = false;
       for (const curNorm of info.rowStatuses) {
         if (PROTECTED_NORM.has(curNorm) || curNorm === targetNorm) continue;
-        if (targetNorm === "LEN APP VTP" && (curNorm === "DANG VAN CHUYEN" || curNorm === "DANG GIAO HANG" || curNorm === "DANG CHUYEN HOAN" || curNorm === "GIAO 1 PHAN")) {
-          continue;
-        }
-        if (curNorm === "DA HUY" && (targetNorm === "LEN APP VTP" || targetNorm === "DA TIEP NHAN" || targetNorm === "DANG LAY HANG")) {
-          continue;
-        }
         needStatusUpdate = true;
         break;
       }
@@ -19048,13 +19083,7 @@ async function scan_vtp_excel_file_to_modal(file) {
       ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
       : [];
 
-    const PROTECTED_NORM = new Set([
-      "DON TEST",
-      "TRUNG",
-      "DOI HANG",
-      "HOAN DE DOI HANG",
-      "CHUA CHOT DUOC",
-    ]);
+    const PROTECTED_NORM = new Set();
     const normSt = (s) =>
       bo_dau_tieng_viet(String(s || ""))
         .toUpperCase()
@@ -19122,22 +19151,7 @@ async function scan_vtp_excel_file_to_modal(file) {
 
       const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
       if (!targetTag) continue;
-      let finalTag = targetTag;
-      if (normSt(finalTag) === "DA HUY") {
-        const hasTransitStatus = Array.from(info.rowStatuses).some((curNorm) =>
-          curNorm === "DANG VAN CHUYEN" ||
-          curNorm === "DANG GIAO HANG" ||
-          curNorm === "DA LAY HANG" ||
-          curNorm === "CHO PHAT LAI" ||
-          curNorm === "CHO XU LY" ||
-          curNorm === "PHAT TIEP" ||
-          curNorm === "DANG CHUYEN HOAN" ||
-          curNorm === "GIAO 1 PHAN"
-        );
-        if (hasTransitStatus) {
-          finalTag = "CHỜ XỬ LÝ";
-        }
-      }
+      const finalTag = targetTag;
       const targetNorm = normSt(finalTag);
       const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
       const thuVal = isDelivered ? Math.max(0, Math.round(Number(rowVtp.thuVal) || 0)) : 0;
@@ -19152,13 +19166,6 @@ async function scan_vtp_excel_file_to_modal(file) {
       let needStatusUpdate = false;
       for (const curNorm of info.rowStatuses) {
         if (PROTECTED_NORM.has(curNorm) || curNorm === targetNorm) continue;
-        // Không hạ ngược đơn đang vận chuyển / đang giao / đang chuyển hoàn xuống LÊN APP VTP
-        if (targetNorm === "LEN APP VTP" && (curNorm === "DANG VAN CHUYEN" || curNorm === "DANG GIAO HANG" || curNorm === "DANG CHUYEN HOAN" || curNorm === "GIAO 1 PHAN")) {
-          continue;
-        }
-        if (curNorm === "DA HUY" && (targetNorm === "LEN APP VTP" || targetNorm === "DA TIEP NHAN" || targetNorm === "DANG LAY HANG")) {
-          continue;
-        }
         needStatusUpdate = true;
         break;
       }
