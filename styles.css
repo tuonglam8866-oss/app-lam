@@ -3494,6 +3494,22 @@ input::-ms-clear {
   border-color: #9C7154;
 }
 
+.od-export-xl-btn {
+  background: linear-gradient(180deg, #EDF8F1 0%, #D9F0E2 100%);
+  color: #166534;
+  border-color: #7CC296;
+}
+
+.od-export-xl-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #E1F4E8 0%, #C5E8D3 100%);
+  border-color: #3D9960;
+}
+
+.od-export-xl-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 [data-theme="dark"] .od-table.od-sheet-grid thead th {
   border-right-color: rgba(94, 70, 54, 0.75);
   border-bottom-color: #5C4435;
@@ -3555,6 +3571,17 @@ input::-ms-clear {
 [data-theme="dark"] .od-copy-sel-btn:hover {
   background: rgba(181, 131, 94, 0.36);
   border-color: #D99B60;
+}
+
+[data-theme="dark"] .od-export-xl-btn {
+  background: rgba(34, 150, 88, 0.2);
+  color: #86EFAC;
+  border-color: rgba(74, 222, 128, 0.42);
+}
+
+[data-theme="dark"] .od-export-xl-btn:hover:not(:disabled) {
+  background: rgba(34, 150, 88, 0.34);
+  border-color: #4ADE80;
 }
 
 .od-table .col-stt {

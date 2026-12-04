@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.683";
+const APP_FRONTEND_VERSION = "8.6.684";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6293,6 +6293,188 @@ function open_od_excel_filter(colKey, anchorEl) {
   }, 40);
 }
 
+let _od_loading_depth = 0;
+
+function set_od_table_reloading(on) {
+  if (on) {
+    _od_loading_depth += 1;
+  } else {
+    _od_loading_depth = Math.max(0, _od_loading_depth - 1);
+  }
+  const active = _od_loading_depth > 0;
+  const wrap = document.getElementById("odTableWrapper");
+  if (wrap) {
+    wrap.classList.toggle("is-data-reloading", active);
+  }
+  const reloadBtn = document.getElementById("btnOdReloadData");
+  if (reloadBtn) {
+    reloadBtn.disabled = active;
+    reloadBtn.textContent = active ? "Đang tải..." : "↻ Tải lại";
+  }
+}
+
+function build_od_filtered_xlsx_blob(ordersList) {
+  const rows = Array.isArray(ordersList) ? ordersList : [];
+  const cleanXmlVal = (v) => String(v == null ? "" : v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+  const headers = [
+    "STT",
+    "Thời gian",
+    "Mã vận đơn",
+    "Họ tên",
+    "Số điện thoại",
+    "Địa chỉ",
+    "Dòng SP",
+    "Màu sắc",
+    "Size",
+    "Giá bán",
+    "Nền tảng",
+    "Sale",
+    "MKT",
+    "Trạng thái đơn",
+    "Ghi chú",
+  ];
+  const colWidths = [7, 18, 18, 22, 15, 34, 14, 16, 9, 14, 15, 14, 14, 22, 32];
+
+  const cellStr = (ref, val, sIdx) =>
+    `<c r="${ref}" t="inlineStr" s="${sIdx}"><is><t>${xlsx_xml_escape(cleanXmlVal(val))}</t></is></c>`;
+  const cellNum = (ref, val, sIdx) =>
+    `<c r="${ref}" s="${sIdx}"><v>${Number.isFinite(val) ? Math.round(val) : 0}</v></c>`;
+  const cellFormula = (ref, formula, cachedVal, sIdx) =>
+    `<c r="${ref}" s="${sIdx}"><f>${xlsx_xml_escape(formula)}</f><v>${Number.isFinite(cachedVal) ? Math.round(cachedVal) : 0}</v></c>`;
+
+  const sheetRowsXml = [];
+  const hdrCells = headers.map((h, ci) => cellStr(`${xlsx_col_letter(ci)}1`, h, 1));
+  sheetRowsXml.push(`<row r="1" ht="24" customHeight="1">${hdrCells.join("")}</row>`);
+
+  let totalGiaBan = 0;
+  for (let idx = 0; idx < rows.length; idx++) {
+    const rIdx = idx + 2;
+    const o = rows[idx] || {};
+    const giaBan = Math.max(0, Math.round(Number(o.gia_ban) || 0));
+    totalGiaBan += giaBan;
+    const vals = [
+      idx + 1,
+      o.thoi_gian || "",
+      o.ma_van_don || "",
+      o.ho_ten || "",
+      o.sdt || "",
+      o.dia_chi || "",
+      o.dong_sp || "",
+      o.mau_sac || "",
+      o.size || "",
+      giaBan,
+      o.nen_tang || "",
+      o.sale || "",
+      o.mkt || "",
+      o.trang_thai || "",
+      o.ghi_chu || "",
+    ];
+    const cellsXml = vals.map((v, ci) => {
+      const ref = `${xlsx_col_letter(ci)}${rIdx}`;
+      if (ci === 0) return cellNum(ref, v, 2);
+      if (ci === 9) return cellNum(ref, v, 4);
+      return cellStr(ref, v, 3);
+    });
+    sheetRowsXml.push(`<row r="${rIdx}" ht="20" customHeight="1">${cellsXml.join("")}</row>`);
+  }
+
+  const sumRowIdx = rows.length + 2;
+  const sumCells = [];
+  for (let ci = 0; ci < headers.length; ci++) {
+    const ref = `${xlsx_col_letter(ci)}${sumRowIdx}`;
+    if (ci === 0) sumCells.push(cellStr(ref, "", 5));
+    else if (ci === 1) sumCells.push(cellStr(ref, `Tổng (${rows.length} đơn)`, 5));
+    else if (ci === 9) {
+      const f = rows.length > 0 ? `SUM(J2:J${rows.length + 1})` : "0";
+      sumCells.push(cellFormula(ref, f, totalGiaBan, 6));
+    } else {
+      sumCells.push(cellStr(ref, "", 5));
+    }
+  }
+  sheetRowsXml.push(`<row r="${sumRowIdx}" ht="22" customHeight="1">${sumCells.join("")}</row>`);
+
+  const colsXml = colWidths
+    .map((w, ci) => `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"/>`)
+    .join("");
+
+  const sheetXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+    `<sheetFormatPr defaultRowHeight="20"/>` +
+    `<cols>${colsXml}</cols>` +
+    `<sheetData>${sheetRowsXml.join("")}</sheetData>` +
+    `</worksheet>`;
+
+  const stylesXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts>` +
+    `<fonts count="2">` +
+    `<font><sz val="10"/><color rgb="FF1F1F1F"/><name val="Arial"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FF111111"/><name val="Arial"/></font>` +
+    `</fonts>` +
+    `<fills count="4">` +
+    `<fill><patternFill patternType="none"/></fill>` +
+    `<fill><patternFill patternType="gray125"/></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFF4B183"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFEFE4D6"/></patternFill></fill>` +
+    `</fills>` +
+    `<borders count="2">` +
+    `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+    `<border><left style="thin"><color rgb="FF9E8B7B"/></left><right style="thin"><color rgb="FF9E8B7B"/></right><top style="thin"><color rgb="FF9E8B7B"/></top><bottom style="thin"><color rgb="FF9E8B7B"/></bottom><diagonal/></border>` +
+    `</borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+    `<cellXfs count="7">` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+    `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>` +
+    `<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+    `<xf numFmtId="164" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+    `</cellXfs>` +
+    `</styleSheet>`;
+
+  const contentTypesXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+    `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+    `<Default Extension="xml" ContentType="application/xml"/>` +
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+    `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+    `</Types>`;
+
+  const rootRelsXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+    `</Relationships>`;
+
+  const wbXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `<sheets><sheet name="LocDon" sheetId="1" r:id="rId1"/></sheets>` +
+    `</workbook>`;
+
+  const wbRelsXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+    `</Relationships>`;
+
+  return xlsx_build_zip([
+    { name: "[Content_Types].xml", data: contentTypesXml },
+    { name: "_rels/.rels", data: rootRelsXml },
+    { name: "xl/workbook.xml", data: wbXml },
+    { name: "xl/_rels/workbook.xml.rels", data: wbRelsXml },
+    { name: "xl/styles.xml", data: stylesXml },
+    { name: "xl/worksheets/sheet1.xml", data: sheetXml },
+  ]);
+}
+
 function hien_thi_bang_loc_don_tong_hop() {
   const modal = document.getElementById("orderDetailModal");
   if (!modal) return;
@@ -6358,6 +6540,7 @@ function hien_thi_bang_loc_don_tong_hop() {
         ? `Đang hiện ${orders.length} đơn gần nhất • ⏳ Đang tải toàn bộ bảng...`
         : `Tổng cộng ${orders.length} đơn • ⏳ Đang đồng bộ đơn mới...`;
     }
+    set_od_table_reloading(true);
     tai_du_lieu_google_sheets(isTkStale, "", "", true).then((ok) => {
       if (!ok || modal.classList.contains("hidden") || current_od_mode !== "all_table") return;
       current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
@@ -6369,6 +6552,8 @@ function hien_thi_bang_loc_don_tong_hop() {
       if (dateRangeText && !modal.classList.contains("hidden") && current_od_mode === "all_table") {
         dateRangeText.textContent = `Tổng cộng ${current_od_raw_list.length} đơn hàng trong bảng`;
       }
+    }).finally(() => {
+      set_od_table_reloading(false);
     });
   }
   setTimeout(() => {
@@ -7909,10 +8094,12 @@ function render_order_detail_table(ordersToRender) {
   const loadMoreWrap = document.getElementById("odLoadMoreWrap");
   const btnLoadMore = document.getElementById("btnOdLoadMore");
   const btnLoadAll = document.getElementById("btnOdLoadAll");
+  const btnExportXl = document.getElementById("btnOdExportExcel");
   if (!tbody) return;
 
   const isAllTableMode = current_od_mode === "all_table";
   const totalMatched = Array.isArray(ordersToRender) ? ordersToRender.length : 0;
+  if (btnExportXl) btnExportXl.disabled = totalMatched === 0;
   let tong_ds = 0;
   let tong_ship = 0;
   let tong_sl = 0;
@@ -9454,6 +9641,7 @@ function ap_dung_khoang_ngay_loc_don(st, en) {
   if (effSt && effEn) {
     const needTk = !thong_ke_loaded_start || !thong_ke_loaded_end || thong_ke_loaded_start > effSt || thong_ke_loaded_end < effEn;
     if (needTk) {
+      set_od_table_reloading(true);
       tai_du_lieu_google_sheets(false, effSt, effEn).then((ok) => {
         if (!ok) return;
         if (current_od_mode === "all_table") {
@@ -9463,15 +9651,20 @@ function ap_dung_khoang_ngay_loc_don(st, en) {
           current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, od_date_start, od_date_end, current_od_only_returned);
           apply_od_filters_and_render(true);
         }
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => {
+        set_od_table_reloading(false);
+      });
     }
     tai_du_lieu_thong_bao_ngam(false, effSt, effEn).catch(() => {});
   } else if (!isCardMode && !thong_ke_is_full) {
+    set_od_table_reloading(true);
     tai_du_lieu_google_sheets(false, "", "", true).then((ok) => {
       if (!ok || current_od_mode !== "all_table") return;
       current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
       apply_od_filters_and_render(true);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      set_od_table_reloading(false);
+    });
   }
 }
 
@@ -10474,16 +10667,10 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     const activeBtn = document.getElementById(isLandingErr ? "btnOdLandingMktCheck" : "btnOdDupMktCheck");
     const defaultLabel = isLandingErr ? "Lỗi vào đơn" : "Đơn trùng MKT";
-    const hasNoDataYet =
-      !Array.isArray(data_hien_tai) ||
-      data_hien_tai.length === 0 ||
-      !Array.isArray(data_tong_don_upyo) ||
-      data_tong_don_upyo.length === 0 ||
-      !Array.isArray(data_pancake_orders) ||
-      data_pancake_orders.length === 0;
-    if (activeBtn && hasNoDataYet) {
+    if (activeBtn) {
       activeBtn.textContent = "Đang tải...";
     }
+    set_od_table_reloading(true);
 
     try {
       const waitBg = Promise.all([
@@ -10494,6 +10681,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       const failSafe = new Promise((resolve) => setTimeout(resolve, 45000));
       await Promise.race([waitBg, failSafe]);
     } finally {
+      set_od_table_reloading(false);
       if (activeBtn) activeBtn.textContent = defaultLabel;
     }
 
@@ -15531,12 +15719,12 @@ function init_export_ship_modal() {
 
   async function reload_orders_for_modals(btnEl) {
     const origHtml = btnEl ? btnEl.textContent : "";
-    const odWrap = document.getElementById("odTableWrapper");
     const expBody = document.querySelector("#exportShipModal .export-ship-v2-body");
     const odModalEl = document.getElementById("orderDetailModal");
     const expModalEl = document.getElementById("exportShipModal");
-    if (odModalEl && !odModalEl.classList.contains("hidden") && odWrap) {
-      odWrap.classList.add("is-data-reloading");
+    const odModalOpen = Boolean(odModalEl && !odModalEl.classList.contains("hidden"));
+    if (odModalOpen) {
+      set_od_table_reloading(true);
     }
     if (expModalEl && !expModalEl.classList.contains("hidden") && expBody) {
       expBody.classList.add("is-data-reloading");
@@ -15569,7 +15757,9 @@ function init_export_ship_modal() {
     } catch (err) {
       setStatus(`Lỗi tải lại dữ liệu: ${(err && err.message) || err}`, "error");
     } finally {
-      odWrap?.classList.remove("is-data-reloading");
+      if (odModalOpen) {
+        set_od_table_reloading(false);
+      }
       expBody?.classList.remove("is-data-reloading");
       if (btnEl) {
         btnEl.disabled = false;
@@ -15581,6 +15771,51 @@ function init_export_ship_modal() {
   document.getElementById("btnOdReloadData")?.addEventListener("click", (e) => {
     e.stopPropagation();
     reload_orders_for_modals(e.currentTarget);
+  });
+
+  document.getElementById("btnOdExportExcel")?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const btn = e.currentTarget;
+    const list = Array.isArray(current_od_filtered_list) ? current_od_filtered_list : [];
+    if (list.length === 0) return;
+    const origText = btn ? btn.textContent : "📥 Xuất Excel";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang xuất...";
+    }
+    try {
+      const blob = build_od_filtered_xlsx_blob(list);
+      const now = new Date();
+      const dStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+      const tStr = `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
+      let prefix = "LocDon";
+      if (od_only_landing_mkt_issue) prefix = "LoiVaoDon";
+      else if (od_only_dup_mkt) prefix = "DonTrungMKT";
+      else if (od_only_missing_tracking) prefix = "DonKoMVD";
+      const fileName = `${prefix}_${dStr}_${tStr}_${list.length}don.xlsx`;
+      const savedSilent = await save_blob_silently_to_downloads(blob, fileName);
+      if (!savedSilent) {
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
+      }
+      if (btn) btn.textContent = `✅ Đã lưu (${list.length} đơn)`;
+      setTimeout(() => {
+        if (btn) btn.textContent = origText || "📥 Xuất Excel";
+      }, 2400);
+    } catch (err) {
+      if (btn) btn.textContent = "❌ Lỗi xuất Excel";
+      setTimeout(() => {
+        if (btn) btn.textContent = origText || "📥 Xuất Excel";
+      }, 2400);
+    } finally {
+      if (btn) btn.disabled = (Array.isArray(current_od_filtered_list) ? current_od_filtered_list.length : 0) === 0;
+    }
   });
 
   document.getElementById("btnExpShipReloadData")?.addEventListener("click", (e) => {
