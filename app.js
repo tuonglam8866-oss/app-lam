@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.690";
+const APP_FRONTEND_VERSION = "8.6.691";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12624,22 +12624,22 @@ function render_exp_ship_tag_chips() {
 }
 
 const VN_PROVINCES_CATALOG = [
-  { name: "Hà Nội", vtpId: 1, vtpCode: "HNI", keys: ["ha noi", "hanoi", "tp ha noi", "hn"] },
-  { name: "Hồ Chí Minh", vtpId: 2, vtpCode: "HCM", keys: ["ho chi minh", "hochiminh", "tp hcm", "tphcm", "hcm", "sai gon", "saigon", "sg"] },
-  { name: "Hải Phòng", vtpId: 3, vtpCode: "HPG", keys: ["hai phong", "haiphong", "tp hai phong"] },
-  { name: "Đà Nẵng", vtpId: 4, vtpCode: "DNG", keys: ["da nang", "danang", "tp da nang"] },
-  { name: "Cần Thơ", vtpId: 5, vtpCode: "CTO", keys: ["can tho", "cantho", "tp can tho"] },
+  { name: "Hà Nội", vtpId: 1, vtpCode: "HNI", keys: ["ha noi", "hanoi", "tp ha noi", "tp hn", "tphn", "hn"] },
+  { name: "Hồ Chí Minh", vtpId: 2, vtpCode: "HCM", keys: ["ho chi minh", "hochiminh", "tp ho chi minh", "tp hcm", "tphcm", "hcm", "sai gon", "saigon", "sg"] },
+  { name: "Hải Phòng", vtpId: 3, vtpCode: "HPG", keys: ["hai phong", "haiphong", "tp hai phong", "tp hp", "tphp", "hp"] },
+  { name: "Đà Nẵng", vtpId: 4, vtpCode: "DNG", keys: ["da nang", "danang", "tp da nang", "tp dn", "tpdn", "dn"] },
+  { name: "Cần Thơ", vtpId: 5, vtpCode: "CTO", keys: ["can tho", "cantho", "tp can tho", "tp ct", "tpct", "ct"] },
   { name: "Tiền Giang", vtpId: 6, vtpCode: "TGG", keys: ["tien giang", "my tho"] },
   { name: "Hậu Giang", vtpId: 8, vtpCode: "HUG", keys: ["hau giang", "vi thanh"] },
   { name: "Đăk Nông", vtpId: 9, vtpCode: "DKG", keys: ["dak nong", "dac nong", "daknong", "gia nghia"] },
-  { name: "Vĩnh Phúc", vtpId: 10, vtpCode: "VPC", keys: ["vinh phuc", "vinh yen", "phuc yen"] },
-  { name: "Bắc Ninh", vtpId: 11, vtpCode: "BNH", keys: ["bac ninh"] },
-  { name: "Hải Dương", vtpId: 12, vtpCode: "HDG", keys: ["hai duong"] },
-  { name: "Hưng Yên", vtpId: 13, vtpCode: "HYN", keys: ["hung yen", "van giang", "my hao"] },
+  { name: "Vĩnh Phúc", vtpId: 10, vtpCode: "VPC", keys: ["vinh phuc", "vinh yen", "phuc yen", "vphuc", "vp"] },
+  { name: "Bắc Ninh", vtpId: 11, vtpCode: "BNH", keys: ["bac ninh", "bninh", "bn"] },
+  { name: "Hải Dương", vtpId: 12, vtpCode: "HDG", keys: ["hai duong", "hduong", "hd"] },
+  { name: "Hưng Yên", vtpId: 13, vtpCode: "HYN", keys: ["hung yen", "van giang", "my hao", "hyen", "hy"] },
   { name: "Hà Nam", vtpId: 14, vtpCode: "HNM", keys: ["ha nam", "phu ly"] },
-  { name: "Nam Định", vtpId: 15, vtpCode: "NDH", keys: ["nam dinh"] },
-  { name: "Thái Bình", vtpId: 16, vtpCode: "TBH", keys: ["thai binh"] },
-  { name: "Ninh Bình", vtpId: 17, vtpCode: "NBH", keys: ["ninh binh", "tam diep"] },
+  { name: "Nam Định", vtpId: 15, vtpCode: "NDH", keys: ["nam dinh", "ndinh", "nd"] },
+  { name: "Thái Bình", vtpId: 16, vtpCode: "TBH", keys: ["thai binh", "tbinh", "tb"] },
+  { name: "Ninh Bình", vtpId: 17, vtpCode: "NBH", keys: ["ninh binh", "tam diep", "nbinh", "nb"] },
   { name: "Hà Giang", vtpId: 18, vtpCode: "HGG", keys: ["ha giang"] },
   { name: "Cao Bằng", vtpId: 19, vtpCode: "CBG", keys: ["cao bang"] },
   { name: "Lào Cai", vtpId: 20, vtpCode: "LCI", keys: ["lao cai", "sapa", "sa pa"] },
@@ -12647,46 +12647,46 @@ const VN_PROVINCES_CATALOG = [
   { name: "Lạng Sơn", vtpId: 22, vtpCode: "LSN", keys: ["lang son"] },
   { name: "Tuyên Quang", vtpId: 23, vtpCode: "TQG", keys: ["tuyen quang"] },
   { name: "Yên Bái", vtpId: 24, vtpCode: "YBN", keys: ["yen bai"] },
-  { name: "Thái Nguyên", vtpId: 25, vtpCode: "TNN", keys: ["thai nguyen", "song cong", "pho yen"] },
+  { name: "Thái Nguyên", vtpId: 25, vtpCode: "TNN", keys: ["thai nguyen", "tnguyen", "song cong", "pho yen"] },
   { name: "Phú Thọ", vtpId: 26, vtpCode: "PHO", keys: ["phu tho", "viet tri"] },
-  { name: "Bắc Giang", vtpId: 27, vtpCode: "BGG", keys: ["bac giang"] },
-  { name: "Quảng Ninh", vtpId: 28, vtpCode: "QNH", keys: ["quang ninh", "ha long", "cam pha", "uong bi", "mong cai"] },
+  { name: "Bắc Giang", vtpId: 27, vtpCode: "BGG", keys: ["bac giang", "bgiang", "bg"] },
+  { name: "Quảng Ninh", vtpId: 28, vtpCode: "QNH", keys: ["quang ninh", "qninh", "ha long", "cam pha", "uong bi", "mong cai"] },
   { name: "Lai Châu", vtpId: 29, vtpCode: "LCU", keys: ["lai chau"] },
   { name: "Sơn La", vtpId: 30, vtpCode: "SLA", keys: ["son la", "moc chau"] },
   { name: "Hòa Bình", vtpId: 31, vtpCode: "HBH", keys: ["hoa binh"] },
-  { name: "Thanh Hóa", vtpId: 32, vtpCode: "THA", keys: ["thanh hoa", "sam son", "bim son"] },
-  { name: "Nghệ An", vtpId: 33, vtpCode: "NAN", keys: ["nghe an", "tp vinh"] },
-  { name: "Hà Tĩnh", vtpId: 34, vtpCode: "HTH", keys: ["ha tinh"] },
-  { name: "Quảng Bình", vtpId: 35, vtpCode: "QBH", keys: ["quang binh", "dong hoi"] },
-  { name: "Quảng Trị", vtpId: 36, vtpCode: "QTI", keys: ["quang tri", "dong ha"] },
+  { name: "Thanh Hóa", vtpId: 32, vtpCode: "THA", keys: ["thanh hoa", "thoa", "sam son", "bim son", "th"] },
+  { name: "Nghệ An", vtpId: 33, vtpCode: "NAN", keys: ["nghe an", "nghean", "tp vinh", "na"] },
+  { name: "Hà Tĩnh", vtpId: 34, vtpCode: "HTH", keys: ["ha tinh", "htinh", "ht"] },
+  { name: "Quảng Bình", vtpId: 35, vtpCode: "QBH", keys: ["quang binh", "qbinh", "dong hoi", "qb"] },
+  { name: "Quảng Trị", vtpId: 36, vtpCode: "QTI", keys: ["quang tri", "qtri", "dong ha", "qt"] },
   { name: "Thừa Thiên Huế", vtpId: 37, vtpCode: "HUE", keys: ["thua thien hue", "tp hue", "hue"] },
-  { name: "Quảng Nam", vtpId: 38, vtpCode: "QNM", keys: ["quang nam", "tam ky", "hoi an"] },
-  { name: "Quảng Ngãi", vtpId: 39, vtpCode: "QNI", keys: ["quang ngai"] },
+  { name: "Quảng Nam", vtpId: 38, vtpCode: "QNM", keys: ["quang nam", "qnam", "tam ky", "hoi an"] },
+  { name: "Quảng Ngãi", vtpId: 39, vtpCode: "QNI", keys: ["quang ngai", "qngai"] },
   { name: "Bình Định", vtpId: 40, vtpCode: "BDH", keys: ["binh dinh", "quy nhon"] },
   { name: "Phú Yên", vtpId: 41, vtpCode: "PYN", keys: ["phu yen", "tuy hoa"] },
-  { name: "Khánh Hòa", vtpId: 42, vtpCode: "KHA", keys: ["khanh hoa", "nha trang", "cam ranh"] },
-  { name: "Kon Tum", vtpId: 43, vtpCode: "KTM", keys: ["kon tum", "kontum"] },
-  { name: "Gia Lai", vtpId: 44, vtpCode: "GLI", keys: ["gia lai", "pleiku"] },
-  { name: "Đăk Lăk", vtpId: 45, vtpCode: "DLK", keys: ["dak lak", "dac lac", "daklak", "buon ma thuot", "buon me thuot", "bmt"] },
-  { name: "Lâm Đồng", vtpId: 46, vtpCode: "LDG", keys: ["lam dong", "da lat", "bao loc"] },
+  { name: "Khánh Hòa", vtpId: 42, vtpCode: "KHA", keys: ["khanh hoa", "nha trang", "ntrang", "cam ranh", "kh"] },
+  { name: "Kon Tum", vtpId: 43, vtpCode: "KTM", keys: ["kon tum", "kontum", "ktum", "kt"] },
+  { name: "Gia Lai", vtpId: 44, vtpCode: "GLI", keys: ["gia lai", "glai", "pleiku", "gl"] },
+  { name: "Đăk Lăk", vtpId: 45, vtpCode: "DLK", keys: ["dak lak", "dac lac", "daklak", "buon ma thuot", "buon me thuot", "bmt", "dlk"] },
+  { name: "Lâm Đồng", vtpId: 46, vtpCode: "LDG", keys: ["lam dong", "da lat", "dalat", "dlat", "bao loc", "ld"] },
   { name: "Ninh Thuận", vtpId: 47, vtpCode: "NTN", keys: ["ninh thuan", "phan rang"] },
-  { name: "Bình Phước", vtpId: 48, vtpCode: "BPC", keys: ["binh phuoc", "dong xoai"] },
-  { name: "Tây Ninh", vtpId: 49, vtpCode: "TNH", keys: ["tay ninh", "trang bang"] },
-  { name: "Bình Dương", vtpId: 50, vtpCode: "BDG", keys: ["binh duong", "thu dau mot", "di an", "thuan an"] },
-  { name: "Đồng Nai", vtpId: 51, vtpCode: "DNI", keys: ["dong nai", "bien hoa", "long thanh", "nhon trach"] },
+  { name: "Bình Phước", vtpId: 48, vtpCode: "BPC", keys: ["binh phuoc", "bphuoc", "dong xoai", "bp"] },
+  { name: "Tây Ninh", vtpId: 49, vtpCode: "TNH", keys: ["tay ninh", "tninh", "trang bang"] },
+  { name: "Bình Dương", vtpId: 50, vtpCode: "BDG", keys: ["binh duong", "bduong", "thu dau mot", "di an", "thuan an", "bd"] },
+  { name: "Đồng Nai", vtpId: 51, vtpCode: "DNI", keys: ["dong nai", "dnai", "bien hoa", "long thanh", "nhon trach"] },
   { name: "Bình Thuận", vtpId: 52, vtpCode: "BTN", keys: ["binh thuan", "phan thiet"] },
-  { name: "Vũng Tàu", vtpId: 53, vtpCode: "VTU", keys: ["ba ria", "vung tau", "brvt", "br-vt"] },
-  { name: "Long An", vtpId: 54, vtpCode: "LAN", keys: ["long an", "tan an", "duc hoa", "ben luc"] },
+  { name: "Vũng Tàu", vtpId: 53, vtpCode: "VTU", keys: ["ba ria", "vung tau", "brvt", "br-vt", "vt"] },
+  { name: "Long An", vtpId: 54, vtpCode: "LAN", keys: ["long an", "tan an", "duc hoa", "ben luc", "la"] },
   { name: "Đồng Tháp", vtpId: 55, vtpCode: "DTP", keys: ["dong thap", "cao lanh", "sa dec"] },
-  { name: "An Giang", vtpId: 56, vtpCode: "AGG", keys: ["an giang"] },
-  { name: "Vĩnh Long", vtpId: 57, vtpCode: "VLG", keys: ["vinh long"] },
+  { name: "An Giang", vtpId: 56, vtpCode: "AGG", keys: ["an giang", "agiang", "ag"] },
+  { name: "Vĩnh Long", vtpId: 57, vtpCode: "VLG", keys: ["vinh long", "vlong", "vl"] },
   { name: "Bến Tre", vtpId: 58, vtpCode: "BTE", keys: ["ben tre"] },
-  { name: "Kiên Giang", vtpId: 59, vtpCode: "KGG", keys: ["kien giang", "rach gia", "phu quoc"] },
+  { name: "Kiên Giang", vtpId: 59, vtpCode: "KGG", keys: ["kien giang", "kgiang", "rach gia", "phu quoc", "pquoc", "kg"] },
   { name: "Trà Vinh", vtpId: 60, vtpCode: "TVH", keys: ["tra vinh"] },
   { name: "Sóc Trăng", vtpId: 61, vtpCode: "STG", keys: ["soc trang"] },
   { name: "Bạc Liêu", vtpId: 62, vtpCode: "BLU", keys: ["bac lieu"] },
-  { name: "Cà Mau", vtpId: 63, vtpCode: "CMU", keys: ["ca mau"] },
-  { name: "Điện Biên", vtpId: 64, vtpCode: "DBN", keys: ["dien bien"] },
+  { name: "Cà Mau", vtpId: 63, vtpCode: "CMU", keys: ["ca mau", "cmau", "cm"] },
+  { name: "Điện Biên", vtpId: 64, vtpCode: "DBN", keys: ["dien bien", "dbien", "db"] },
 ];
 
 // Chuẩn hóa chính tả địa danh Việt Nam toàn quốc (Bắc - Trung - Tây Nguyên - Nam)
@@ -12698,6 +12698,34 @@ function norm_vn_geo_fuzzy(str) {
   s = s.replace(/([a-z])['’`]([a-z])/g, "$1$2");
   s = s.replace(/[^a-z0-9]+/g, " ").trim();
   if (!s) return "";
+  // Tách các cụm viết tắt dính liền như p11q10, p1q3, q10tphcm, p11q10hcm
+  s = s
+    .replace(/\b(p(?:2[0-8]|1\d|0?[1-9]))(q(?:1[0-2]|0?[1-9]))(tphcm|hcm|sg)?\b/g, "$1 $2 $3")
+    .replace(/\b(q(?:1[0-2]|0?[1-9]))(p(?:2[0-8]|1\d|0?[1-9]))(tphcm|hcm|sg)?\b/g, "$1 $2 $3")
+    .replace(/\b([pq](?:2[0-8]|1\d|0?[1-9]))(tphcm|hcm|hn|hp|dn|ct)\b/g, "$1 $2")
+    .replace(/\b(?:p|phuong)\s*0?(2[0-8]|1\d|[1-9])\b/g, "phuong $1")
+    .replace(/\b(?:q|quan)\s*0?(1[0-2]|[1-9])\b/g, "quan $1")
+    .replace(/\bq\s+bt\b/g, "quan binh thanh")
+    .replace(/\bq\s+tb\b/g, "quan tan binh")
+    .replace(/\bq\s+tp\b/g, "quan tan phu")
+    .replace(/\bq\s+gv\b/g, "quan go vap")
+    .replace(/\bq\s+pn\b/g, "quan phu nhuan")
+    .replace(/\bq\s+td\b/g, "thu duc")
+    .replace(/\btp\s+td\b/g, "thu duc")
+    .replace(/\bq\s+hbt\b/g, "quan hai ba trung")
+    .replace(/\bq\s+cg\b/g, "quan cau giay")
+    .replace(/\bq\s+tx\b/g, "quan thanh xuan")
+    .replace(/\bq\s+hm\b/g, "quan hoang mai")
+    .replace(/\bq\s+lb\b/g, "quan long bien")
+    .replace(/\bq\s+hd\b/g, "quan ha dong")
+    .replace(/\bq\s+ntl\b/g, "quan nam tu liem")
+    .replace(/\bq\s+btl\b/g, "quan bac tu liem")
+    .replace(/\bq\s+dd\b/g, "quan dong da")
+    .replace(/\bq\s+hk\b/g, "quan hoan kiem")
+    .replace(/\bq\s+bd\b/g, "quan ba dinh")
+    .replace(/\bq\s+th\b/g, "quan tay ho")
+    .replace(/\s+/g, " ")
+    .trim();
   s = s
     .replace(/\bda krong\b/g, "dakrong")
     .replace(/\bkrong a na\b/g, "krong ana")
@@ -14152,7 +14180,19 @@ async function resolve_vtp_full_addr_online(warnItem) {
   }
 
   // Tầng 2: Tra cứu Online (Photon OSM + ArcGIS + Nominatim OSM) rồi giải lại bằng Fuzzy
-  const cleanQ = rawAddr
+  const expandAddrAbbrForOnline = (txt) =>
+    String(txt || "")
+      .replace(/\b[pP]\.?\s*0?(2[0-8]|1\d|[1-9])\s*[qQ]\.?\s*0?(1[0-2]|[1-9])\b/g, "Phường $1, Quận $2")
+      .replace(/\b[qQ]\.?\s*0?(1[0-2]|[1-9])\s*[pP]\.?\s*0?(2[0-8]|1\d|[1-9])\b/g, "Quận $1, Phường $2")
+      .replace(/\b[pP]\.?\s*0?(2[0-8]|1\d|[1-9])\b/g, "Phường $1")
+      .replace(/\b[qQ]\.?\s*0?(1[0-2]|[1-9])\b/g, "Quận $1")
+      .replace(/\b(?:tp\.?\s*hcm|tphcm|hcm|sg)\b/gi, "Thành phố Hồ Chí Minh")
+      .replace(/\b(?:tp\.?\s*hn|tphn|hn)\s*$/i, "Hà Nội")
+      .replace(/\b(?:tp\.?\s*hp|tphp|hp)\s*$/i, "Hải Phòng")
+      .replace(/\b(?:tp\.?\s*dn|tpdn|dn)\s*$/i, "Đà Nẵng")
+      .replace(/\b(?:tp\.?\s*ct|tpct|ct)\s*$/i, "Cần Thơ");
+  const expandedRawAddr = expandAddrAbbrForOnline(rawAddr);
+  const cleanQ = expandedRawAddr
     .replace(/^(số\s*nhà|số|sn|nhà)\s*[\w\/\-]+[\s,.-]*/i, "")
     .replace(/\b(thôn|xóm|tổ|khu|ấp|ngõ|ngách|hẻm)\s*[\w\/\-]+/gi, " ")
     .replace(/[,.\-]+/g, " ")
@@ -14164,7 +14204,7 @@ async function resolve_vtp_full_addr_online(warnItem) {
     queries.push(`${cleanQ} ${provHint}`);
   }
   if (cleanQ) queries.push(cleanQ);
-  queries.push(rawAddr);
+  queries.push(expandedRawAddr);
 
   let coords = null;
   const candidateTexts = [];
