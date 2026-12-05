@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.689";
+const APP_FRONTEND_VERSION = "8.6.690";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18512,7 +18512,7 @@ function map_sheet_status_to_hang_hoa(statusStr) {
   const stNorm = bo_dau_tieng_viet(String(statusStr || "")).toUpperCase().replace(/\s+/g, " ").trim();
   if (!stNorm) return "";
   if (stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") return "Đã nhận";
-  if (stNorm === "DA HOAN" || stNorm === "KY NHAN CHUYEN HOAN" || stNorm === "DA TRA") return "Đã hoàn";
+  // Đơn đã hoàn để kho tự kiểm tra và điền tay cột Hàng hóa ("Đã hoàn")
   if (
     stNorm === "DA GUI HANG" ||
     stNorm === "DANG VAN CHUYEN" ||
@@ -19101,7 +19101,7 @@ async function scan_jnt_status_sync_modal() {
       if (seenJntChanged.has(canonicalKey)) continue;
       const keepTag = info.oldStatus || "ĐÃ LÊN ĐƠN";
       const localHh = map_sheet_status_to_hang_hoa(keepTag);
-      const needLocalHh = Boolean(info.hasIncompleteHangHoa && (localHh === "Đã nhận" || localHh === "Đã hoàn"));
+      const needLocalHh = Boolean(info.hasIncompleteHangHoa && localHh === "Đã nhận");
       if (!info.hasBlankChildMvd && !needLocalHh) continue;
       seenJntChanged.add(canonicalKey);
       const localNotes = [];
@@ -19408,7 +19408,7 @@ async function scan_vtp_status_sync_modal() {
       if (seenChangedMvd.has(canonicalKey)) continue;
       const keepTag = info.oldStatus || "ĐÃ LÊN ĐƠN";
       const localHh = map_sheet_status_to_hang_hoa(keepTag);
-      const needLocalHh = Boolean(info.hasIncompleteHangHoa && (localHh === "Đã nhận" || localHh === "Đã hoàn"));
+      const needLocalHh = Boolean(info.hasIncompleteHangHoa && localHh === "Đã nhận");
       if (!info.hasBlankChildMvd && !needLocalHh) continue;
       seenChangedMvd.add(canonicalKey);
       const localNotes = [];
@@ -19522,7 +19522,7 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
   const hhNote = Number(sd.hangHoaUpdatedRows) > 0 ? ` • ${sd.hangHoaUpdatedRows} Hàng hóa cột O` : "";
   const hhWarn =
     sd.hangHoaUpdatedRows === undefined && changedItems.some((it) => String(it.codNote || "").includes("Hàng hóa:"))
-      ? " ⚠️ Apps Script đang chạy bản cũ nên chưa ghi cột O (cần dán applam_v8.6.686.gs và Deploy -> Phiên bản mới)."
+      ? " ⚠️ Apps Script đang chạy bản cũ nên chưa ghi cột O (cần dán applam_v8.6.687.gs và Deploy -> Phiên bản mới)."
       : "";
   const codNote = Number(sd.codUpdatedRows) > 0 ? ` • ${sd.codUpdatedRows} COD cột P` : "";
   const okMsg = `Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? itemsToSend.length} dòng lên cột N, O & P (${summaryParts.join(", ")}${hhNote}${codNote})${partialNote}${hhWarn}`;
