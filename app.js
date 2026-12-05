@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.684";
+const APP_FRONTEND_VERSION = "8.6.687";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -17855,7 +17855,7 @@ function get_vtp_sync_category(tag) {
   return "shipping";
 }
 
-const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v6";
+const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v7";
 const FINAL_CARRIER_SYNC_NORM = new Set([
   "GIAO THANH CONG",
   "DA HOAN",
@@ -17932,12 +17932,22 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     const sheetCodThu = Number(entry.sheetCodThuVe !== undefined ? entry.sheetCodThuVe : (entry.hasCod ? 1 : 0)) || 0;
     const mustFixIssue = Boolean(entry.hasBlankChildMvd || entry.needCodFill || entry.needStatusRemap);
 
-    let verifiedClean = false;
-    if (cached && cached.s && allFinalOnSheet && !mustFixIssue) {
+    const expectedGia = Number(entry.activeGiaBan > 0 ? entry.activeGiaBan : entry.totalGiaBan) || 0;
+    const codLooksValidOnSheet = Boolean(
+      allFinalOnSheet &&
+        !mustFixIssue &&
+        sheetCodThu > 0 &&
+        (statuses.every((st) => st === "DA HOAN") ||
+          expectedGia <= 0 ||
+          sheetCodThu >= expectedGia - Math.max(200000, Math.round(expectedGia * 0.2)))
+    );
+
+    let verifiedClean = codLooksValidOnSheet;
+    if (!verifiedClean && cached && cached.s && allFinalOnSheet && !mustFixIssue) {
       const statusMatch = statuses.every((st) => st === cached.s);
       const cachedCod = Number(cached.c) || 0;
-      const isDeliveredCached = cached.s === "GIAO THANH CONG" || cached.s === "GIAO 1 PHAN";
-      const codMatch = !isDeliveredCached || cachedCod <= 0 || sheetCodThu === cachedCod;
+      const allowCodCached = cached.s === "GIAO THANH CONG" || cached.s === "GIAO 1 PHAN" || cached.s === "DA HOAN";
+      const codMatch = !allowCodCached || cachedCod <= 0 || sheetCodThu === cachedCod;
       if (statusMatch && codMatch) {
         verifiedClean = true;
       }
@@ -18545,7 +18555,8 @@ function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, p
 
   const targetNorm = bo_dau_tieng_viet(String(finalTag || "")).toUpperCase().replace(/\s+/g, " ").trim();
   const isDelivered = targetNorm === "GIAO THANH CONG" || targetNorm === "GIAO 1 PHAN";
-  const thuVal = isDelivered ? Math.max(0, Math.round(Number(codCollected) || 0)) : 0;
+  const allowCollectedCod = isDelivered || targetNorm === "DA HOAN";
+  const thuVal = allowCollectedCod ? Math.max(0, Math.round(Number(codCollected) || 0)) : 0;
 
   const preserveReturnedRows = Boolean(info.hasMixedManualReturn && isDelivered);
   let needStatusUpdate = false;
@@ -18561,7 +18572,14 @@ function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, p
 
   let needCodUpdate = false;
   let isShortUnsplit = false;
-  if (isDelivered && thuVal > 0) {
+  if (targetNorm === "DA HOAN" && thuVal > 0) {
+    // Đơn hoàn nhưng HVC vẫn thu COD nhỏ (vd 30k phí giao lại/thử hàng): ghi vào dòng 1, không chia đều
+    needCodUpdate = Boolean(
+      thuVal !== (info.sheetCodThuVe || 0) ||
+        (info.codRowCount || 0) !== 1 ||
+        info.firstRowCodThu !== thuVal
+    );
+  } else if (isDelivered && thuVal > 0) {
     const activeGia = info.activeGiaBan > 0 ? info.activeGiaBan : totalGia;
     const activeRows = info.activeRowCount || info.rowCount || 1;
     const isFullOrDiscountedActive =
@@ -19148,7 +19166,7 @@ async function scan_vtp_status_sync_modal() {
     for (const [k, entry] of mvdMap.entries()) {
       if (entry.hasUpdatable || entry.needCodFill || entry.hasBlankChildMvd) vtpAllMap.set(k, entry);
     }
-    const vtpSmart = select_smart_carrier_scan_targets(vtpAllMap, stripPkeKey, 250);
+    const vtpSmart = select_smart_carrier_scan_targets(vtpAllMap, stripPkeKey, 0);
     const targetMvds = vtpSmart.targets;
 
     _vtp_sync_state.totalChecked = targetMvds.length;
