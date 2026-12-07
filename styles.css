@@ -1725,13 +1725,37 @@ button, input, select, textarea, optgroup {
   position: absolute;
   top: 0;
   left: 0;
-  right: 0;
-  height: 18px;
+  right: 14px;
+  height: 38px;
   pointer-events: none;
   z-index: 4;
   opacity: 0;
-  transition: opacity 0.15s ease;
-  background: linear-gradient(to bottom, rgba(251, 245, 237, 0.96) 0%, rgba(251, 245, 237, 0) 100%);
+  transition: opacity 0.16s ease;
+  background: linear-gradient(
+    to bottom,
+    #FBF6EF 0%,
+    #FBF6EF 10px,
+    rgba(251, 246, 239, 0.9) 18px,
+    rgba(251, 246, 239, 0.45) 29px,
+    rgba(251, 246, 239, 0) 100%
+  );
+}
+
+.cards-list-frame::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 14px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(
+    to top,
+    #FBF6EF 0%,
+    rgba(251, 246, 239, 0.85) 8px,
+    rgba(251, 246, 239, 0) 100%
+  );
 }
 
 [data-theme="dark"] .cards-list-frame {
@@ -1743,7 +1767,23 @@ button, input, select, textarea, optgroup {
 }
 
 [data-theme="dark"] .cards-list-frame::before {
-  background: linear-gradient(to bottom, rgba(34, 25, 19, 0.96) 0%, rgba(34, 25, 19, 0) 100%);
+  background: linear-gradient(
+    to bottom,
+    #221913 0%,
+    #221913 10px,
+    rgba(34, 25, 19, 0.9) 18px,
+    rgba(34, 25, 19, 0.45) 29px,
+    rgba(34, 25, 19, 0) 100%
+  );
+}
+
+[data-theme="dark"] .cards-list-frame::after {
+  background: linear-gradient(
+    to top,
+    #221913 0%,
+    rgba(34, 25, 19, 0.85) 8px,
+    rgba(34, 25, 19, 0) 100%
+  );
 }
 
 .cards-list {
@@ -10110,17 +10150,67 @@ html.is-mobile-pwa[data-theme="dark"] body {
   background-color: #1E140E !important;
 }
 
-/* Lớp phủ chuyển sắc rất nhẹ vùng tai thỏ/giọt nước ở nền Sáng để đồng hồ & pin trắng trên iOS luôn rõ nét mà vẫn tràn viền */
-html.is-mobile-pwa:not([data-theme="dark"]) body::before {
+/* Hiệu ứng mờ dần (fade gradient thuần CSS, 0% lag) ở mép trên tai thỏ & mép dưới khi cuộn trên Mobile PWA */
+html.is-mobile-pwa body::before {
   content: "";
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: env(safe-area-inset-top, 0px);
-  background: linear-gradient(180deg, rgba(61, 35, 20, 0.42) 0%, rgba(61, 35, 20, 0.14) 72%, rgba(61, 35, 20, 0) 100%);
+  height: calc(env(safe-area-inset-top, 0px) + 28px);
+  background: linear-gradient(
+    180deg,
+    #FAF5ED 0%,
+    #FAF5ED env(safe-area-inset-top, 0px),
+    rgba(250, 245, 237, 0.92) calc(env(safe-area-inset-top, 0px) + 6px),
+    rgba(250, 245, 237, 0.52) calc(env(safe-area-inset-top, 0px) + 17px),
+    rgba(250, 245, 237, 0) 100%
+  );
   pointer-events: none;
   z-index: 900;
+}
+
+html.is-mobile-pwa[data-theme="dark"] body::before {
+  background: linear-gradient(
+    180deg,
+    #1E140E 0%,
+    #1E140E env(safe-area-inset-top, 0px),
+    rgba(30, 20, 14, 0.92) calc(env(safe-area-inset-top, 0px) + 6px),
+    rgba(30, 20, 14, 0.52) calc(env(safe-area-inset-top, 0px) + 17px),
+    rgba(30, 20, 14, 0) 100%
+  );
+}
+
+html.is-mobile-pwa body::after {
+  content: "";
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  background: linear-gradient(
+    0deg,
+    #FAF5ED 0%,
+    rgba(250, 245, 237, 0.85) calc(env(safe-area-inset-bottom, 0px) + 4px),
+    rgba(250, 245, 237, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 890;
+}
+
+html.is-mobile-pwa[data-theme="dark"] body::after {
+  background: linear-gradient(
+    0deg,
+    #1E140E 0%,
+    rgba(30, 20, 14, 0.85) calc(env(safe-area-inset-bottom, 0px) + 4px),
+    rgba(30, 20, 14, 0) 100%
+  );
+}
+
+/* Trên Mobile PWA, trang cuộn toàn màn hình nên ẩn lớp fade thừa trong khung con */
+html.is-mobile-pwa .cards-list-frame::before,
+html.is-mobile-pwa .cards-list-frame::after {
+  display: none !important;
 }
 
 html.is-mobile-pwa #appContainer {
