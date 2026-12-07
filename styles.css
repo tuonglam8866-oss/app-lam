@@ -9910,9 +9910,14 @@ html.is-mobile-pwa #pwaRotateBlocker {
   color: #D2BDA9;
 }
 
-/* Ẩn các điều khiển chỉ chạy được qua server C# Windows trên Mobile PWA (giữ nguyên DOM) */
+/* Ẩn các điều khiển chỉ chạy qua C# Windows hoặc không dùng trên Mobile PWA (giữ nguyên DOM) */
 html.is-mobile-pwa .settings-jnt-card,
 html.is-mobile-pwa #btnHeaderUpdate,
+html.is-mobile-pwa #btnFilterAllOrders,
+html.is-mobile-pwa .action-btn-group-left,
+html.is-mobile-pwa .card-export-cp-hint,
+html.is-mobile-pwa .js-btn-export-cp,
+html.is-mobile-pwa #exportCpModal,
 html.is-mobile-pwa #btnOdExportShip,
 html.is-mobile-pwa #btnVtpStatusModal,
 html.is-mobile-pwa #btnToggleAutoStart,
@@ -10052,7 +10057,7 @@ html.is-mobile-pwa .cr-rate-pill {
   min-width: 0 !important;
 }
 
-/* Thanh công cụ ngày & hành động gọn 1 hàng */
+/* Thanh công cụ ngày & hành động gọn 1 hàng (đã ẩn cụm Lọc đơn trên Mobile) */
 html.is-mobile-pwa .date-control-frame {
   width: 100% !important;
   display: flex !important;
@@ -10063,21 +10068,37 @@ html.is-mobile-pwa .date-control-frame {
   margin: 0 !important;
 }
 
-html.is-mobile-pwa .action-btn-group-left,
 html.is-mobile-pwa .action-btn-group {
+  width: 100% !important;
   display: flex !important;
   align-items: center !important;
+  justify-content: space-between !important;
   gap: 6px !important;
   flex-wrap: nowrap !important;
   min-width: 0 !important;
 }
 
+html.is-mobile-pwa .date-range-group,
+html.is-mobile-pwa .date-range-group > .popover-anchor {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+html.is-mobile-pwa #btnStartDate {
+  width: 100% !important;
+  justify-content: center !important;
+}
+
 html.is-mobile-pwa .date-control-frame .rounded-btn {
   height: 34px !important;
-  padding: 0 10px !important;
+  padding: 0 11px !important;
   font-size: 12px !important;
   border-radius: 10px !important;
   white-space: nowrap !important;
+}
+
+html.is-mobile-pwa .col-header-right-actions:not(:has(button:not(.hidden))) {
+  display: none !important;
 }
 
 html.is-mobile-pwa .badge-holder {
@@ -10176,19 +10197,6 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
     width: 100% !important;
   }
 
-  html.is-mobile-pwa #btnRefreshText,
-  html.is-mobile-pwa #btnSettingsText {
-    display: none !important;
-  }
-
-  html.is-mobile-pwa #btnRefresh,
-  html.is-mobile-pwa #btnSettings {
-    width: 36px !important;
-    min-width: 36px !important;
-    padding: 0 !important;
-    justify-content: center !important;
-  }
-
   html.is-mobile-pwa .dashboard-columns {
     display: grid !important;
     grid-template-columns: 1fr !important;
@@ -10197,16 +10205,40 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
     padding-bottom: 18px !important;
   }
 
+  /* Ghép đúng từng cặp Nhãn ở trên -> Số ở dưới theo lưới 2x2 (DS | CP / CP/ĐƠN | CP/DS) */
   html.is-mobile-pwa .card-metrics-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px 10px !important;
+    gap: 2px 10px !important;
+    text-align: center !important;
+    padding-top: 4px !important;
+    align-items: center !important;
   }
 
-  html.is-mobile-pwa .metric-box {
-    align-items: flex-start !important;
-    text-align: left !important;
+  html.is-mobile-pwa .card-metrics-grid > .metric-label {
+    font-size: 10.5px !important;
+    letter-spacing: 0.45px !important;
+    padding-bottom: 1px !important;
   }
+
+  html.is-mobile-pwa .card-metrics-grid > .metric-value {
+    font-size: 15px !important;
+    line-height: 1.25 !important;
+  }
+
+  html.is-mobile-pwa .card-metrics-grid > .metric-label:nth-child(1) { grid-column: 1; grid-row: 1; }
+  html.is-mobile-pwa .card-metrics-grid > .metric-label:nth-child(2) { grid-column: 2; grid-row: 1; }
+  html.is-mobile-pwa .card-metrics-grid > .metric-value:nth-child(6) { grid-column: 1; grid-row: 2; }
+  html.is-mobile-pwa .card-metrics-grid > .metric-value:nth-child(7) { grid-column: 2; grid-row: 2; }
+  html.is-mobile-pwa .card-metrics-grid > .card-metrics-divider {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 5px 0 4px 0 !important;
+  }
+  html.is-mobile-pwa .card-metrics-grid > .metric-label:nth-child(3) { grid-column: 1; grid-row: 4; }
+  html.is-mobile-pwa .card-metrics-grid > .metric-label:nth-child(4) { grid-column: 2; grid-row: 4; }
+  html.is-mobile-pwa .card-metrics-grid > .metric-value:nth-child(8) { grid-column: 1; grid-row: 5; }
+  html.is-mobile-pwa .card-metrics-grid > .metric-value:nth-child(9) { grid-column: 2; grid-row: 5; }
 
   html.is-mobile-pwa #settingsPopup {
     left: max(8px, env(safe-area-inset-left)) !important;
