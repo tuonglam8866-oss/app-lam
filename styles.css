@@ -10150,9 +10150,12 @@ html.is-mobile-pwa .main-title-card {
   flex: 1 1 auto !important;
 }
 
-html.is-mobile-pwa .brand-logo-wrap {
+html.is-mobile-pwa .brand-logo-wrap,
+html.is-mobile-pwa .app-logo-badge {
   width: 32px !important;
   height: 32px !important;
+  font-size: 17px !important;
+  border-radius: 9px !important;
   flex-shrink: 0 !important;
 }
 
@@ -11034,29 +11037,125 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
   }
 }
 
-/* Chế độ NGANG (Landscape) trên điện thoại — Header gọn 2 hàng, không khoảng trống thừa */
+/* Chế độ NGANG (Landscape) trên điện thoại — 3 thẻ trên cùng gọn 1 hàng cân đối, không khoảng trống thừa */
 @media (orientation: landscape) and (max-height: 560px) {
   html.is-mobile-pwa #appContainer {
-    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)) !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 4px) max(10px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 10px) max(10px, env(safe-area-inset-left, 0px)) !important;
     gap: 6px !important;
   }
 
   html.is-mobile-pwa .header-top-frame {
     gap: 6px !important;
+    padding: 0 !important;
   }
 
   html.is-mobile-pwa .main-title-card {
-    flex: 1 1 280px !important;
-    padding: 6px 10px !important;
+    flex: 0 1 auto !important;
+    padding: 5px 8px !important;
+    gap: 7px !important;
+    border-radius: 12px !important;
+    align-items: center !important;
+  }
+
+  html.is-mobile-pwa .app-logo-badge {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 15px !important;
+    border-radius: 8px !important;
+  }
+
+  html.is-mobile-pwa .live-dot {
+    width: 9px !important;
+    height: 9px !important;
+    bottom: -2px !important;
+    right: -2px !important;
+  }
+
+  html.is-mobile-pwa #mainTitleText {
+    font-size: 13px !important;
+    line-height: 1.15 !important;
+  }
+
+  html.is-mobile-pwa .subtitle-meta {
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+    align-items: center !important;
+  }
+
+  html.is-mobile-pwa .live-badge-pill {
+    font-size: 9.8px !important;
+    padding: 1.5px 6px !important;
+    white-space: nowrap !important;
+  }
+
+  html.is-mobile-pwa .last-sync-text {
+    font-size: 9.8px !important;
+    white-space: nowrap !important;
+  }
+
+  html.is-mobile-pwa .header-logout-btn {
+    width: 28px !important;
+    height: 28px !important;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    justify-content: center !important;
+  }
+
+  html.is-mobile-pwa .header-logout-btn .logout-text {
+    display: none !important;
   }
 
   html.is-mobile-pwa .header-kpi-group {
-    flex: 1 1 310px !important;
+    flex: 1 1 0% !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
 
   html.is-mobile-pwa .closing-rate-card {
-    padding: 6px 9px !important;
+    padding: 5px 9px !important;
+    border-radius: 12px !important;
+    gap: 6px !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  html.is-mobile-pwa .cr-title-stack {
+    min-width: 0 !important;
+    gap: 1.5px !important;
+  }
+
+  html.is-mobile-pwa .cr-badge-title {
+    font-size: clamp(9.5px, 1.28vw, 11.5px) !important;
+    line-height: 1.15 !important;
+    letter-spacing: -0.2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  html.is-mobile-pwa .cr-desc-row {
+    display: flex !important;
+    align-items: center !important;
+    min-width: 0 !important;
+  }
+
+  html.is-mobile-pwa .cr-badge-desc {
+    font-size: 9.5px !important;
+    line-height: 1.15 !important;
+    opacity: 0.78 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  html.is-mobile-pwa .cr-hover-hint {
+    display: none !important;
+  }
+
+  html.is-mobile-pwa .cr-rate-pill {
+    font-size: 11.5px !important;
+    padding: 3px 8px !important;
   }
 
   html.is-mobile-pwa .date-control-frame .rounded-btn {
