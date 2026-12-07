@@ -10052,6 +10052,32 @@ html.is-mobile-pwa #pwaRotateBlocker {
 }
 
 /* Ẩn các điều khiển chỉ chạy qua C# Windows hoặc không dùng trên Mobile PWA (giữ nguyên DOM) */
+html:not(.is-mobile-pwa) .settings-push-card {
+  display: none !important;
+}
+
+.settings-push-worker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.settings-push-worker-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px !important;
+  padding: 0 10px !important;
+  font-size: 11.5px !important;
+}
+
+.settings-push-save-btn {
+  height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 11.5px !important;
+  flex-shrink: 0;
+}
+
 html.is-mobile-pwa .settings-jnt-card,
 html.is-mobile-pwa #btnHeaderUpdate,
 html.is-mobile-pwa #btnFilterAllOrders,

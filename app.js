@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.714";
+const APP_FRONTEND_VERSION = "8.6.715";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10883,6 +10883,211 @@ function init_mobile_pwa_landscape_guard() {
 }
 
 // ==============================================================
+// WEB PUSH THÔNG BÁO ĐƠN MỚI KHI TẮT MÀN HÌNH (iOS PWA & ANDROID)
+// ==============================================================
+const APPLAM_VAPID_PUBLIC_KEY = "BObbeUjs7CHJdyENR-0IIRk-NIyNE9F6ispYk-EXmAjH7gS4EG4jSl2k1nOc3xZsn1krXY3tCeRoeg_5y3oq6aQ";
+const STORAGE_KEY_PUSH_WORKER = "applam_push_worker_url";
+
+function url_base64_to_uint8_array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+function get_saved_push_worker_url() {
+  try {
+    return String(localStorage.getItem(STORAGE_KEY_PUSH_WORKER) || "").trim();
+  } catch (e) {
+    return "";
+  }
+}
+
+async function call_push_apps_script(mode, bodyObj) {
+  const url = typeof build_apps_script_url === "function" ? build_apps_script_url(`mode=${encodeURIComponent(mode)}`) : "";
+  if (!url) throw new Error("Chưa đăng nhập Apps Script API Key.");
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(Object.assign({ mode }, bodyObj || {})),
+  });
+  return resp.json();
+}
+
+async function refresh_mobile_web_push_ui() {
+  const badgeEl = document.getElementById("webPushStatusBadge");
+  const btnToggle = document.getElementById("btnToggleWebPush");
+  const workerInput = document.getElementById("webPushWorkerInput");
+  if (workerInput && !workerInput.value) {
+    workerInput.value = get_saved_push_worker_url();
+  }
+  if (!btnToggle || !badgeEl) return;
+
+  const supported = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+  if (!supported) {
+    badgeEl.textContent = "Chưa hỗ trợ";
+    badgeEl.className = "jnt-status-badge";
+    btnToggle.disabled = true;
+    btnToggle.textContent = "KHÔNG HỖ TRỢ";
+    return;
+  }
+
+  let sub = null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    sub = await reg.pushManager.getSubscription();
+  } catch (e) {}
+
+  if (Notification.permission === "denied") {
+    badgeEl.textContent = "Bị chặn quyền";
+    badgeEl.className = "jnt-status-badge is-off";
+    btnToggle.textContent = "ĐANG BỊ CHẶN";
+    btnToggle.classList.remove("btn-green");
+    btnToggle.classList.add("btn-default");
+    return;
+  }
+
+  if (sub && Notification.permission === "granted") {
+    badgeEl.textContent = "● Đang bật";
+    badgeEl.className = "jnt-status-badge is-ok";
+    btnToggle.textContent = "ĐANG BẬT";
+    btnToggle.classList.add("btn-green");
+    btnToggle.classList.remove("btn-default");
+  } else {
+    badgeEl.textContent = "Chưa bật";
+    badgeEl.className = "jnt-status-badge";
+    btnToggle.textContent = "BẬT THÔNG BÁO";
+    btnToggle.classList.remove("btn-green");
+    btnToggle.classList.add("btn-default");
+  }
+}
+
+function init_mobile_web_push_ui() {
+  if (window.__APPLAM_IS_MOBILE_PWA__ !== true) return;
+  const btnToggle = document.getElementById("btnToggleWebPush");
+  const btnTest = document.getElementById("btnTestWebPush");
+  const btnSaveWorker = document.getElementById("btnSavePushWorker");
+  const workerInput = document.getElementById("webPushWorkerInput");
+
+  if (workerInput) {
+    workerInput.value = get_saved_push_worker_url();
+  }
+  refresh_mobile_web_push_ui();
+
+  if (btnSaveWorker) {
+    btnSaveWorker.addEventListener("click", async () => {
+      const val = String(workerInput ? workerInput.value : "").trim();
+      if (!val || !/^https:\/\//i.test(val)) {
+        show_update_toast_notification("⚠️ Vui lòng dán link Cloudflare Worker hợp lệ (https://...)");
+        return;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY_PUSH_WORKER, val);
+      } catch (e) {}
+      btnSaveWorker.disabled = true;
+      try {
+        const res = await call_push_apps_script("push_set_worker", { workerUrl: val });
+        if (res && res.ok) {
+          show_update_toast_notification("✓ Đã lưu link Push Worker!");
+        } else {
+          show_update_toast_notification(`⚠️ ${(res && res.error) || "Không lưu được Worker"}`);
+        }
+      } catch (err) {
+        show_update_toast_notification(`⚠️ Lỗi lưu Worker: ${(err && err.message) || err}`);
+      } finally {
+        btnSaveWorker.disabled = false;
+      }
+    });
+  }
+
+  if (btnToggle) {
+    btnToggle.addEventListener("click", async () => {
+      const supported = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+      if (!supported) {
+        show_update_toast_notification("⚠️ Trình duyệt này chưa hỗ trợ Web Push.");
+        return;
+      }
+      btnToggle.disabled = true;
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const existing = await reg.pushManager.getSubscription();
+        if (existing) {
+          const ep = existing.endpoint;
+          await existing.unsubscribe().catch(() => {});
+          await call_push_apps_script("push_unsubscribe", { endpoint: ep }).catch(() => {});
+          show_update_toast_notification("Đã tắt thông báo đẩy trên máy này.");
+        } else {
+          const perm = await Notification.requestPermission();
+          if (perm !== "granted") {
+            show_update_toast_notification("⚠️ Bạn cần Cho phép Thông báo để nhận tin đơn mới.");
+            return;
+          }
+          const sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: url_base64_to_uint8_array(APPLAM_VAPID_PUBLIC_KEY),
+          });
+          const subJson = sub.toJSON();
+          const workerUrl = String(workerInput ? workerInput.value : get_saved_push_worker_url()).trim();
+          const res = await call_push_apps_script("push_subscribe", {
+            subscription: subJson,
+            workerUrl,
+            ua: navigator.userAgent || "",
+          });
+          if (res && res.ok) {
+            show_update_toast_notification(
+              res.hasWorker
+                ? "✓ Đã bật thông báo đẩy đơn mới!"
+                : "✓ Đã bật! Hãy dán link Cloudflare Worker để bắt đầu nhận tin."
+            );
+          } else {
+            show_update_toast_notification(`⚠️ ${(res && res.error) || "Lỗi đăng ký thông báo"}`);
+          }
+        }
+      } catch (err) {
+        show_update_toast_notification(`⚠️ Lỗi Web Push: ${(err && err.message) || err}`);
+      } finally {
+        btnToggle.disabled = false;
+        refresh_mobile_web_push_ui();
+      }
+    });
+  }
+
+  if (btnTest) {
+    btnTest.addEventListener("click", async () => {
+      btnTest.disabled = true;
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          show_update_toast_notification("⚠️ Hãy bấm BẬT THÔNG BÁO trước khi Test đẩy.");
+          return;
+        }
+        const workerUrl = String(workerInput ? workerInput.value : get_saved_push_worker_url()).trim();
+        const res = await call_push_apps_script("push_test", {
+          subscription: sub.toJSON(),
+          workerUrl,
+        });
+        if (res && res.missingWorker) {
+          show_update_toast_notification("⚠️ Chưa có link Cloudflare Worker — hãy dán và bấm Lưu trước.");
+        } else if (res && res.ok && Number(res.sent) > 0) {
+          show_update_toast_notification("✓ Đã gửi thông báo thử! Kiểm tra màn hình điện thoại.");
+        } else {
+          show_update_toast_notification(`⚠️ Gửi thử chưa thành công (sent=${res && res.sent}, failed=${res && res.failed}).`);
+        }
+      } catch (err) {
+        show_update_toast_notification(`⚠️ Lỗi Test đẩy: ${(err && err.message) || err}`);
+      } finally {
+        btnTest.disabled = false;
+      }
+    });
+  }
+}
+
+// ==============================================================
 // KHỞI TẠO SỰ KIỆN GIAO DIỆN
 // ==============================================================
 window.addEventListener("DOMContentLoaded", async () => {
@@ -10893,6 +11098,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   if (window.__APPLAM_IS_MOBILE_PWA__ === true) {
     init_mobile_pwa_landscape_guard();
+    init_mobile_web_push_ui();
   }
 
   doc_cau_hinh_tu_storage();
