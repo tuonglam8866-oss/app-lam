@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.723";
+const APP_FRONTEND_VERSION = "8.6.724";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -19386,7 +19386,8 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     const mustFixIssue = Boolean(entry.hasBlankChildMvd || entry.needCodFill || entry.needStatusRemap);
 
     const hangHoaDoneOnSheet = Boolean(
-      entry.hangHoaStatuses &&
+      !mustFixIssue &&
+        entry.hangHoaStatuses &&
         entry.hangHoaStatuses.size > 0 &&
         !entry.hasIncompleteHangHoa &&
         !entry.hasBlankChildMvd
@@ -19994,6 +19995,11 @@ function accumulate_mvd_sheet_row(entry, o, stNorm) {
   const rowGiaBan = Math.max(0, Math.round(Number(o.gia_ban) || 0));
   const rowCodThu = Math.max(0, Math.round(Number(o.cod_thu_ve) || 0));
   const isRetRow = CARRIER_RETURN_CANCEL_NORM.has(stNorm);
+  // Phát hiện lệch chéo Trạng thái <-> Hàng hóa (vd: ĐÃ HOÀN nhưng cột Hàng hóa lại ghi Đã nhận, hoặc ngược lại) để luôn quét sửa lại
+  if ((isRetRow && hhNorm === "DA NHAN") || (!isRetRow && hhNorm === "DA HOAN")) {
+    entry.hasIncompleteHangHoa = true;
+    entry.needStatusRemap = true;
+  }
 
   entry.rowCount = (entry.rowCount || 0) + 1;
   entry.totalGiaBan = (entry.totalGiaBan || 0) + rowGiaBan;
@@ -20726,39 +20732,44 @@ async function scan_vtp_status_sync_modal() {
     set_vtp_sync_status_msg(`⏳ Đang lấy tự động trạng thái & COD của ${targetMvds.length} đơn từ Viettel Post${vtpSkipHint}...`, "done");
     render_vtp_sync_modal();
 
-    const rExp = await fetch("/api/vtp-export-excel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mvds: targetMvds.map((e) => e.mvd),
-        startTime: startTimeStr,
-        endTime: endTimeStr,
-      }),
-    });
-    const dExp = await rExp.json().catch(() => null);
-    if (!dExp || !dExp.ok || !Array.isArray(dExp.files) || dExp.files.length === 0) {
+    let excelExportErr = "";
+    const allParsedRows = [];
+    try {
+      const rExp = await fetch("/api/vtp-export-excel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mvds: targetMvds.map((e) => e.mvd),
+          startTime: startTimeStr,
+          endTime: endTimeStr,
+        }),
+      });
+      const dExp = await rExp.json().catch(() => null);
       if (dExp && dExp.cancelled) {
         _vtp_sync_state.scanned = true;
         set_vtp_sync_status_msg("Đã hủy đăng nhập Viettel Post.", "done");
         render_vtp_sync_modal();
         return;
       }
-      throw new Error((dExp && dExp.message) || "Không lấy được dữ liệu trạng thái & COD từ Viettel Post.");
-    }
-
-    const allParsedRows = [];
-    for (let fi = 0; fi < dExp.files.length; fi++) {
-      const b64 = String(dExp.files[fi] || "");
-      if (!b64) continue;
-      const binStr = atob(b64);
-      const u8 = new Uint8Array(binStr.length);
-      for (let bi = 0; bi < binStr.length; bi++) u8[bi] = binStr.charCodeAt(bi);
-      const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-      const grid = await parse_xlsx_file_to_grid(blob);
-      const parsed = extract_vtp_excel_status_rows(grid);
-      if (parsed && Array.isArray(parsed.items)) {
-        for (const it of parsed.items) allParsedRows.push(it);
+      if (dExp && dExp.ok && Array.isArray(dExp.files) && dExp.files.length > 0) {
+        for (let fi = 0; fi < dExp.files.length; fi++) {
+          const b64 = String(dExp.files[fi] || "");
+          if (!b64) continue;
+          const binStr = atob(b64);
+          const u8 = new Uint8Array(binStr.length);
+          for (let bi = 0; bi < binStr.length; bi++) u8[bi] = binStr.charCodeAt(bi);
+          const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+          const grid = await parse_xlsx_file_to_grid(blob);
+          const parsed = extract_vtp_excel_status_rows(grid);
+          if (parsed && Array.isArray(parsed.items)) {
+            for (const it of parsed.items) allParsedRows.push(it);
+          }
+        }
+      } else {
+        excelExportErr = (dExp && dExp.message) || "Viettel Post Web không trả file Excel (có thể đang bật Mã hóa).";
       }
+    } catch (eExp) {
+      excelExportErr = (eExp && eExp.message) || "Lỗi xuất Excel Viettel Post Web.";
     }
 
     const changedItems = [];
@@ -20825,36 +20836,57 @@ async function scan_vtp_status_sync_modal() {
       processVtpResolvedItem(info, targetTag, rowVtp.thuVal);
     }
 
-    // Nếu vẫn còn đơn bị thiếu trong file Excel VTP trả về (vd đơn >30 ngày đầu kỳ cần điền COD cột P), tra bù qua Partner API detail-v2
+    // Nếu xuất Excel VTP bị chặn do Mã hóa hoặc còn đơn bị thiếu trong file Excel, tự động tra trực tiếp qua Partner API detail-v2
     const missingVtpTargets = targetMvds.filter((e) => !matchedExcelMvds.has(e.mvd.toUpperCase()) && (e.needCodFill || e.hasUpdatable));
+    let partnerMatchedCount = 0;
+    let partnerApiErr = "";
     if (missingVtpTargets.length > 0) {
       try {
         const hasVtpTk = typeof sync_vtp_token_with_cloud === "function"
           ? await sync_vtp_token_with_cloud().catch(() => false)
           : true;
         if (hasVtpTk) {
-          set_vtp_sync_status_msg(`⏳ Đang tra bù ${missingVtpTargets.length} đơn VTP chưa có trong file Excel...`, "done");
+          const isFallbackAll = allParsedRows.length === 0 && Boolean(excelExportErr);
           const CHUNK_FALLBACK = 40;
           for (let fi = 0; fi < missingVtpTargets.length; fi += CHUNK_FALLBACK) {
             const fChunk = missingVtpTargets.slice(fi, fi + CHUNK_FALLBACK);
+            const doneSoFar = Math.min(fi + fChunk.length, missingVtpTargets.length);
+            set_vtp_sync_status_msg(
+              isFallbackAll
+                ? `⏳ VTP Web đang bật Mã hóa — Tự chuyển sang Partner API (${doneSoFar}/${missingVtpTargets.length} đơn)...`
+                : `⏳ Đang tra bù ${doneSoFar}/${missingVtpTargets.length} đơn VTP qua Partner API...`,
+              "done"
+            );
             const rFb = await fetch("/api/vtp-batch-status", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ mvds: fChunk.map((e) => e.mvd) }),
             });
             const dFb = await rFb.json().catch(() => null);
-            if (!dFb || !dFb.ok) break;
+            if (!dFb || !dFb.ok) {
+              partnerApiErr = (dFb && dFb.message) || "Không gọi được Viettel Post Partner API.";
+              break;
+            }
             for (const rec of dFb.results || []) {
               const mvdKey = String(rec.mvd || "").trim().toUpperCase();
               const altKey = stripPkeKey(mvdKey);
               const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
               if (!info) continue;
+              partnerMatchedCount++;
               const rawTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
               processVtpResolvedItem(info, rawTag, rec.moneyCollection);
             }
           }
+        } else {
+          partnerApiErr = "Chưa có Token Viettel Post để gọi Partner API.";
         }
-      } catch (eFb) {}
+      } catch (eFb) {
+        partnerApiErr = (eFb && eFb.message) || "Lỗi gọi Partner API Viettel Post.";
+      }
+    }
+
+    if (allParsedRows.length === 0 && partnerMatchedCount === 0 && (excelExportErr || partnerApiErr)) {
+      throw new Error(partnerApiErr || excelExportErr || "Không lấy được dữ liệu trạng thái & COD từ Viettel Post.");
     }
 
     // Bổ sung các đơn đôi/nhiều đôi đang thiếu MVĐ ở dòng phụ HOẶC đơn đã chốt sẵn trạng thái & COD nhưng còn trống cột Hàng hóa (O)
