@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.696";
+const APP_FRONTEND_VERSION = "8.6.697";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10072,7 +10072,7 @@ window.addEventListener("appinstalled", () => {
   if (badgeEl) badgeEl.textContent = "Đã thêm ra màn hình chính";
   if (stepsEl) {
     stepsEl.innerHTML =
-      '<div class="pwa-gate-step pwa-gate-step-success"><span class="pwa-gate-step-num">✓</span><div class="pwa-gate-step-body"><strong>Cài đặt thành công!</strong> Hãy thoát trình duyệt và mở icon <strong>APPLAM</strong> ngoài màn hình chính.</div></div>';
+      '<div class="pwa-gate-step pwa-gate-step-success"><span class="pwa-gate-step-icon tone-green">✓</span><div class="pwa-gate-step-body"><div class="pwa-gate-step-title">Cài đặt thành công!</div><div class="pwa-gate-step-sub">Thoát trình duyệt và mở icon APPLAM ngoài màn hình chính.</div></div></div>';
   }
   if (installBtn) installBtn.classList.add("hidden");
   if (statusEl) statusEl.textContent = "";
@@ -10325,6 +10325,7 @@ function build_local_qr_svg(text) {
 }
 
 function init_pwa_install_gate() {
+  const gateEl = document.getElementById("pwaInstallGate");
   const badgeEl = document.getElementById("pwaGateEnvBadge");
   const visualEl = document.getElementById("pwaGateVisual");
   const stepsEl = document.getElementById("pwaGateSteps");
@@ -10340,76 +10341,99 @@ function init_pwa_install_gate() {
   const isAndroid = /Android/i.test(ua);
 
   const shareSvg =
-    '<span class="pwa-gate-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>';
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
   const addSquareSvg =
-    '<span class="pwa-gate-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span>';
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+  const safariSvg =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg>';
+  const phoneSvg =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg>';
 
-  const makeVisualStep = (num, title, pillHtml, extraClass = "") =>
+  // Row kiểu Apple HIG Grouped Table: icon bên trái + tiêu đề/phụ đề gọn + chip thao tác bên phải
+  const makeAppleRow = (iconHtml, iconTone, title, subText, trailingHtml = "", extraClass = "") =>
     `<div class="pwa-gate-step${extraClass ? " " + extraClass : ""}">` +
-    `<span class="pwa-gate-step-num">${num}</span>` +
-    `<div class="pwa-gate-step-body"><div>${title}</div>${pillHtml ? `<div class="pwa-gate-mockup-pill">${pillHtml}</div>` : ""}</div>` +
+    `<span class="pwa-gate-step-icon tone-${iconTone}" aria-hidden="true">${iconHtml}</span>` +
+    `<div class="pwa-gate-step-body">` +
+    `<div class="pwa-gate-step-title">${title}</div>` +
+    (subText ? `<div class="pwa-gate-step-sub">${subText}</div>` : "") +
+    `</div>` +
+    (trailingHtml ? `<span class="pwa-gate-step-trailing">${trailingHtml}</span>` : "") +
     `</div>`;
 
   if (isInAppBrowser) {
-    if (badgeEl) badgeEl.textContent = "Mở bằng trình duyệt chính để cài";
+    if (badgeEl) badgeEl.textContent = "Đang mở trong ứng dụng";
     stepsEl.innerHTML = [
-      makeVisualStep(
-        1,
-        "Bấm nút <strong>•••</strong> ở góc trên màn hình",
-        isIOS ? "••• &nbsp;→&nbsp; 🧭 Mở bằng Safari" : "••• &nbsp;→&nbsp; 🌐 Mở bằng Chrome"
+      makeAppleRow(
+        safariSvg,
+        "blue",
+        isIOS ? "Mở bằng Safari" : "Mở bằng Chrome",
+        "Bấm dấu ••• ở góc trên để chuyển trình duyệt",
+        "•••"
       ),
-      makeVisualStep(
-        2,
-        "Bấm <strong>Thêm vào màn hình chính</strong> rồi mở từ icon ngoài màn hình",
-        `${addSquareSvg} Thêm vào MH chính`
+      makeAppleRow(
+        addSquareSvg,
+        "warm",
+        "Thêm vào MH chính",
+        "Mở APPLAM trực tiếp từ biểu tượng L",
+        "Thêm"
       ),
     ].join("");
     if (copyBtn) {
-      copyBtn.textContent = "Copy đường link để mở trình duyệt";
+      copyBtn.textContent = "Copy đường link";
       copyBtn.classList.remove("hidden");
     }
   } else if (isIOS) {
-    if (badgeEl) badgeEl.textContent = "Cài lên màn hình chính iPhone / iPad";
+    if (gateEl) gateEl.classList.add("is-ios-safari");
+    if (badgeEl) badgeEl.textContent = "iPhone & iPad • Safari";
     stepsEl.innerHTML = [
-      makeVisualStep(
-        1,
-        `Chạm nút <strong>Chia sẻ</strong> ngay cạnh dưới Safari`,
-        `${shareSvg} Chia sẻ`
+      makeAppleRow(
+        shareSvg,
+        "blue",
+        "Chạm nút Chia sẻ",
+        "Ở thanh dưới cùng trình duyệt Safari",
+        `<span class="pwa-ios-chip-blue">${shareSvg}</span>`
       ),
-      makeVisualStep(
-        2,
-        `Chọn <strong>Thêm vào MH chính</strong> → bấm <strong>Thêm</strong>`,
-        `${addSquareSvg} Thêm vào MH chính &nbsp;→&nbsp; <strong>Thêm</strong>`
+      makeAppleRow(
+        addSquareSvg,
+        "warm",
+        "Chọn Thêm vào MH chính",
+        "Vuốt nhẹ xuống trong bảng Chia sẻ rồi lưu",
+        `<span class="pwa-ios-chip-text">Thêm</span>`
       ),
     ].join("");
     if (installBtn) {
-      installBtn.textContent = "Thêm vào màn hình chính";
+      installBtn.textContent = "Xem vị trí nút Chia sẻ ↓";
+      installBtn.classList.add("pwa-gate-btn-tinted");
       installBtn.classList.remove("hidden");
     }
     if (iosArrow) iosArrow.classList.remove("hidden");
   } else if (isAndroid) {
-    if (badgeEl) badgeEl.textContent = "Cài đặt ứng dụng trên điện thoại";
+    if (badgeEl) badgeEl.textContent = "Android • Chrome";
     stepsEl.innerHTML = [
-      makeVisualStep(
-        1,
-        "Bấm nút <strong>Thêm vào màn hình chính</strong> bên dưới để cài nhanh",
-        "Hoặc bấm menu <strong>⋮</strong> góc trên phải Chrome"
+      makeAppleRow(
+        addSquareSvg,
+        "blue",
+        "Cài đặt nhanh 1 chạm",
+        "Bấm nút Thêm vào màn hình chính bên dưới",
+        "1 chạm"
       ),
-      makeVisualStep(
-        2,
-        "Chọn <strong>Cài đặt</strong> và mở icon <strong>APPLAM</strong> ngoài màn hình chính",
-        `${addSquareSvg} Cài đặt ứng dụng`
+      makeAppleRow(
+        phoneSvg,
+        "warm",
+        "Hoặc qua menu Chrome",
+        "Góc trên phải ⋮ → Cài đặt ứng dụng",
+        "⋮"
       ),
     ].join("");
     if (installBtn) {
       installBtn.textContent = "Thêm vào màn hình chính";
-      installBtn.classList.remove("hidden");
+      installBtn.classList.remove("pwa-gate-btn-tinted", "hidden");
     }
     if (copyStatus && _pwaDeferredInstallPrompt) {
       copyStatus.textContent = "Sẵn sàng cài 1 chạm — bấm nút trên để thêm ngay.";
     }
   } else {
-    if (badgeEl) badgeEl.textContent = "Ứng dụng dành riêng cho điện thoại";
+    if (badgeEl) badgeEl.textContent = "Dành riêng cho điện thoại";
     if (visualEl) {
       const qrSvg = build_local_qr_svg(window.location.href);
       const qrFallback =
@@ -10419,20 +10443,24 @@ function init_pwa_install_gate() {
       visualEl.innerHTML =
         `<div class="pwa-gate-qr-box">` +
         qrBody +
-        `<span class="pwa-gate-qr-caption">Quét bằng Camera điện thoại để mở nhanh</span>` +
+        `<span class="pwa-gate-qr-caption">Quét bằng Camera điện thoại</span>` +
         `</div>`;
       visualEl.classList.remove("hidden");
     }
     stepsEl.innerHTML = [
-      makeVisualStep(
-        1,
-        "Quét <strong>mã QR</strong> phía trên hoặc bấm <strong>Copy đường link</strong> gửi sang điện thoại",
-        "📱 Mở trên iPhone (Safari) hoặc Android (Chrome)"
+      makeAppleRow(
+        phoneSvg,
+        "blue",
+        "Mở trên điện thoại",
+        "Quét mã QR hoặc copy link sang Safari / Chrome",
+        "iOS • Android"
       ),
-      makeVisualStep(
-        2,
-        "Bấm <strong>Thêm vào màn hình chính</strong> để dùng trực tiếp như app",
-        `${addSquareSvg} Cài đặt APPLAM`
+      makeAppleRow(
+        addSquareSvg,
+        "warm",
+        "Thêm vào MH chính",
+        "Mở từ biểu tượng APPLAM để sử dụng toàn màn hình",
+        "App"
       ),
     ].join("");
     if (installBtn) installBtn.classList.add("hidden");
@@ -10456,17 +10484,19 @@ function init_pwa_install_gate() {
         _pwaDeferredInstallPrompt = null;
       }
 
-      // Highlight trực quan hướng dẫn khi trình duyệt (như iOS Safari) không cho JS tự mở hộp thoại cài
       stepsEl.classList.remove("is-pulse");
       void stepsEl.offsetWidth;
       stepsEl.classList.add("is-pulse");
       if (isIOS && iosArrow) {
         iosArrow.classList.remove("hidden");
+        iosArrow.classList.remove("is-flash");
+        void iosArrow.offsetWidth;
+        iosArrow.classList.add("is-flash");
       }
       if (copyStatus) {
         copyStatus.textContent = isIOS
-          ? "Hãy bấm nút Chia sẻ (↑) ở cạnh dưới Safari → chọn Thêm vào MH chính."
-          : "Hãy bấm dấu ⋮ ở góc trên phải trình duyệt → chọn Cài đặt ứng dụng / Thêm vào MH chính.";
+          ? "Hãy chạm biểu tượng Chia sẻ màu xanh ở ngay dưới mũi tên."
+          : "Hãy bấm dấu ⋮ ở góc trên phải trình duyệt → chọn Cài đặt ứng dụng.";
       }
     });
   }
