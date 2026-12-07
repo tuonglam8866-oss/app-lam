@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.732";
+const APP_FRONTEND_VERSION = "8.6.733";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15171,6 +15171,175 @@ function find_vtp_dist_by_id(vtpProvId, vtpDistId) {
   return found ? { name: found.full, id: found.id, matchIdx: -1, matchKey: "" } : null;
 }
 
+// Bảng ánh xạ đầy đủ 34 tỉnh/thành MỚI (01/07/2025) <-> 63 tỉnh/thành CŨ (Viettel Post / J&T)
+const VN_PROVINCE_MERGER_2025_MAP = [
+  // 23 tỉnh/thành sau sáp nhập
+  { newVtpId: 23, newName: "Tuyên Quang", newKey: "tuyen quang", merged: true, oldVtpIds: [23, 18], oldNames: ["Tuyên Quang", "Hà Giang"] },
+  { newVtpId: 20, newName: "Lào Cai", newKey: "lao cai", merged: true, oldVtpIds: [20, 24], oldNames: ["Lào Cai", "Yên Bái"] },
+  { newVtpId: 25, newName: "Thái Nguyên", newKey: "thai nguyen", merged: true, oldVtpIds: [25, 21], oldNames: ["Thái Nguyên", "Bắc Kạn"] },
+  { newVtpId: 26, newName: "Phú Thọ", newKey: "phu tho", merged: true, oldVtpIds: [26, 10, 31], oldNames: ["Phú Thọ", "Vĩnh Phúc", "Hòa Bình"] },
+  { newVtpId: 11, newName: "Bắc Ninh", newKey: "bac ninh", merged: true, oldVtpIds: [11, 27], oldNames: ["Bắc Ninh", "Bắc Giang"] },
+  { newVtpId: 13, newName: "Hưng Yên", newKey: "hung yen", merged: true, oldVtpIds: [13, 16], oldNames: ["Hưng Yên", "Thái Bình"] },
+  { newVtpId: 3, newName: "Hải Phòng", newKey: "hai phong", merged: true, oldVtpIds: [3, 12], oldNames: ["Hải Phòng", "Hải Dương"] },
+  { newVtpId: 17, newName: "Ninh Bình", newKey: "ninh binh", merged: true, oldVtpIds: [17, 14, 15], oldNames: ["Ninh Bình", "Hà Nam", "Nam Định"] },
+  { newVtpId: 36, newName: "Quảng Trị", newKey: "quang tri", merged: true, oldVtpIds: [36, 35], oldNames: ["Quảng Trị", "Quảng Bình"] },
+  { newVtpId: 4, newName: "Đà Nẵng", newKey: "da nang", merged: true, oldVtpIds: [4, 38], oldNames: ["Đà Nẵng", "Quảng Nam"] },
+  { newVtpId: 39, newName: "Quảng Ngãi", newKey: "quang ngai", merged: true, oldVtpIds: [39, 43], oldNames: ["Quảng Ngãi", "Kon Tum"] },
+  { newVtpId: 44, newName: "Gia Lai", newKey: "gia lai", merged: true, oldVtpIds: [44, 40], oldNames: ["Gia Lai", "Bình Định"] },
+  { newVtpId: 42, newName: "Khánh Hòa", newKey: "khanh hoa", merged: true, oldVtpIds: [42, 47], oldNames: ["Khánh Hòa", "Ninh Thuận"] },
+  { newVtpId: 46, newName: "Lâm Đồng", newKey: "lam dong", merged: true, oldVtpIds: [46, 9, 52], oldNames: ["Lâm Đồng", "Đắk Nông", "Bình Thuận"] },
+  { newVtpId: 45, newName: "Đắk Lắk", newKey: "dac lac", merged: true, oldVtpIds: [45, 41], oldNames: ["Đắk Lắk", "Phú Yên"] },
+  { newVtpId: 2, newName: "Hồ Chí Minh", newKey: "ho chi minh", merged: true, oldVtpIds: [2, 50, 53], oldNames: ["Hồ Chí Minh", "Bình Dương", "Bà Rịa - Vũng Tàu"] },
+  { newVtpId: 51, newName: "Đồng Nai", newKey: "dong nai", merged: true, oldVtpIds: [51, 48], oldNames: ["Đồng Nai", "Bình Phước"] },
+  { newVtpId: 49, newName: "Tây Ninh", newKey: "tay ninh", merged: true, oldVtpIds: [49, 54], oldNames: ["Tây Ninh", "Long An"] },
+  { newVtpId: 5, newName: "Cần Thơ", newKey: "can tho", merged: true, oldVtpIds: [5, 61, 8], oldNames: ["Cần Thơ", "Sóc Trăng", "Hậu Giang"] },
+  { newVtpId: 57, newName: "Vĩnh Long", newKey: "vinh long", merged: true, oldVtpIds: [57, 58, 60], oldNames: ["Vĩnh Long", "Bến Tre", "Trà Vinh"] },
+  { newVtpId: 55, newName: "Đồng Tháp", newKey: "dong thap", merged: true, oldVtpIds: [55, 6], oldNames: ["Đồng Tháp", "Tiền Giang"] },
+  { newVtpId: 63, newName: "Cà Mau", newKey: "ca mau", merged: true, oldVtpIds: [63, 62], oldNames: ["Cà Mau", "Bạc Liêu"] },
+  { newVtpId: 56, newName: "An Giang", newKey: "an giang", merged: true, oldVtpIds: [56, 59], oldNames: ["An Giang", "Kiên Giang"] },
+  // 11 tỉnh/thành giữ nguyên cấp tỉnh (bỏ cấp huyện & gộp xã/phường mới)
+  { newVtpId: 1, newName: "Hà Nội", newKey: "ha noi", merged: false, oldVtpIds: [1], oldNames: ["Hà Nội"] },
+  { newVtpId: 37, newName: "Huế", newKey: "thua thien hue", merged: false, oldVtpIds: [37], oldNames: ["Thừa Thiên Huế"] },
+  { newVtpId: 19, newName: "Cao Bằng", newKey: "cao bang", merged: false, oldVtpIds: [19], oldNames: ["Cao Bằng"] },
+  { newVtpId: 64, newName: "Điện Biên", newKey: "dien bien", merged: false, oldVtpIds: [64], oldNames: ["Điện Biên"] },
+  { newVtpId: 29, newName: "Lai Châu", newKey: "lai chau", merged: false, oldVtpIds: [29], oldNames: ["Lai Châu"] },
+  { newVtpId: 22, newName: "Lạng Sơn", newKey: "lang son", merged: false, oldVtpIds: [22], oldNames: ["Lạng Sơn"] },
+  { newVtpId: 28, newName: "Quảng Ninh", newKey: "quang ninh", merged: false, oldVtpIds: [28], oldNames: ["Quảng Ninh"] },
+  { newVtpId: 30, newName: "Sơn La", newKey: "son la", merged: false, oldVtpIds: [30], oldNames: ["Sơn La"] },
+  { newVtpId: 32, newName: "Thanh Hóa", newKey: "thanh hoa", merged: false, oldVtpIds: [32], oldNames: ["Thanh Hóa"] },
+  { newVtpId: 33, newName: "Nghệ An", newKey: "nghe an", merged: false, oldVtpIds: [33], oldNames: ["Nghệ An"] },
+  { newVtpId: 34, newName: "Hà Tĩnh", newKey: "ha tinh", merged: false, oldVtpIds: [34], oldNames: ["Hà Tĩnh"] },
+];
+
+const _vn_prov_2025_by_new_id = new Map(VN_PROVINCE_MERGER_2025_MAP.map((m) => [Number(m.newVtpId), m]));
+
+function get_2025_candidate_old_prov_ids(provVtpId) {
+  const numId = Number(provVtpId);
+  if (!numId) return [];
+  const entry = _vn_prov_2025_by_new_id.get(numId);
+  return entry ? entry.oldVtpIds.slice() : [numId];
+}
+
+function get_2025_candidate_old_provs(provVtpId) {
+  return get_2025_candidate_old_prov_ids(provVtpId)
+    .map((id) => find_vtp_prov_by_id(id))
+    .filter(Boolean);
+}
+
+function is_old_prov_compatible_with_input_prov(oldProvVtpId, inputProvVtpId) {
+  const oId = Number(oldProvVtpId);
+  const iId = Number(inputProvVtpId);
+  if (!oId || !iId) return true;
+  if (oId === iId) return true;
+  const entry = _vn_prov_2025_by_new_id.get(iId);
+  return Boolean(entry && entry.oldVtpIds.includes(oId));
+}
+
+function validate_vtp_order_geo(r) {
+  if (!r) return { ok: false, reason: "Thiếu dữ liệu đơn hàng" };
+  const pId = Number(r.vtpProvId);
+  const dId = Number(r.vtpDistId);
+  const wId = Number(r.vtpWardId);
+  if (!pId || !dId || !wId) {
+    return { ok: false, reason: "Thiếu mã Tỉnh/Huyện/Xã (bấm AI sửa địa chỉ chuẩn trước)" };
+  }
+  const prov = find_vtp_prov_by_id(pId);
+  if (!prov) {
+    return { ok: false, reason: `Mã Tỉnh VTP không hợp lệ (${pId})` };
+  }
+  const dist = find_vtp_dist_by_id(pId, dId);
+  if (!dist) {
+    return { ok: false, reason: `Huyện (${r.district || dId}) không thuộc Tỉnh ${prov.name}` };
+  }
+  const wList = get_vtp_wards_for_dist(dId);
+  const ward = wList.find((w) => Number(w.id) === wId);
+  if (!ward) {
+    return { ok: false, reason: `Phường/Xã (${r.ward || wId}) không thuộc ${dist.name}` };
+  }
+  const rawProv = detect_vn_province_info(r.addr || "");
+  if (rawProv && rawProv.vtpId && !is_old_prov_compatible_with_input_prov(pId, rawProv.vtpId)) {
+    return {
+      ok: false,
+      reason: `Lệch tỉnh: địa chỉ ghi "${rawProv.name}" nhưng mã đẩy là "${prov.name}"`,
+    };
+  }
+  return { ok: true, prov, dist, ward };
+}
+
+function format_clean_vtp_receiver_address(addrRaw) {
+  return String(addrRaw || "")
+    .replace(/[\r\n\t]+/g, ", ")
+    .replace(/\s*,\s*,+/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE = "applam_vtp_addr_resolve_cache_v1";
+const VTP_ADDR_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+function build_vtp_addr_cache_key(addrRaw) {
+  return norm_vn_geo_fuzzy(String(addrRaw || ""))
+    .replace(/^(?:so nha|so|sn|nha)\s+\w+\s+/, "")
+    .replace(/^\d+[a-z0-9\/\-]*\s+(?=[a-z])/, "")
+    .trim();
+}
+
+function read_vtp_addr_resolve_cache(addrRaw) {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const key = build_vtp_addr_cache_key(addrRaw);
+    if (!key || key.length < 6) return null;
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE) || "{}");
+    const hit = raw && raw[key];
+    if (!hit || !hit.provId || !hit.distId || !hit.wardId) return null;
+    if (hit.ts && Date.now() - Number(hit.ts) > VTP_ADDR_CACHE_TTL_MS) return null;
+    const provInfo = find_vtp_prov_by_id(hit.provId);
+    const distInfo = provInfo ? find_vtp_dist_by_id(hit.provId, hit.distId) : null;
+    const wList = distInfo ? get_vtp_wards_for_dist(hit.distId) : [];
+    const wardObj = wList.find((w) => Number(w.id) === Number(hit.wardId));
+    if (!provInfo || !distInfo || !wardObj) return null;
+    const check = validate_vtp_order_geo({
+      addr: addrRaw,
+      vtpProvId: provInfo.vtpId,
+      vtpDistId: distInfo.id,
+      vtpWardId: wardObj.id,
+      district: distInfo.name,
+      ward: wardObj.full,
+    });
+    if (!check.ok) return null;
+    return {
+      provInfo,
+      distInfo,
+      wardInfo: { name: wardObj.full, id: wardObj.id, isDefault: false, isCached: true },
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function write_vtp_addr_resolve_cache(addrRaw, provId, distId, wardId) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const key = build_vtp_addr_cache_key(addrRaw);
+    if (!key || key.length < 6 || !provId || !distId || !wardId) return;
+    let raw = {};
+    try {
+      raw = JSON.parse(localStorage.getItem(STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE) || "{}") || {};
+    } catch (e) {
+      raw = {};
+    }
+    const keys = Object.keys(raw);
+    if (keys.length > 400) {
+      keys
+        .sort((a, b) => Number(raw[a]?.ts || 0) - Number(raw[b]?.ts || 0))
+        .slice(0, keys.length - 300)
+        .forEach((k) => delete raw[k]);
+    }
+    raw[key] = { provId: Number(provId), distId: Number(distId), wardId: Number(wardId), ts: Date.now() };
+    localStorage.setItem(STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE, JSON.stringify(raw));
+  } catch (e) {}
+}
+
 // Danh mục hai cấp, Province Open API v2 (https://provinces.open-api.vn/api/v2/?depth=2).
 const NATIONAL_WARD_NAMES = {"1":["Phường Ba Đình","Phường Ngọc Hà","Phường Giảng Võ","Phường Hoàn Kiếm","Phường Cửa Nam","Phường Phú Thượng","Phường Hồng Hà","Phường Tây Hồ","Phường Bồ Đề","Phường Việt Hưng","Phường Phúc Lợi","Phường Long Biên","Phường Nghĩa Đô","Phường Cầu Giấy","Phường Yên Hòa","Phường Ô Chợ Dừa","Phường Láng","Phường Văn Miếu - Quốc Tử Giám","Phường Kim Liên","Phường Đống Đa","Phường Hai Bà Trưng","Phường Vĩnh Tuy","Phường Bạch Mai","Phường Vĩnh Hưng","Phường Định Công","Phường Tương Mai","Phường Lĩnh Nam","Phường Hoàng Mai","Phường Hoàng Liệt","Phường Yên Sở","Phường Phương Liệt","Phường Khương Đình","Phường Thanh Xuân","Xã Sóc Sơn","Xã Kim Anh","Xã Trung Giã","Xã Đa Phúc","Xã Nội Bài","Xã Đông Anh","Xã Phúc Thịnh","Xã Thư Lâm","Xã Thiên Lộc","Xã Vĩnh Thanh","Xã Phù Đổng","Xã Thuận An","Xã Gia Lâm","Xã Bát Tràng","Phường Từ Liêm","Phường Thượng Cát","Phường Đông Ngạc","Phường Xuân Đỉnh","Phường Tây Tựu","Phường Phú Diễn","Phường Xuân Phương","Phường Tây Mỗ","Phường Đại Mỗ","Xã Thanh Trì","Phường Thanh Liệt","Xã Đại Thanh","Xã Ngọc Hồi","Xã Nam Phù","Xã Yên Xuân","Xã Quang Minh","Xã Yên Lãng","Xã Tiến Thắng","Xã Mê Linh","Phường Kiến Hưng","Phường Hà Đông","Phường Yên Nghĩa","Phường Phú Lương","Phường Sơn Tây","Phường Tùng Thiện","Xã Đoài Phương","Xã Quảng Oai","Xã Cổ Đô","Xã Minh Châu","Xã Vật Lại","Xã Bất Bạt","Xã Suối Hai","Xã Ba Vì","Xã Yên Bài","Xã Phúc Thọ","Xã Phúc Lộc","Xã Hát Môn","Xã Đan Phượng","Xã Liên Minh","Xã Ô Diên","Xã Hoài Đức","Xã Dương Hòa","Xã Sơn Đồng","Xã An Khánh","Phường Dương Nội","Xã Quốc Oai","Xã Kiều Phú","Xã Hưng Đạo","Xã Phú Cát","Xã Thạch Thất","Xã Hạ Bằng","Xã Hòa Lạc","Xã Tây Phương","Phường Chương Mỹ","Xã Phú Nghĩa","Xã Xuân Mai","Xã Quảng Bị","Xã Trần Phú","Xã Hòa Phú","Xã Thanh Oai","Xã Bình Minh","Xã Tam Hưng","Xã Dân Hòa","Xã Thường Tín","Xã Hồng Vân","Xã Thượng Phúc","Xã Chương Dương","Xã Phú Xuyên","Xã Phượng Dực","Xã Chuyên Mỹ","Xã Đại Xuyên","Xã Vân Đình","Xã Ứng Thiên","Xã Ứng Hòa","Xã Hòa Xá","Xã Mỹ Đức","Xã Phúc Sơn","Xã Hồng Sơn","Xã Hương Sơn"],"2":["Phường Thủ Dầu Một","Phường Phú Lợi","Phường Bình Dương","Phường Phú An","Phường Chánh Hiệp","Xã Dầu Tiếng","Xã Minh Thạnh","Xã Long Hòa","Xã Thanh An","Phường Bến Cát","Xã Trừ Văn Thố","Xã Bàu Bàng","Phường Chánh Phú Hòa","Phường Long Nguyên","Phường Tây Nam","Phường Thới Hòa","Phường Hòa Lợi","Xã Phú Giáo","Xã Phước Thành","Xã An Long","Xã Phước Hòa","Phường Tân Uyên","Phường Tân Khánh","Xã Bắc Tân Uyên","Xã Thường Tân","Phường Vĩnh Tân","Phường Bình Cơ","Phường Tân Hiệp","Phường Dĩ An","Phường Tân Đông Hiệp","Phường Đông Hòa","Phường Lái Thiêu","Phường Thuận Giao","Phường An Phú","Phường Thuận An","Phường Bình Hòa","Phường Vũng Tàu","Phường Tam Thắng","Phường Rạch Dừa","Phường Phước Thắng","Xã Long Sơn","Phường Bà Rịa","Phường Long Hương","Phường Tam Long","Xã Ngãi Giao","Xã Xuân Sơn","Xã Bình Giã","Xã Châu Đức","Xã Kim Long","Xã Nghĩa Thành","Xã Hồ Tràm","Xã Xuyên Mộc","Xã Bàu Lâm","Xã Hòa Hội","Xã Hòa Hiệp","Xã Bình Châu","Xã Long Điền","Xã Long Hải","Xã Đất Đỏ","Xã Phước Hải","Phường Phú Mỹ","Phường Tân Hải","Phường Tân Phước","Phường Tân Thành","Xã Châu Pha","Đặc khu Côn Đảo","Phường Tân Định","Phường Sài Gòn","Phường Bến Thành","Phường Cầu Ông Lãnh","Phường An Phú Đông","Phường Thới An","Phường Tân Thới Hiệp","Phường Trung Mỹ Tây","Phường Đông Hưng Thuận","Phường Linh Xuân","Phường Tam Bình","Phường Hiệp Bình","Phường Thủ Đức","Phường Long Bình","Phường Tăng Nhơn Phú","Phường Phước Long","Phường Long Phước","Phường Long Trường","Phường An Nhơn","Phường An Hội Đông","Phường An Hội Tây","Phường Gò Vấp","Phường Hạnh Thông","Phường Thông Tây Hội","Phường Bình Lợi Trung","Phường Bình Quới","Phường Bình Thạnh","Phường Gia Định","Phường Thạnh Mỹ Tây","Phường Tân Sơn Nhất","Phường Tân Sơn Hòa","Phường Bảy Hiền","Phường Tân Hòa","Phường Tân Bình","Phường Tân Sơn","Phường Tây Thạnh","Phường Tân Sơn Nhì","Phường Phú Thọ Hòa","Phường Phú Thạnh","Phường Tân Phú","Phường Đức Nhuận","Phường Cầu Kiệu","Phường Phú Nhuận","Phường An Khánh","Phường Bình Trưng","Phường Cát Lái","Phường Xuân Hòa","Phường Nhiêu Lộc","Phường Bàn Cờ","Phường Hòa Hưng","Phường Diên Hồng","Phường Vườn Lài","Phường Hòa Bình","Phường Phú Thọ","Phường Bình Thới","Phường Minh Phụng","Phường Xóm Chiếu","Phường Khánh Hội","Phường Vĩnh Hội","Phường Chợ Quán","Phường An Đông","Phường Chợ Lớn","Phường Phú Lâm","Phường Bình Phú","Phường Bình Tây","Phường Bình Tiên","Phường Chánh Hưng","Phường Bình Đông","Phường Phú Định","Phường Bình Hưng Hòa","Phường Bình Tân","Phường Bình Trị Đông","Phường Tân Tạo","Phường An Lạc","Phường Tân Hưng","Phường Tân Thuận","Phường Phú Thuận","Phường Tân Mỹ","Xã Tân An Hội","Xã An Nhơn Tây","Xã Nhuận Đức","Xã Thái Mỹ","Xã Phú Hòa Đông","Xã Bình Mỹ","Xã Củ Chi","Xã Hóc Môn","Xã Đông Thạnh","Xã Xuân Thới Sơn","Xã Bà Điểm","Xã Tân Nhựt","Xã Vĩnh Lộc","Xã Tân Vĩnh Lộc","Xã Bình Lợi","Xã Bình Hưng","Xã Hưng Long","Xã Bình Chánh","Xã Nhà Bè","Xã Hiệp Phước","Xã Cần Giờ","Xã Bình Khánh","Xã An Thới Đông","Xã Thạnh An"],"3":["Phường Thành Đông","Phường Hải Dương","Phường Lê Thanh Nghị","Phường Tân Hưng","Phường Việt Hòa","Phường Chí Linh","Phường Chu Văn An","Phường Nguyễn Trãi","Phường Trần Hưng Đạo","Phường Trần Nhân Tông","Phường Lê Đại Hành","Xã Nam Sách","Xã Hợp Tiến","Xã Trần Phú","Xã Thái Tân","Xã An Phú","Phường Ái Quốc","Phường Kinh Môn","Phường Bắc An Phụ","Xã Nam An Phụ","Phường Nhị Chiểu","Phường Phạm Sư Mạnh","Phường Trần Liễu","Phường Nguyễn Đại Năng","Xã Phú Thái","Xã Lai Khê","Xã An Thành","Xã Kim Thành","Xã Thanh Hà","Xã Hà Bắc","Phường Nam Đồng","Xã Hà Nam","Xã Hà Tây","Xã Hà Đông","Xã Cẩm Giang","Phường Tứ Minh","Xã Cẩm Giàng","Xã Tuệ Tĩnh","Xã Mao Điền","Xã Kẻ Sặt","Xã Bình Giang","Xã Đường An","Xã Thượng Hồng","Xã Gia Lộc","Phường Thạch Khôi","Xã Yết Kiêu","Xã Gia Phúc","Xã Trường Tân","Xã Tứ Kỳ","Xã Đại Sơn","Xã Tân Kỳ","Xã Chí Minh","Xã Lạc Phượng","Xã Nguyên Giáp","Xã Vĩnh Lại","Xã Tân An","Xã Ninh Giang","Xã Hồng Châu","Xã Khúc Thừa Dụ","Xã Thanh Miện","Xã Nguyễn Lương Bằng","Xã Bắc Thanh Miện","Xã Hải Hưng","Xã Nam Thanh Miện","Phường Hồng Bàng","Phường Ngô Quyền","Phường Gia Viên","Phường Lê Chân","Phường An Biên","Phường Đông Hải","Phường Hải An","Phường Kiến An","Phường Phù Liễn","Phường Đồ Sơn","Phường Bạch Đằng","Phường Lưu Kiếm","Xã Việt Khê","Phường Lê Ích Mộc","Phường Hòa Bình","Phường Nam Triệu","Phường Thiên Hương","Phường Thủy Nguyên","Phường An Dương","Phường An Phong","Phường Hồng An","Phường An Hải","Xã An Lão","Xã An Trường","Xã An Quang","Xã An Khánh","Xã An Hưng","Xã Kiến Thụy","Phường Hưng Đạo","Phường Dương Kinh","Xã Nghi Dương","Xã Kiến Minh","Xã Kiến Hưng","Phường Nam Đồ Sơn","Xã Kiến Hải","Xã Tiên Lãng","Xã Quyết Thắng","Xã Tân Minh","Xã Tiên Minh","Xã Chấn Hưng","Xã Hùng Thắng","Xã Vĩnh Bảo","Xã Vĩnh Thịnh","Xã Vĩnh Thuận","Xã Vĩnh Hòa","Xã Vĩnh Hải","Xã Vĩnh Am","Xã Nguyễn Bỉnh Khiêm","Đặc khu Cát Hải","Đặc khu Bạch Long Vĩ"],"4":["Phường Hải Vân","Phường Liên Chiểu","Phường Hòa Khánh","Phường Thanh Khê","Phường Hải Châu","Phường Hòa Cường","Phường Cẩm Lệ","Phường Sơn Trà","Phường An Hải","Phường Ngũ Hành Sơn","Phường An Khê","Xã Bà Nà","Phường Hòa Xuân","Xã Hòa Vang","Xã Hòa Tiến","Đặc khu Hoàng Sa","Phường Bàn Thạch","Phường Tam Kỳ","Phường Hương Trà","Phường Quảng Phú","Xã Chiên Đàn","Xã Tây Hồ","Xã Phú Ninh","Phường Hội An Tây","Phường Hội An","Phường Hội An Đông","Xã Tân Hiệp","Xã Hùng Sơn","Xã Tây Giang","Xã Avương","Xã Đông Giang","Xã Sông Kôn","Xã Sông Vàng","Xã Bến Hiên","Xã Đại Lộc","Xã Thượng Đức","Xã Hà Nha","Xã Vu Gia","Xã Phú Thuận","Phường Điện Bàn","Phường Điện Bàn Bắc","Xã Điện Bàn Tây","Phường An Thắng","Phường Điện Bàn Đông","Xã Gò Nổi","Xã Nam Phước","Xã Thu Bồn","Xã Duy Xuyên","Xã Duy Nghĩa","Xã Quế Sơn","Xã Xuân Phú","Xã Nông Sơn","Xã Quế Sơn Trung","Xã Quế Phước","Xã Thạnh Mỹ","Xã La Êê","Xã La Dêê","Xã Nam Giang","Xã Bến Giằng","Xã Đắc Pring","Xã Khâm Đức","Xã Phước Hiệp","Xã Phước Năng","Xã Phước Chánh","Xã Phước Thành","Xã Việt An","Xã Phước Trà","Xã Hiệp Đức","Xã Thăng Bình","Xã Thăng An","Xã Đồng Dương","Xã Thăng Phú","Xã Thăng Trường","Xã Thăng Điền","Xã Tiên Phước","Xã Sơn Cẩm Hà","Xã Lãnh Ngọc","Xã Thạnh Bình","Xã Trà My","Xã Trà Liên","Xã Trà Đốc","Xã Trà Tân","Xã Trà Giáp","Xã Trà Leng","Xã Trà Tập","Xã Nam Trà My","Xã Trà Linh","Xã Trà Vân","Xã Núi Thành","Xã Tam Xuân","Xã Đức Phú","Xã Tam Anh","Xã Tam Hải","Xã Tam Mỹ"],"5":["Phường Cái Khế","Phường Ninh Kiều","Phường Tân An","Phường An Bình","Phường Ô Môn","Phường Thới Long","Phường Phước Thới","Phường Bình Thủy","Phường Thới An Đông","Phường Long Tuyền","Phường Cái Răng","Phường Hưng Phú","Phường Thốt Nốt","Phường Tân Lộc","Phường Trung Nhứt","Phường Thuận Hưng","Xã Thạnh An","Xã Vĩnh Thạnh","Xã Vĩnh Trinh","Xã Thạnh Quới","Xã Thạnh Phú","Xã Trung Hưng","Xã Thới Lai","Xã Cờ Đỏ","Xã Thới Hưng","Xã Đông Hiệp","Xã Đông Thuận","Xã Trường Thành","Xã Trường Xuân","Xã Phong Điền","Xã Trường Long","Xã Nhơn Ái","Phường Vị Thanh","Phường Vị Tân","Xã Hỏa Lựu","Phường Ngã Bảy","Xã Tân Hòa","Xã Trường Long Tây","Xã Thạnh Xuân","Xã Châu Thành","Xã Đông Phước","Xã Phú Hữu","Xã Hòa An","Xã Hiệp Hưng","Xã Tân Bình","Xã Thạnh Hòa","Phường Đại Thành","Xã Phụng Hiệp","Xã Phương Bình","Xã Tân Phước Hưng","Xã Vị Thủy","Xã Vĩnh Thuận Đông","Xã Vĩnh Tường","Xã Vị Thanh 1","Phường Long Mỹ","Phường Long Bình","Phường Long Phú 1","Xã Vĩnh Viễn","Xã Lương Tâm","Xã Xà Phiên","Phường Sóc Trăng","Phường Phú Lợi","Xã Kế Sách","Xã An Lạc Thôn","Xã Phong Nẫm","Xã Thới An Hội","Xã Nhơn Mỹ","Xã Đại Hải","Xã Mỹ Tú","Xã Phú Tâm","Xã Hồ Đắc Kiện","Xã Long Hưng","Xã Thuận Hòa","Xã Mỹ Hương","Xã An Ninh","Xã Mỹ Phước","Xã An Thạnh","Xã Cù Lao Dung","Xã Long Phú","Xã Đại Ngãi","Xã Trường Khánh","Xã Tân Thạnh","Xã Trần Đề","Xã Liêu Tú","Xã Lịch Hội Thượng","Phường Mỹ Xuyên","Xã Tài Văn","Xã Thạnh Thới An","Xã Nhu Gia","Xã Hòa Tú","Xã Ngọc Tố","Xã Gia Hòa","Phường Ngã Năm","Xã Tân Long","Phường Mỹ Quới","Xã Phú Lộc","Xã Lâm Tân","Xã Vĩnh Lợi","Phường Vĩnh Châu","Phường Khánh Hòa","Xã Vĩnh Hải","Phường Vĩnh Phước","Xã Lai Hòa"],"11":["Phường Bắc Giang","Phường Đa Mai","Xã Xuân Lương","Xã Tam Tiến","Xã Đồng Kỳ","Xã Yên Thế","Xã Bố Hạ","Xã Nhã Nam","Xã Phúc Hòa","Xã Quang Trung","Xã Tân Yên","Xã Ngọc Thiện","Xã Lạng Giang","Xã Tiên Lục","Xã Kép","Xã Mỹ Thái","Xã Tân Dĩnh","Xã Lục Nam","Xã Đông Phú","Xã Bảo Đài","Xã Nghĩa Phương","Xã Trường Sơn","Xã Lục Sơn","Xã Bắc Lũng","Xã Cẩm Lý","Phường Chũ","Xã Tân Sơn","Xã Sa Lý","Xã Biên Sơn","Xã Sơn Hải","Xã Kiên Lao","Xã Biển Động","Xã Lục Ngạn","Xã Đèo Gia","Xã Nam Dương","Phường Phượng Sơn","Xã Sơn Động","Xã Tây Yên Tử","Xã Vân Sơn","Xã Đại Sơn","Xã Yên Định","Xã An Lạc","Xã Tuấn Đạo","Xã Dương Hưu","Phường Yên Dũng","Phường Tân An","Phường Tiền Phong","Phường Tân Tiến","Xã Đồng Việt","Phường Cảnh Thụy","Phường Tự Lạn","Phường Việt Yên","Phường Nếnh","Phường Vân Hà","Xã Hoàng Vân","Xã Hiệp Hoà","Xã Hợp Thịnh","Xã Xuân Cẩm","Phường Vũ Ninh","Phường Kinh Bắc","Phường Võ Cường","Xã Yên Phong","Xã Tam Giang","Xã Yên Trung","Xã Tam Đa","Xã Văn Môn","Phường Quế Võ","Phường Nhân Hòa","Phường Phương Liễu","Phường Nam Sơn","Xã Phù Lãng","Phường Bồng Lai","Phường Đào Viên","Xã Chi Lăng","Xã Tiên Du","Phường Hạp Lĩnh","Xã Liên Bão","Xã Đại Đồng","Xã Tân Chi","Xã Phật Tích","Phường Từ Sơn","Phường Tam Sơn","Phường Phù Khê","Phường Đồng Nguyên","Phường Thuận Thành","Phường Mão Điền","Phường Trí Quả","Phường Trạm Lộ","Phường Song Liễu","Phường Ninh Xá","Xã Gia Bình","Xã Cao Đức","Xã Đại Lai","Xã Nhân Thắng","Xã Đông Cứu","Xã Lương Tài","Xã Trung Kênh","Xã Trung Chính","Xã Lâm Thao"],"13":["Phường Phố Hiến","Xã Tân Hưng","Phường Hồng Châu","Phường Sơn Nam","Xã Lạc Đạo","Xã Đại Đồng","Xã Như Quỳnh","Xã Văn Giang","Xã Phụng Công","Xã Nghĩa Trụ","Xã Mễ Sở","Xã Nguyễn Văn Linh","Xã Hoàn Long","Xã Yên Mỹ","Xã Việt Yên","Phường Mỹ Hào","Phường Thượng Hồng","Phường Đường Hào","Xã Ân Thi","Xã Phạm Ngũ Lão","Xã Xuân Trúc","Xã Nguyễn Trãi","Xã Hồng Quang","Xã Khoái Châu","Xã Triệu Việt Vương","Xã Việt Tiến","Xã Châu Ninh","Xã Chí Minh","Xã Lương Bằng","Xã Nghĩa Dân","Xã Đức Hợp","Xã Hiệp Cường","Xã Hoàng Hoa Thám","Xã Tiên Hoa","Xã Tiên Lữ","Xã Quang Hưng","Xã Đoàn Đào","Xã Tiên Tiến","Xã Tống Trân","Phường Trần Hưng Đạo","Phường Trần Lãm","Phường Vũ Phúc","Xã Quỳnh Phụ","Xã A Sào","Xã Minh Thọ","Xã Ngọc Lâm","Xã Phụ Dực","Xã Đồng Bằng","Xã Nguyễn Du","Xã Quỳnh An","Xã Tân Tiến","Xã Hưng Hà","Xã Ngự Thiên","Xã Long Hưng","Xã Diên Hà","Xã Thần Khê","Xã Tiên La","Xã Lê Quý Đôn","Xã Hồng Minh","Xã Đông Hưng","Xã Bắc Đông Hưng","Xã Bắc Tiên Hưng","Xã Đông Tiên Hưng","Xã Bắc Đông Quan","Xã Tiên Hưng","Xã Nam Tiên Hưng","Xã Nam Đông Hưng","Xã Đông Quan","Phường Trà Lý","Xã Thái Thụy","Xã Tây Thụy Anh","Xã Bắc Thụy Anh","Xã Đông Thụy Anh","Xã Thụy Anh","Xã Nam Thụy Anh","Xã Bắc Thái Ninh","Xã Tây Thái Ninh","Xã Thái Ninh","Xã Đông Thái Ninh","Xã Nam Thái Ninh","Xã Tiền Hải","Xã Đông Tiền Hải","Xã Đồng Châu","Xã Ái Quốc","Xã Tây Tiền Hải","Xã Nam Cường","Xã Nam Tiền Hải","Xã Hưng Phú","Xã Kiến Xương","Xã Trà Giang","Xã Bình Nguyên","Xã Lê Lợi","Xã Quang Lịch","Xã Vũ Quý","Xã Hồng Vũ","Xã Bình Thanh","Xã Bình Định","Xã Vũ Thư","Xã Vạn Xuân","Xã Thư Trì","Phường Thái Bình","Xã Tân Thuận","Xã Thư Vũ","Xã Vũ Tiên"],"17":["Phường Phủ Lý","Phường Phù Vân","Phường Châu Sơn","Phường Duy Tiên","Phường Duy Tân","Phường Duy Hà","Phường Đồng Văn","Phường Tiên Sơn","Phường Hà Nam","Phường Kim Bảng","Phường Lê Hồ","Phường Nguyễn Uý","Phường Kim Thanh","Phường Tam Chúc","Phường Lý Thường Kiệt","Phường Liêm Tuyền","Xã Liêm Hà","Xã Tân Thanh","Xã Thanh Bình","Xã Thanh Lâm","Xã Thanh Liêm","Xã Bình Mỹ","Xã Bình Lục","Xã Bình Giang","Xã Bình An","Xã Bình Sơn","Xã Lý Nhân","Xã Bắc Lý","Xã Nam Xang","Xã Trần Thương","Xã Vĩnh Trụ","Xã Nhân Hà","Xã Nam Lý","Phường Nam Định","Phường Thiên Trường","Phường Đông A","Phường Thành Nam","Phường Mỹ Lộc","Xã Vụ Bản","Xã Minh Tân","Xã Hiển Khánh","Phường Trường Thi","Xã Liên Minh","Xã Ý Yên","Xã Tân Minh","Xã Phong Doanh","Xã Vũ Dương","Xã Vạn Thắng","Xã Yên Cường","Xã Yên Đồng","Xã Nghĩa Hưng","Xã Rạng Đông","Xã Đồng Thịnh","Xã Nghĩa Sơn","Xã Hồng Phong","Xã Quỹ Nhất","Xã Nghĩa Lâm","Xã Nam Trực","Phường Vị Khê","Phường Hồng Quang","Xã Nam Hồng","Xã Nam Ninh","Xã Nam Minh","Xã Nam Đồng","Xã Cổ Lễ","Xã Ninh Giang","Xã Trực Ninh","Xã Cát Thành","Xã Quang Hưng","Xã Minh Thái","Xã Ninh Cường","Xã Xuân Trường","Xã Xuân Hồng","Xã Xuân Giang","Xã Xuân Hưng","Xã Giao Minh","Xã Giao Thuỷ","Xã Giao Hưng","Xã Giao Hoà","Xã Giao Bình","Xã Giao Phúc","Xã Giao Ninh","Xã Hải Hậu","Xã Hải Tiến","Xã Hải Thịnh","Xã Hải Anh","Xã Hải Hưng","Xã Hải An","Xã Hải Quang","Xã Hải Xuân","Phường Hoa Lư","Phường Nam Hoa Lư","Phường Tam Điệp","Phường Trung Sơn","Phường Yên Sơn","Xã Gia Lâm","Xã Gia Tường","Xã Cúc Phương","Xã Phú Sơn","Xã Nho Quan","Xã Thanh Sơn","Xã Quỳnh Lưu","Xã Phú Long","Xã Gia Viễn","Xã Gia Hưng","Xã Gia Vân","Xã Gia Trấn","Xã Đại Hoàng","Xã Gia Phong","Phường Tây Hoa Lư","Xã Yên Khánh","Xã Khánh Thiện","Phường Đông Hoa Lư","Xã Khánh Trung","Xã Khánh Nhạc","Xã Khánh Hội","Xã Phát Diệm","Xã Bình Minh","Xã Kim Sơn","Xã Quang Thiện","Xã Chất Bình","Xã Lai Thành","Xã Định Hóa","Xã Kim Đông","Xã Yên Mô","Phường Yên Thắng","Xã Yên Từ","Xã Yên Mạc","Xã Đồng Thái"],"19":["Phường Thục Phán","Phường Nùng Trí Cao","Phường Tân Giang","Xã Bảo Lâm","Xã Lý Bôn","Xã Nam Quang","Xã Quảng Lâm","Xã Yên Thổ","Xã Bảo Lạc","Xã Cốc Pàng","Xã Cô Ba","Xã Khánh Xuân","Xã Xuân Trường","Xã Hưng Đạo","Xã Huy Giáp","Xã Sơn Lộ","Xã Thông Nông","Xã Cần Yên","Xã Thanh Long","Xã Trường Hà","Xã Lũng Nặm","Xã Tổng Cọt","Xã Hà Quảng","Xã Trà Lĩnh","Xã Quang Hán","Xã Quang Trung","Xã Trùng Khánh","Xã Đình Phong","Xã Đàm Thủy","Xã Đoài Dương","Xã Lý Quốc","Xã Quang Long","Xã Hạ Lang","Xã Vinh Quý","Xã Quảng Uyên","Xã Độc Lập","Xã Hạnh Phúc","Xã Bế Văn Đàn","Xã Phục Hòa","Xã Hòa An","Xã Nam Tuấn","Xã Nguyễn Huệ","Xã Bạch Đằng","Xã Nguyên Bình","Xã Tĩnh Túc","Xã Ca Thành","Xã Minh Tâm","Xã Phan Thanh","Xã Tam Kim","Xã Thành Công","Xã Đông Khê","Xã Canh Tân","Xã Kim Đồng","Xã Minh Khai","Xã Thạch An","Xã Đức Long"],"20":["Phường Lào Cai","Phường Cam Đường","Xã Hợp Thành","Xã Bát Xát","Xã A Mú Sung","Xã Trịnh Tường","Xã Y Tý","Xã Dền Sáng","Xã Bản Xèo","Xã Mường Hum","Xã Cốc San","Xã Pha Long","Xã Mường Khương","Xã Cao Sơn","Xã Bản Lầu","Xã Si Ma Cai","Xã Sín Chéng","Xã Bắc Hà","Xã Tả Củ Tỷ","Xã Lùng Phình","Xã Bản Liền","Xã Bảo Nhai","Xã Cốc Lầu","Xã Phong Hải","Xã Bảo Thắng","Xã Tằng Loỏng","Xã Gia Phú","Xã Xuân Quang","Xã Bảo Yên","Xã Nghĩa Đô","Xã Xuân Hòa","Xã Thượng Hà","Xã Bảo Hà","Xã Phúc Khánh","Xã Ngũ Chỉ Sơn","Phường Sa Pa","Xã Tả Phìn","Xã Tả Van","Xã Mường Bo","Xã Bản Hồ","Xã Võ Lao","Xã Nậm Chày","Xã Văn Bàn","Xã Nậm Xé","Xã Chiềng Ken","Xã Khánh Yên","Xã Dương Quỳ","Xã Minh Lương","Phường Yên Bái","Phường Nam Cường","Phường Văn Phú","Phường Nghĩa Lộ","Xã Lục Yên","Xã Lâm Thượng","Xã Tân Lĩnh","Xã Khánh Hòa","Xã Mường Lai","Xã Phúc Lợi","Xã Mậu A","Xã Lâm Giang","Xã Châu Quế","Xã Đông Cuông","Xã Phong Dụ Hạ","Xã Phong Dụ Thượng","Xã Tân Hợp","Xã Xuân Ái","Xã Mỏ Vàng","Xã Mù Cang Chải","Xã Nậm Có","Xã Khao Mang","Xã Lao Chải","Xã Chế Tạo","Xã Púng Luông","Xã Trấn Yên","Xã Quy Mông","Xã Lương Thịnh","Phường Âu Lâu","Xã Việt Hồng","Xã Hưng Khánh","Xã Hạnh Phúc","Xã Tà Xi Láng","Xã Trạm Tấu","Xã Phình Hồ","Xã Tú Lệ","Xã Gia Hội","Xã Sơn Lương","Xã Liên Sơn","Phường Trung Tâm","Xã Văn Chấn","Phường Cầu Thia","Xã Cát Thịnh","Xã Chấn Thịnh","Xã Thượng Bằng La","Xã Nghĩa Tâm","Xã Yên Bình","Xã Thác Bà","Xã Cảm Nhân","Xã Yên Thành","Xã Bảo Ái"],"22":["Phường Đông Kinh","Phường Lương Văn Tri","Phường Tam Thanh","Xã Đoàn Kết","Xã Quốc Khánh","Xã Tân Tiến","Xã Kháng Chiến","Xã Thất Khê","Xã Tràng Định","Xã Quốc Việt","Xã Hoa Thám","Xã Quý Hòa","Xã Hồng Phong","Xã Thiện Hòa","Xã Thiện Thuật","Xã Thiện Long","Xã Bình Gia","Xã Tân Văn","Xã Na Sầm","Xã Thụy Hùng","Xã Hội Hoan","Xã Văn Lãng","Xã Hoàng Văn Thụ","Xã Đồng Đăng","Phường Kỳ Lừa","Xã Ba Sơn","Xã Cao Lộc","Xã Công Sơn","Xã Văn Quan","Xã Điềm He","Xã Khánh Khê","Xã Yên Phúc","Xã Tri Lễ","Xã Tân Đoàn","xã Bắc Sơn","Xã Tân Tri","Xã Hưng Vũ","Xã Vũ Lễ","Xã Vũ Lăng","Xã Nhất Hòa","Xã Hữu Lũng","Xã Yên Bình","Xã Hữu Liên","Xã Vân Nham","Xã Cai Kinh","Xã Thiện Tân","Xã Tân Thành","Xã Tuấn Sơn","Xã Chi Lăng","Xã Bằng Mạc","Xã Chiến Thắng","Xã Nhân Lý","Xã Vạn Linh","Xã Quan Sơn","Xã Na Dương","Xã Lộc Bình","Xã Mẫu Sơn","Xã Khuất Xá","Xã Thống Nhất","Xã Lợi Bác","Xã Xuân Dương","Xã Đình Lập","Xã Thái Bình","Xã Kiên Mộc","Xã Châu Sơn"],"23":["Phường Hà Giang 2","Phường Hà Giang 1","Xã Ngọc Đường","Xã Phú Linh","Xã Lũng Cú","Xã Đồng Văn","Xã Sà Phìn","Xã Phố Bảng","Xã Lũng Phìn","Xã Mèo Vạc","Xã Sơn Vĩ","Xã Sủng Máng","Xã Khâu Vai","Xã Tát Ngà","Xã Niêm Sơn","Xã Yên Minh","Xã Thắng Mố","Xã Bạch Đích","Xã Mậu Duệ","Xã Ngọc Long","Xã Đường Thượng","Xã Du Già","Xã Quản Bạ","Xã Cán Tỷ","Xã Nghĩa Thuận","Xã Tùng Vài","Xã Lùng Tám","Xã Vị Xuyên","Xã Minh Tân","Xã Thuận Hoà","Xã Tùng Bá","Xã Thanh Thủy","Xã Lao Chải","Xã Cao Bồ","Xã Thượng Sơn","Xã Việt Lâm","Xã Linh Hồ","Xã Bạch Ngọc","Xã Minh Sơn","Xã Giáp Trung","Xã Bắc Mê","Xã Minh Ngọc","Xã Yên Cường","Xã Đường Hồng","Xã Hoàng Su Phì","Xã Bản Máy","Xã Thàng Tín","Xã Tân Tiến","Xã Pờ Ly Ngài","Xã Nậm Dịch","Xã Hồ Thầu","Xã Thông Nguyên","Xã Pà Vầy Sủ","Xã Xín Mần","Xã Trung Thịnh","Xã Nấm Dẩn","Xã Quảng Nguyên","Xã Khuôn Lùng","Xã Bắc Quang","Xã Vĩnh Tuy","Xã Đồng Tâm","Xã Tân Quang","Xã Bằng Hành","Xã Liên Hiệp","Xã Hùng An","Xã Đồng Yên","Xã Tiên Nguyên","Xã Yên Thành","Xã Quang Bình","Xã Tân Trịnh","Xã Bằng Lang","Xã Xuân Giang","Xã Tiên Yên","Phường Nông Tiến","Phường Minh Xuân","Xã Nà Hang","Xã Thượng Nông","Xã Côn Lôn","Xã Yên Hoa","Xã Hồng Thái","Xã Lâm Bình","Xã Thượng Lâm","Xã Chiêm Hoá","Xã Bình An","Xã Minh Quang","Xã Trung Hà","Xã Tân Mỹ","Xã Yên Lập","Xã Tân An","Xã Kiên Đài","Xã Kim Bình","Xã Hoà An","Xã Tri Phú","Xã Yên Nguyên","Xã Hàm Yên","Xã Bạch Xa","Xã Phù Lưu","Xã Yên Phú","Xã Bình Xa","Xã Thái Sơn","Xã Thái Hoà","Xã Hùng Đức","Xã Lực Hành","Xã Kiến Thiết","Xã Xuân Vân","Xã Hùng Lợi","Xã Trung Sơn","Xã Tân Long","Xã Yên Sơn","Xã Thái Bình","Phường Mỹ Lâm","Phường An Tường","Phường Bình Thuận","Xã Nhữ Khê","Xã Sơn Dương","Xã Tân Trào","Xã Bình Ca","Xã Minh Thanh","Xã Đông Thọ","Xã Tân Thanh","Xã Hồng Sơn","Xã Phú Lương","Xã Sơn Thuỷ","Xã Trường Sinh"],"25":["Phường Đức Xuân","Phường Bắc Kạn","Xã Phong Quang","Xã Bằng Thành","Xã Cao Minh","Xã Nghiên Loan","Xã Phúc Lộc","Xã Ba Bể","Xã Chợ Rã","Xã Thượng Minh","Xã Đồng Phúc","Xã Nà Phặc","Xã Bằng Vân","Xã Ngân Sơn","Xã Thượng Quan","Xã Hiệp Lực","Xã Phủ Thông","Xã Vĩnh Thông","Xã Cẩm Giàng","Xã Bạch Thông","Xã Chợ Đồn","Xã Nam Cường","Xã Quảng Bạch","Xã Yên Thịnh","Xã Nghĩa Tá","Xã Yên Phong","Xã Chợ Mới","Xã Thanh Mai","Xã Tân Kỳ","Xã Thanh Thịnh","Xã Yên Bình","Xã Văn Lang","Xã Cường Lợi","Xã Na Rì","Xã Trần Phú","Xã Côn Minh","Xã Xuân Dương","Phường Phan Đình Phùng","Phường Quyết Thắng","Phường Gia Sàng","Phường Quan Triều","Xã Đại Phúc","Phường Tích Lương","Xã Tân Cương","Phường Sông Công","Phường Bách Quang","Phường Bá Xuyên","Xã Lam Vỹ","Xã Kim Phượng","Xã Phượng Tiến","Xã Định Hóa","Xã Trung Hội","Xã Bình Yên","Xã Phú Đình","Xã Bình Thành","Xã Phú Lương","Xã Yên Trạch","Xã Hợp Thành","Xã Vô Tranh","Xã Trại Cau","Xã Văn Lăng","Xã Quang Sơn","Xã Văn Hán","Xã Đồng Hỷ","Xã Nam Hòa","Phường Linh Sơn","Xã Võ Nhai","Xã Sảng Mộc","Xã Nghinh Tường","Xã Thần Sa","Xã La Hiên","Xã Tràng Xá","Xã Dân Tiến","Xã Phú Xuyên","Xã Đức Lương","Xã Phú Lạc","Xã Phú Thịnh","Xã An Khánh","Xã La Bằng","Xã Đại Từ","Xã Vạn Phú","Xã Quân Chu","Phường Phúc Thuận","Phường Phổ Yên","Xã Thành Công","Phường Vạn Xuân","Phường Trung Thành","Xã Phú Bình","Xã Tân Khánh","Xã Tân Thành","Xã Điềm Thụy","Xã Kha Sơn"],"26":["Phường Tân Hòa","Phường Hòa Bình","Phường Thống Nhất","Xã Đà Bắc","Xã Đức Nhàn","Xã Tân Pheo","Xã Quy Đức","Xã Cao Sơn","Xã Tiền Phong","Phường Kỳ Sơn","Xã Thịnh Minh","Xã Lương Sơn","Xã Liên Sơn","Xã Kim Bôi","Xã Nật Sơn","Xã Mường Động","Xã Cao Dương","Xã Hợp Kim","Xã Dũng Tiến","Xã Cao Phong","Xã Thung Nai","Xã Mường Thàng","Xã Tân Lạc","Xã Mường Hoa","Xã Vân Sơn","Xã Mường Bi","Xã Toàn Thắng","Xã Mai Châu","Xã Tân Mai","Xã Pà Cò","Xã Bao La","Xã Mai Hạ","Xã Lạc Sơn","Xã Mường Vang","Xã Nhân Nghĩa","Xã Thượng Cốc","Xã Yên Phú","Xã Quyết Thắng","Xã Ngọc Sơn","Xã Đại Đồng","Xã Yên Thủy","Xã Lạc Lương","Xã Yên Trị","Xã Lạc Thủy","Xã An Nghĩa","Xã An Bình","Phường Nông Trang","Phường Việt Trì","Phường Thanh Miếu","Phường Vân Phú","Phường Phú Thọ","Phường Âu Cơ","Phường Phong Châu","Xã Đoan Hùng","Xã Bằng Luân","Xã Chí Đám","Xã Tây Cốc","Xã Chân Mộng","Xã Hạ Hòa","Xã Đan Thượng","Xã Hiền Lương","Xã Yên Kỳ","Xã Văn Lang","Xã Vĩnh Chân","Xã Thanh Ba","Xã Quảng Yên","Xã Hoàng Cương","Xã Đông Thành","Xã Chí Tiên","Xã Liên Minh","Xã Phù Ninh","Xã Phú Mỹ","Xã Trạm Thản","Xã Dân Chủ","Xã Bình Phú","Xã Yên Lập","Xã Sơn Lương","Xã Xuân Viên","Xã Trung Sơn","Xã Thượng Long","Xã Minh Hòa","Xã Cẩm Khê","Xã Tiên Lương","Xã Vân Bán","Xã Phú Khê","Xã Hùng Việt","Xã Đồng Lương","Xã Tam Nông","Xã Hiền Quan","Xã Vạn Xuân","Xã Thọ Văn","Xã Lâm Thao","Xã Xuân Lũng","Xã Hy Cương","Xã Phùng Nguyên","Xã Bản Nguyên","Xã Thanh Sơn","Xã Thu Cúc","Xã Lai Đồng","Xã Tân Sơn","Xã Võ Miếu","Xã Xuân Đài","Xã Minh Đài","Xã Văn Miếu","Xã Cự Đồng","Xã Long Cốc","Xã Hương Cần","Xã Khả Cửu","Xã Yên Sơn","Xã Đào Xá","Xã Thanh Thủy","Xã Tu Vũ","Phường Vĩnh Yên","Phường Vĩnh Phúc","Phường Phúc Yên","Phường Xuân Hòa","Xã Lập Thạch","Xã Hợp Lý","Xã Yên Lãng","Xã Hải Lựu","Xã Thái Hòa","Xã Liên Hòa","Xã Tam Sơn","Xã Tiên Lữ","Xã Sông Lô","Xã Sơn Đông","Xã Tam Dương","Xã Tam Dương Bắc","Xã Hoàng An","Xã Hội Thịnh","Xã Tam Đảo","Xã Đạo Trù","Xã Đại Đình","Xã Bình Nguyên","Xã Bình Tuyền","Xã Bình Xuyên","Xã Xuân Lãng","Xã Yên Lạc","Xã Tề Lỗ","Xã Tam Hồng","Xã Nguyệt Đức","Xã Liên Châu","Xã Vĩnh Tường","Xã Vĩnh An","Xã Vĩnh Hưng","Xã Vĩnh Thành","Xã Thổ Tang","Xã Vĩnh Phú"],"28":["Phường Hà Tu","Phường Cao Xanh","Phường Việt Hưng","Phường Bãi Cháy","Phường Hà Lầm","Phường Hồng Gai","Phường Hạ Long","Phường Tuần Châu","Phường Móng Cái 2","Phường Móng Cái 1","Xã Hải Sơn","Xã Hải Ninh","Phường Móng Cái 3","Xã Vĩnh Thực","Phường Mông Dương","Phường Quang Hanh","Phường Cửa Ông","Phường Cẩm Phả","Xã Hải Hòa","Phường Uông Bí","Phường Vàng Danh","Phường Yên Tử","Xã Bình Liêu","Xã Hoành Mô","Xã Lục Hồn","Xã Tiên Yên","Xã Điền Xá","Xã Đông Ngũ","Xã Hải Lạng","Xã Đầm Hà","Xã Quảng Tân","Xã Quảng Hà","Xã Quảng Đức","Xã Đường Hoa","Xã Cái Chiên","Xã Ba Chẽ","Xã Kỳ Thượng","Xã Lương Minh","Đặc khu Vân Đồn","Phường Hoành Bồ","Xã Quảng La","Xã Thống Nhất","Phường Mạo Khê","Phường Bình Khê","Phường An Sinh","Phường Đông Triều","Phường Hoàng Quế","Phường Quảng Yên","Phường Đông Mai","Phường Hiệp Hòa","Phường Hà An","Phường Liên Hòa","Phường Phong Cốc","Đặc khu Cô Tô"],"29":["Phường Đoàn Kết","Xã Bình Lư","Xã Sin Suối Hồ","Xã Tả Lèng","Phường Tân Phong","Xã Bản Bo","Xã Khun Há","Xã Bum Tở","Xã Nậm Hàng","Xã Thu Lũm","Xã Pa Ủ","Xã Mường Tè","Xã Mù Cả","Xã Hua Bum","Xã Tà Tổng","Xã Bum Nưa","Xã Mường Mô","Xã Sìn Hồ","Xã Lê Lợi","Xã Pa Tần","Xã Hồng Thu","Xã Nậm Tăm","Xã Tủa Sín Chải","Xã Pu Sam Cáp","Xã Nậm Mạ","Xã Nậm Cuổi","Xã Phong Thổ","Xã Sì Lở Lầu","Xã Dào San","Xã Khổng Lào","Xã Than Uyên","Xã Tân Uyên","Xã Mường Khoa","Xã Nậm Sỏ","Xã Pắc Ta","Xã Mường Than","Xã Mường Kim","Xã Khoen On"],"30":["Phường Tô Hiệu","Phường Chiềng An","Phường Chiềng Cơi","Phường Chiềng Sinh","Xã Mường Chiên","Xã Mường Giôn","Xã Quỳnh Nhai","Xã Mường Sại","Xã Thuận Châu","Xã Bình Thuận","Xã Mường É","Xã Chiềng La","Xã Mường Khiêng","Xã Mường Bám","Xã Long Hẹ","Xã Co Mạ","Xã Nậm Lầu","Xã Muổi Nọi","Xã Mường La","Xã Chiềng Lao","Xã Ngọc Chiến","Xã Mường Bú","Xã Chiềng Hoa","Xã Bắc Yên","Xã Xím Vàng","Xã Tà Xùa","Xã Pắc Ngà","Xã Tạ Khoa","Xã Chiềng Sại","Xã Suối Tọ","Xã Mường Cơi","Xã Phù Yên","Xã Gia Phù","Xã Mường Bang","Xã Tường Hạ","Xã Kim Bon","Xã Tân Phong","Phường Mộc Sơn","Phường Mộc Châu","Phường Thảo Nguyên","Xã Chiềng Sơn","Xã Tân Yên","Xã Đoàn Kết","Xã Song Khủa","Xã Tô Múa","Phường Vân Sơn","Xã Lóng Sập","Xã Vân Hồ","Xã Xuân Nha","Xã Yên Châu","Xã Chiềng Hặc","Xã Yên Sơn","Xã Lóng Phiêng","Xã Phiêng Khoài","Xã Mai Sơn","Xã Chiềng Sung","Xã Mường Chanh","Xã Chiềng Mung","Xã Chiềng Mai","Xã Tà Hộc","Xã Phiêng Cằm","Xã Phiêng Pằn","Xã Sông Mã","Xã Bó Sinh","Xã Mường Lầm","Xã Nậm Ty","Xã Chiềng Sơ","Xã Chiềng Khoong","Xã Huổi Một","Xã Mường Hung","Xã Chiềng Khương","Xã Púng Bánh","Xã Sốp Cộp","Xã Mường Lèo","Xã Mường Lạn"],"32":["Phường Hàm Rồng","Phường Hạc Thành","Phường Bỉm Sơn","Phường Quang Trung","Xã Mường Lát","Xã Tam Chung","Xã Mường Lý","Xã Trung Lý","Xã Quang Chiểu","Xã Pù Nhi","Xã Nhi Sơn","Xã Mường Chanh","Xã Hồi Xuân","Xã Trung Thành","Xã Trung Sơn","Xã Phú Lệ","Xã Phú Xuân","Xã Hiền Kiệt","Xã Nam Xuân","Xã Thiên Phủ","Xã Bá Thước","Xã Điền Quang","Xã Điền Lư","Xã Quý Lương","Xã Pù Luông","Xã Cổ Lũng","Xã Văn Nho","Xã Thiết Ống","Xã Trung Hạ","Xã Tam Thanh","Xã Sơn Thủy","Xã Na Mèo","Xã Quan Sơn","Xã Tam Lư","Xã Sơn Điện","Xã Mường Mìn","Xã Yên Khương","Xã Yên Thắng","Xã Giao An","Xã Văn Phú","Xã Linh Sơn","Xã Đồng Lương","Xã Ngọc Lặc","Xã Thạch Lập","Xã Ngọc Liên","Xã Nguyệt Ấn","Xã Kiên Thọ","Xã Minh Sơn","Xã Cẩm Thủy","Xã Cẩm Thạch","Xã Cẩm Tú","Xã Cẩm Vân","Xã Cẩm Tân","Xã Kim Tân","Xã Vân Du","Xã Thạch Quảng","Xã Thạch Bình","Xã Thành Vinh","Xã Ngọc Trạo","Xã Hà Trung","Xã Hà Long","Xã Hoạt Giang","Xã Lĩnh Toại","Xã Tống Sơn","Xã Vĩnh Lộc","Xã Tây Đô","Xã Biện Thượng","Xã Yên Phú","Xã Quý Lộc","Xã Yên Trường","Xã Yên Ninh","Xã Định Hòa","Xã Định Tân","Xã Yên Định","Xã Thọ Xuân","Xã Thọ Long","Xã Xuân Hòa","Xã Lam Sơn","Xã Sao Vàng","Xã Thọ Lập","Xã Xuân Tín","Xã Xuân Lập","Xã Bát Mọt","Xã Yên Nhân","Xã Vạn Xuân","Xã Lương Sơn","Xã Luận Thành","Xã Thắng Lộc","Xã Thường Xuân","Xã Xuân Chinh","Xã Tân Thành","Xã Triệu Sơn","Xã Thọ Bình","Xã Hợp Tiến","Xã Tân Ninh","Xã Đồng Tiến","Xã Thọ Ngọc","Xã Thọ Phú","Xã An Nông","Xã Thiệu Hóa","Xã Thiệu Tiến","Xã Thiệu Quang","Xã Thiệu Toán","Xã Thiệu Trung","Phường Đông Tiến","Xã Hoằng Hóa","Xã Hoằng Giang","Xã Hoằng Phú","Xã Hoằng Sơn","Phường Nguyệt Viên","Xã Hoằng Lộc","Xã Hoằng Châu","Xã Hoằng Tiến","Xã Hoằng Thanh","Xã Hậu Lộc","Xã Triệu Lộc","Xã Đông Thành","Xã Hoa Lộc","Xã Vạn Lộc","Xã Nga Sơn","Xã Tân Tiến","Xã Nga Thắng","Xã Hồ Vương","Xã Nga An","Xã Ba Đình","Xã Như Xuân","Xã Xuân Bình","Xã Hóa Quỳ","Xã Thanh Phong","Xã Thanh Quân","Xã Thượng Ninh","Xã Như Thanh","Xã Xuân Du","Xã Mậu Lâm","Xã Xuân Thái","Xã Yên Thọ","Xã Thanh Kỳ","Xã Nông Cống","Xã Trung Chính","Xã Thắng Lợi","Xã Thăng Bình","Xã Trường Văn","Xã Tượng Lĩnh","Xã Công Chính","Phường Đông Sơn","Phường Đông Quang","Xã Lưu Vệ","Xã Quảng Yên","Xã Quảng Chính","Xã Quảng Ngọc","Phường Nam Sầm Sơn","Phường Quảng Phú","Phường Sầm Sơn","Xã Quảng Ninh","Xã Quảng Bình","Xã Tiên Trang","Phường Tĩnh Gia","Phường Ngọc Sơn","Xã Các Sơn","Phường Tân Dân","Phường Hải Lĩnh","Phường Đào Duy Từ","Phường Trúc Lâm","Xã Trường Lâm","Phường Hải Bình","Phường Nghi Sơn"],"33":["Phường Thành Vinh","Phường Trường Vinh","Phường Vinh Phú","Phường Vinh Lộc","Phường Cửa Lò","Xã Quế Phong","Xã Thông Thụ","Xã Tiền Phong","Xã Tri Lễ","Xã Mường Quàng","Xã Quỳ Châu","Xã Châu Tiến","Xã Hùng Chân","Xã Châu Bình","Xã Mường Xén","Xã Mỹ Lý","Xã Bắc Lý","Xã Keng Đu","Xã Huồi Tụ","Xã Mường Lống","Xã Na Loi","Xã Nậm Cắn","Xã Hữu Kiệm","Xã Chiêu Lưu","Xã Mường Típ","Xã Na Ngoi","Xã Tương Dương","Xã Nhôn Mai","Xã Hữu Khuông","Xã Nga My","Xã Lượng Minh","Xã Yên Hòa","Xã Yên Na","Xã Tam Quang","Xã Tam Thái","Phường Thái Hòa","Xã Nghĩa Đàn","Xã Nghĩa Lâm","Xã Nghĩa Thọ","Xã Nghĩa Hưng","Xã Nghĩa Mai","Phường Tây Hiếu","Xã Đông Hiếu","Xã Nghĩa Lộc","Xã Nghĩa Khánh","Xã Quỳ Hợp","Xã Châu Hồng","Xã Châu Lộc","Xã Tam Hợp","Xã Minh Hợp","Xã Mường Ham","Xã Mường Chọng","Phường Hoàng Mai","Phường Quỳnh Mai","Phường Tân Mai","Xã Quỳnh Văn","Xã Quỳnh Tam","Xã Quỳnh Sơn","Xã Quỳnh Anh","Xã Quỳnh Lưu","Xã Quỳnh Phú","Xã Quỳnh Thắng","Xã Bình Chuẩn","Xã Mậu Thạch","Xã Cam Phục","Xã Châu Khê","Xã Con Cuông","Xã Môn Sơn","Xã Tân Kỳ","Xã Tân Phú","Xã Giai Xuân","Xã Nghĩa Đồng","Xã Tiên Đồng","Xã Tân An","Xã Nghĩa Hành","Xã Anh Sơn","Xã Thành Bình Thọ","Xã Nhân Hòa","Xã Vĩnh Tường","Xã Anh Sơn Đông","Xã Yên Xuân","Xã Hùng Châu","Xã Đức Châu","Xã Hải Châu","Xã Quảng Châu","Xã Diễn Châu","Xã Minh Châu","Xã An Châu","Xã Tân Châu","Xã Yên Thành","Xã Bình Minh","Xã Quang Đồng","Xã Giai Lạc","Xã Đông Thành","Xã Vân Du","Xã Quan Thành","Xã Hợp Minh","Xã Vân Tụ","Xã Bạch Ngọc","Xã Lương Sơn","Xã Đô Lương","Xã Văn Hiến","Xã Thuần Trung","Xã Bạch Hà","Xã Đại Đồng","Xã Hạnh Lâm","Xã Cát Ngạn","Xã Tam Đồng","Xã Sơn Lâm","Xã Hoa Quân","Xã Xuân Lâm","Xã Kim Bảng","Xã Bích Hào","Xã Nghi Lộc","Xã Hải Lộc","Xã Thần Lĩnh","Xã Văn Kiều","Xã Phúc Lộc","Xã Trung Lộc","Xã Đông Lộc","Phường Vinh Hưng","Xã Nam Đàn","Xã Đại Huệ","Xã Vạn An","Xã Kim Liên","Xã Thiên Nhẫn","Xã Hưng Nguyên","Xã Yên Trung","Xã Hưng Nguyên Nam","Xã Lam Thành"],"34":["Phường Thành Sen","Phường Trần Phú","Phường Bắc Hồng Lĩnh","Phường Nam Hồng Lĩnh","Xã Hương Sơn","Xã Sơn Hồng","Xã Sơn Tiến","Xã Sơn Tây","Xã Sơn Giang","Xã Sơn Kim 1","Xã Sơn Kim 2","Xã Tứ Mỹ","Xã Kim Hoa","Xã Đức Thọ","Xã Đức Minh","Xã Đức Quang","Xã Đức Thịnh","Xã Đức Đồng","Xã Vũ Quang","Xã Mai Hoa","Xã Thượng Đức","Xã Nghi Xuân","Xã Đan Hải","Xã Tiên Điền","Xã Cổ Đạm","Xã Can Lộc","Xã Hồng Lộc","Xã Tùng Lộc","Xã Trường Lưu","Xã Gia Hanh","Xã Xuân Lộc","Xã Đồng Lộc","Xã Hương Khê","Xã Hà Linh","Xã Hương Bình","Xã Hương Phố","Xã Hương Xuân","Xã Phúc Trạch","Xã Hương Đô","Xã Thạch Hà","Xã Lộc Hà","Xã Mai Phụ","Xã Đông Kinh","Xã Việt Xuyên","Xã Thạch Khê","Xã Đồng Tiến","Xã Thạch Lạc","Xã Toàn Lưu","Phường Hà Huy Tập","Xã Thạch Xuân","Xã Cẩm Xuyên","Xã Thiên Cầm","Xã Yên Hòa","Xã Cẩm Bình","Xã Cẩm Hưng","Xã Cẩm Duệ","Xã Cẩm Trung","Xã Cẩm Lạc","Phường Sông Trí","Xã Kỳ Xuân","Xã Kỳ Anh","Phường Hải Ninh","Xã Kỳ Văn","Xã Kỳ Khang","Xã Kỳ Hoa","Phường Vũng Áng","Phường Hoành Sơn","Xã Kỳ Lạc","Xã Kỳ Thượng"],"36":["Phường Đồng Thuận","Phường Đồng Sơn","Phường Đồng Hới","Xã Minh Hóa","Xã Dân Hóa","Xã Tân Thành","Xã Kim Điền","Xã Kim Phú","Xã Đồng Lê","Xã Tuyên Sơn","Xã Tuyên Lâm","Xã Tuyên Phú","Xã Tuyên Bình","Xã Tuyên Hóa","Phường Ba Đồn","Xã Phú Trạch","Xã Trung Thuần","Xã Hòa Trạch","Xã Tân Gianh","Xã Quảng Trạch","Phường Bắc Gianh","Xã Nam Ba Đồn","Xã Nam Gianh","Xã Hoàn Lão","Xã Bắc Trạch","Xã Phong Nha","Xã Bố Trạch","Xã Thượng Trạch","Xã Đông Trạch","Xã Nam Trạch","Xã Trường Sơn","Xã Quảng Ninh","Xã Ninh Châu","Xã Trường Ninh","Xã Lệ Ninh","Xã Lệ Thủy","Xã Cam Hồng","Xã Sen Ngư","Xã Tân Mỹ","Xã Trường Phú","Xã Kim Ngân","Phường Đông Hà","Phường Nam Đông Hà","Phường Quảng Trị","Xã Vĩnh Linh","Xã Bến Quan","Xã Vĩnh Hoàng","Xã Vĩnh Thủy","Xã Cửa Tùng","Xã Khe Sanh","Xã Lao Bảo","Xã Hướng Lập","Xã Hướng Phùng","Xã Tân Lập","Xã A Dơi","Xã Lìa","Xã Gio Linh","Xã Cửa Việt","Xã Bến Hải","Xã Cồn Tiên","Xã Hướng Hiệp","Xã Đakrông","Xã Ba Lòng","Xã Tà Rụt","Xã La Lay","Xã Cam Lộ","Xã Hiếu Giang","Xã Triệu Phong","Xã Nam Cửa Việt","Xã Triệu Bình","Xã Triệu Cơ","Xã Ái Tử","Xã Diên Sanh","Xã Vĩnh Định","Xã Hải Lăng","Xã Nam Hải Lăng","Xã Mỹ Thủy","Đặc khu Cồn Cỏ"],"37":["Phường Phú Xuân","Phường Kim Long","Phường Vỹ Dạ","Phường Thuận Hóa","Phường Hương An","Phường Thủy Xuân","Phường An Cựu","Phường Phong Điền","Phường Phong Phú","Phường Phong Dinh","Phường Phong Thái","Xã Quảng Điền","Phường Phong Quảng","Xã Đan Điền","Phường Thuận An","Phường Dương Nỗ","Xã Phú Hồ","Phường Mỹ Thượng","Xã Phú Vang","Xã Phú Vinh","Phường Phú Bài","Phường Thanh Thủy","Phường Hương Thủy","Phường Hương Trà","Phường Hóa Châu","Phường Kim Trà","Xã Bình Điền","Xã A Lưới 2","Xã A Lưới 5","Xã A Lưới 1","Xã A Lưới 3","Xã A Lưới 4","Xã Phú Lộc","Xã Vinh Lộc","Xã Hưng Lộc","Xã Chân Mây - Lăng Cô","Xã Lộc An","Xã Khe Tre","Xã Nam Đông","Xã Long Quảng"],"39":["Phường Cẩm Thành","Phường Nghĩa Lộ","Xã An Phú","Xã Bình Sơn","Xã Vạn Tường","Xã Bình Minh","Xã Bình Chương","Xã Đông Sơn","Xã Trà Bồng","Xã Thanh Bồng","Xã Đông Trà Bồng","Xã Cà Đam","Xã Tây Trà","Xã Tây Trà Bồng","Phường Trương Quang Trọng","Xã Thọ Phong","Xã Trường Giang","Xã Ba Gia","Xã Tịnh Khê","Xã Sơn Tịnh","Xã Tư Nghĩa","Xã Vệ Giang","Xã Trà Giang","Xã Nghĩa Giang","Xã Sơn Hà","Xã Sơn Hạ","Xã Sơn Linh","Xã Sơn Thủy","Xã Sơn Kỳ","Xã Sơn Tây Thượng","Xã Sơn Tây","Xã Sơn Tây Hạ","Xã Sơn Mai","Xã Minh Long","Xã Nghĩa Hành","Xã Phước Giang","Xã Đình Cương","Xã Thiện Tín","Xã Mộ Đức","Xã Long Phụng","Xã Mỏ Cày","Xã Lân Phong","Phường Đức Phổ","Phường Trà Câu","Xã Nguyễn Nghiêm","Xã Khánh Cường","Phường Sa Huỳnh","Xã Ba Tơ","Xã Ba Vinh","Xã Ba Động","Xã Ba Dinh","Xã Đặng Thùy Trâm","Xã Ba Tô","Xã Ba Vì","Xã Ba Xa","Đặc khu Lý Sơn","Phường Đăk Cấm","Phường Kon Tum","Phường Đăk Bla","Xã Ngọk Bay","Xã Ia Chim","Xã Đăk Rơ Wa","Xã Đăk Pék","Xã Đăk Plô","Xã Xốp","Xã Ngọc Linh","Xã Đăk Long","Xã Đăk Môn","Xã Bờ Y","Xã Dục Nông","Xã Sa Loong","Xã Đăk Tô","Xã Đăk Sao","Xã Đăk Tờ Kan","Xã Tu Mơ Rông","Xã Ngọk Tụ","Xã Kon Đào","Xã Măng Ri","Xã Măng Bút","Xã Măng Đen","Xã Kon Plông","Xã Đăk Rve","Xã Đăk Kôi","Xã Kon Braih","Xã Đăk Hà","Xã Đăk Pxi","Xã Đăk Ui","Xã Đăk Mar","Xã Ngọk Réo","Xã Sa Thầy","Xã Rờ Kơi","Xã Sa Bình","Xã Ia Đal","Xã Mô Rai","Xã Ia Tơi","Xã Ya Ly"],"42":["Phường Bắc Nha Trang","Phường Nha Trang","Phường Tây Nha Trang","Phường Nam Nha Trang","Phường Bắc Cam Ranh","Phường Cam Ranh","Phường Ba Ngòi","Phường Cam Linh","Xã Cam Hiệp","Xã Cam Lâm","Xã Cam An","Xã Nam Cam Ranh","Xã Vạn Ninh","Xã Tu Bông","Xã Đại Lãnh","Xã Vạn Thắng","Xã Vạn Hưng","Phường Ninh Hòa","Xã Bắc Ninh Hòa","Xã Tây Ninh Hòa","Xã Hòa Trí","Phường Đông Ninh Hòa","Xã Tân Định","Phường Hòa Thắng","Xã Nam Ninh Hòa","Xã Khánh Vĩnh","Xã Trung Khánh Vĩnh","Xã Bắc Khánh Vĩnh","Xã Tây Khánh Vĩnh","Xã Nam Khánh Vĩnh","Xã Diên Khánh","Xã Diên Điền","Xã Diên Lâm","Xã Diên Thọ","Xã Diên Lạc","Xã Suối Hiệp","Xã Suối Dầu","Xã Khánh Sơn","Xã Tây Khánh Sơn","Xã Đông Khánh Sơn","Đặc khu Trường Sa","Phường Đô Vinh","Phường Bảo An","Phường Phan Rang","Phường Đông Hải","Xã Bác Ái Tây","Xã Bác Ái","Xã Bác Ái Đông","Xã Ninh Sơn","Xã Lâm Sơn","Xã Mỹ Sơn","Xã Anh Dũng","Phường Ninh Chử","Xã Công Hải","Xã Vĩnh Hải","Xã Thuận Bắc","Xã Ninh Hải","Xã Xuân Hải","Xã Ninh Phước","Xã Phước Hậu","Xã Phước Dinh","Xã Phước Hữu","Xã Thuận Nam","Xã Phước Hà","Xã Cà Ná"],"44":["Phường Quy Nhơn Bắc","Phường Quy Nhơn","Phường Quy Nhơn Tây","Phường Quy Nhơn Nam","Phường Quy Nhơn Đông","Xã Nhơn Châu","Xã An Lão","Xã An Vinh","Xã An Toàn","Xã An Hòa","Phường Tam Quan","Phường Bồng Sơn","Phường Hoài Nhơn Bắc","Phường Hoài Nhơn Tây","Phường Hoài Nhơn","Phường Hoài Nhơn Đông","Phường Hoài Nhơn Nam","Xã Hoài Ân","Xã Ân Hảo","Xã Vạn Đức","Xã Ân Tường","Xã Kim Sơn","Xã Phù Mỹ","Xã Bình Dương","Xã Phù Mỹ Bắc","Xã Phù Mỹ Đông","Xã Phù Mỹ Tây","Xã An Lương","Xã Phù Mỹ Nam","Xã Vĩnh Thạnh","Xã Vĩnh Sơn","Xã Vĩnh Thịnh","Xã Vĩnh Quang","Xã Tây Sơn","Xã Bình Hiệp","Xã Bình Khê","Xã Bình An","Xã Bình Phú","Xã Phù Cát","Xã Đề Gi","Xã Hội Sơn","Xã Hòa Hội","Xã Cát Tiến","Xã Xuân An","Xã Ngô Mây","Phường Bình Định","Phường An Nhơn","Phường An Nhơn Bắc","Phường An Nhơn Đông","Xã An Nhơn Tây","Phường An Nhơn Nam","Xã Tuy Phước","Xã Tuy Phước Bắc","Xã Tuy Phước Đông","Xã Tuy Phước Tây","Xã Vân Canh","Xã Canh Liên","Xã Canh Vinh","Phường Diên Hồng","Phường Pleiku","Phường Thống Nhất","Phường Hội Phú","Xã Biển Hồ","Phường An Phú","Xã Gào","Phường An Bình","Phường An Khê","Xã Cửu An","Xã Kbang","Xã Đak Rong","Xã Sơn Lang","Xã Krong","Xã Tơ Tung","Xã Kông Bơ La","Xã Đak Đoa","Xã Đak Sơmei","Xã Kon Gang","Xã Ia Băng","Xã KDang","Xã Chư Păh","Xã Ia Khươl","Xã Ia Ly","Xã Ia Phí","Xã Ia Grai","Xã Ia Hrung","Xã Ia Krái","Xã Ia O","Xã Ia Chia","Xã Mang Yang","Xã Ayun","Xã Hra","Xã Lơ Pang","Xã Kon Chiêng","Xã Kông Chro","Xã Chư Krey","Xã Ya Ma","Xã SRó","Xã Đăk Song","Xã Chơ Long","Xã Đức Cơ","Xã Ia Krêl","Xã Ia Dơk","Xã Ia Dom","Xã Ia Pnôn","Xã Ia Nan","Xã Chư Prông","Xã Bàu Cạn","Xã Ia Tôr","Xã Ia Boòng","Xã Ia Púch","Xã Ia Pia","Xã Ia Lâu","Xã Ia Mơ","Xã Chư Sê","Xã Chư Pưh","Xã Bờ Ngoong","Xã Al Bá","Xã Ia Hrú","Xã Ia Ko","Xã Ia Le","Xã Đak Pơ","Xã Ya Hội","Xã Pờ Tó","Xã Ia Pa","Xã Ia Tul","Xã Phú Thiện","Phường Ayun Pa","Xã Chư A Thai","Xã Ia Hiao","Xã Ia Rbol","Xã Ia Sao","Xã Phú Túc","Xã Ia Dreh","Xã Uar","Xã Ia Rsai"],"45":["Phường Tuy Hòa","Phường Bình Kiến","Phường Sông Cầu","Xã Xuân Lộc","Xã Xuân Cảnh","Xã Xuân Thọ","Phường Xuân Đài","Xã Đồng Xuân","Xã Xuân Lãnh","Xã Phú Mỡ","Xã Xuân Phước","Xã Tuy An Bắc","Xã Tuy An Đông","Xã Tuy An Tây","Xã Ô Loan","Xã Tuy An Nam","Xã Sơn Hòa","Xã Tây Sơn","Xã Vân Hòa","Xã Suối Trai","Xã Sông Hinh","Xã Đức Bình","Xã Ea Bá","Xã Ea Ly","Phường Phú Yên","Xã Sơn Thành","Xã Tây Hòa","Phường Đông Hòa","Phường Hòa Hiệp","Xã Hòa Thịnh","Xã Hòa Mỹ","Xã Hòa Xuân","Xã Phú Hòa 2","Xã Phú Hòa 1","Phường Tân Lập","Phường Buôn Ma Thuột","Phường Thành Nhất","Phường Tân An","Phường Ea Kao","Xã Hòa Phú","Xã Ea Drăng","Xã Ea H’Leo","Xã Ea Hiao","Xã Ea Wy","Xã Ea Khăl","Xã Ea Súp","Xã Ia Lốp","Xã Ea Rốk","Xã Ia Rvê","Xã Ea Bung","Xã Buôn Đôn","Xã Ea Wer","Xã Ea Nuôl","Xã Quảng Phú","Xã Ea Kiết","Xã Ea Tul","Xã Cư M’gar","Xã Ea M’Droh","Xã Cuôr Đăng","Phường Buôn Hồ","Xã Krông Búk","Xã Cư Pơng","Xã Pơng Drang","Xã Ea Drông","Phường Cư Bao","Xã Krông Năng","Xã Dliê Ya","Xã Tam Giang","Xã Phú Xuân","Xã Ea Kar","Xã Ea Knốp","Xã Ea Păl","Xã Ea Ô","Xã Cư Yang","Xã M’Drắk","Xã Cư Prao","Xã Ea Riêng","Xã Cư M’ta","Xã Krông Á","Xã Ea Trang","Xã Krông Bông","Xã Dang Kang","Xã Hòa Sơn","Xã Cư Pui","Xã Yang Mao","Xã Krông Pắc","Xã Ea Kly","Xã Ea Phê","Xã Ea Knuếc","Xã Tân Tiến","Xã Vụ Bổn","Xã Krông Ana","Xã Ea Ning","Xã Ea Ktur","Xã Ea Na","Xã Dray Bhăng","Xã Dur Kmăl","Xã Liên Sơn Lắk","Xã Đắk Liêng","Xã Đắk Phơi","Xã Krông Nô","Xã Nam Ka"],"46":["Phường Mũi Né","Phường Phú Thuỷ","Phường Hàm Thắng","Phường Phan Thiết","Phường Tiến Thành","Phường Bình Thuận","Xã Tuyên Quang","Xã Liên Hương","Xã Phan Rí Cửa","Xã Tuy Phong","Xã Vĩnh Hảo","Xã Bắc Bình","Xã Phan Sơn","Xã Hải Ninh","Xã Sông Lũy","Xã Lương Sơn","Xã Hồng Thái","Xã Hòa Thắng","Xã Hàm Thuận","Xã La Dạ","Xã Đông Giang","Xã Hồng Sơn","Xã Hàm Thuận Bắc","Xã Hàm Liêm","Xã Hàm Thuận Nam","Xã Hàm Thạnh","Xã Hàm Kiệm","Xã Tân Lập","Xã Tân Thành","Xã Tánh Linh","Xã Bắc Ruộng","Xã Nghị Đức","Xã Đồng Kho","Xã Suối Kiết","Xã Đức Linh","Xã Hoài Đức","Xã Nam Thành","Xã Trà Tân","Xã Tân Minh","Phường Phước Hội","Phường La Gi","Xã Hàm Tân","Xã Tân Hải","Xã Sơn Mỹ","Đặc khu Phú Quý","Phường Bắc Gia Nghĩa","Phường Nam Gia Nghĩa","Xã Quảng Sơn","Phường Đông Gia Nghĩa","Xã Quảng Hòa","Xã Quảng Khê","Xã Tà Đùng","Xã Cư Jút","Xã Đắk Wil","Xã Nam Dong","Xã Đức Lập","Xã Đắk Mil","Xã Đắk Sắk","Xã Thuận An","Xã Krông Nô","Xã Nam Đà","Xã Nâm Nung","Xã Quảng Phú","Xã Đức An","Xã Đắk Song","Xã Thuận Hạnh","Xã Trường Xuân","Xã Kiến Đức","Xã Quảng Trực","Xã Tuy Đức","Xã Quảng Tân","Xã Nhân Cơ","Xã Quảng Tín","Phường Lâm Viên - Đà Lạt","Phường Xuân Hương - Đà Lạt","Phường Cam Ly - Đà Lạt","Phường Xuân Trường - Đà Lạt","Phường 2 Bảo Lộc","Phường 1 Bảo Lộc","Phường B’Lao","Phường 3 Bảo Lộc","Phường Lang Biang - Đà Lạt","Xã Lạc Dương","Xã Đam Rông 4","Xã Nam Ban Lâm Hà","Xã Đinh Văn Lâm Hà","Xã Đam Rông 3","Xã Đam Rông 2","Xã Nam Hà Lâm Hà","Xã Đam Rông 1","Xã Phú Sơn Lâm Hà","Xã Phúc Thọ Lâm Hà","Xã Tân Hà Lâm Hà","Xã Đơn Dương","Xã D’Ran","Xã Ka Đô","Xã Quảng Lập","Xã Đức Trọng","Xã Hiệp Thạnh","Xã Tân Hội","Xã Ninh Gia","Xã Tà Năng","Xã Tà Hine","Xã Di Linh","Xã Đinh Trang Thượng","Xã Gia Hiệp","Xã Bảo Thuận","Xã Hòa Ninh","Xã Hòa Bắc","Xã Sơn Điền","Xã Bảo Lâm 1","Xã Bảo Lâm 5","Xã Bảo Lâm 4","Xã Bảo Lâm 2","Xã Bảo Lâm 3","Xã Đạ Huoai","Xã Đạ Huoai 2","Xã Đạ Huoai 3","Xã Đạ Tẻh","Xã Đạ Tẻh 3","Xã Đạ Tẻh 2","Xã Cát Tiên","Xã Cát Tiên 3","Xã Cát Tiên 2"],"49":["Phường Tân Ninh","Phường Bình Minh","Xã Tân Biên","Xã Tân Lập","Xã Thạnh Bình","Xã Trà Vong","Xã Tân Châu","Xã Tân Đông","Xã Tân Hội","Xã Tân Hòa","Xã Tân Thành","Xã Tân Phú","Xã Dương Minh Châu","Phường Ninh Thạnh","Xã Cầu Khởi","Xã Lộc Ninh","Xã Châu Thành","Xã Hảo Đước","Xã Phước Vinh","Xã Hòa Hội","Xã Ninh Điền","Phường Long Hoa","Phường Thanh Điền","Phường Hòa Thành","Phường Gò Dầu","Xã Thạnh Đức","Xã Phước Thạnh","Xã Truông Mít","Phường Gia Lộc","Xã Bến Cầu","Xã Long Chữ","Xã Long Thuận","Phường Trảng Bàng","Xã Hưng Thuận","Xã Phước Chỉ","Phường An Tịnh","Phường Long An","Phường Tân An","Phường Khánh Hậu","Xã Tân Hưng","Xã Hưng Điền","Xã Vĩnh Thạnh","Xã Vĩnh Châu","Xã Vĩnh Hưng","Xã Khánh Hưng","Xã Tuyên Bình","Phường Kiến Tường","Xã Bình Hiệp","Xã Bình Hòa","Xã Tuyên Thạnh","Xã Mộc Hóa","Xã Tân Thạnh","Xã Nhơn Hòa Lập","Xã Hậu Thạnh","Xã Nhơn Ninh","Xã Thạnh Hóa","Xã Bình Thành","Xã Thạnh Phước","Xã Tân Tây","Xã Đông Thành","Xã Mỹ Quý","Xã Đức Huệ","Xã Hậu Nghĩa","Xã Đức Hòa","Xã An Ninh","Xã Hiệp Hòa","Xã Đức Lập","Xã Mỹ Hạnh","Xã Hòa Khánh","Xã Bến Lức","Xã Thạnh Lợi","Xã Lương Hòa","Xã Bình Đức","Xã Mỹ Yên","Xã Thủ Thừa","Xã Mỹ Thạnh","Xã Mỹ An","Xã Tân Long","Xã Tân Trụ","Xã Nhựt Tảo","Xã Vàm Cỏ","Xã Cần Đước","Xã Rạch Kiến","Xã Long Cang","Xã Mỹ Lệ","Xã Tân Lân","Xã Long Hựu","Xã Cần Giuộc","Xã Phước Lý","Xã Mỹ Lộc","Xã Phước Vĩnh Tây","Xã Tân Tập","Xã Tầm Vu","Xã Vĩnh Công","Xã Thuận Mỹ","Xã An Lục Long"],"51":["Phường Bình Phước","Phường Đồng Xoài","Phường Phước Long","Phường Phước Bình","Xã Bù Gia Mập","Xã Đăk Ơ","Xã Đa Kia","Xã Bình Tân","Xã Phú Riềng","Xã Long Hà","Xã Phú Trung","Xã Phú Nghĩa","Xã Lộc Ninh","Xã Lộc Tấn","Xã Lộc Thạnh","Xã Lộc Quang","Xã Lộc Thành","Xã Lộc Hưng","Xã Thiện Hưng","Xã Hưng Phước","Xã Tân Tiến","Phường Bình Long","Phường An Lộc","Xã Tân Hưng","Xã Minh Đức","Xã Tân Quan","Xã Tân Khai","Xã Đồng Phú","Xã Tân Lợi","Xã Thuận Lợi","Xã Đồng Tâm","Xã Bù Đăng","Xã Đak Nhau","Xã Thọ Sơn","Xã Bom Bo","Xã Nghĩa Trung","Xã Phước Sơn","Phường Chơn Thành","Phường Minh Hưng","Xã Nha Bích","Phường Trảng Dài","Phường Hố Nai","Phường Tam Hiệp","Phường Long Bình","Phường Trấn Biên","Phường Biên Hòa","Phường Long Khánh","Phường Bình Lộc","Phường Bảo Vinh","Phường Xuân Lập","Phường Hàng Gòn","Xã Tân Phú","Xã Đak Lua","Xã Nam Cát Tiên","Xã Tà Lài","Xã Phú Lâm","Xã Trị An","Xã Phú Lý","Xã Tân An","Phường Tân Triều","Xã Định Quán","Xã Thanh Sơn","Xã Phú Vinh","Xã Phú Hòa","Xã La Ngà","Xã Trảng Bom","Xã Bàu Hàm","Xã Bình Minh","Xã Hưng Thịnh","Xã An Viễn","Xã Thống Nhất","Xã Gia Kiệm","Xã Dầu Giây","Xã Xuân Quế","Xã Cẩm Mỹ","Xã Xuân Đường","Xã Xuân Đông","Xã Sông Ray","Xã Long Thành","Phường Tam Phước","Phường Phước Tân","Phường Long Hưng","Xã An Phước","Xã Bình An","Xã Long Phước","Xã Phước Thái","Xã Xuân Lộc","Xã Xuân Bắc","Xã Xuân Thành","Xã Xuân Hòa","Xã Xuân Phú","Xã Xuân Định","Xã Nhơn Trạch","Xã Đại Phước","Xã Phước An"],"55":["Phường Đạo Thạnh","Phường Mỹ Tho","Phường Thới Sơn","Phường Mỹ Phong","Phường Trung An","Phường Long Thuận","Phường Gò Công","Phường Bình Xuân","Xã Tân Phước 1","Xã Tân Phước 2","Xã Hưng Thạnh","Xã Tân Phước 3","Xã Cái Bè","Xã Hậu Mỹ","Xã Mỹ Thiện","Xã Hội Cư","Xã Mỹ Đức Tây","Xã Mỹ Lợi","Xã Thanh Hưng","Xã An Hữu","Phường Mỹ Phước Tây","Phường Thanh Hòa","Phường Cai Lậy","Xã Thạnh Phú","Xã Mỹ Thành","Xã Tân Phú","Xã Bình Phú","Phường Nhị Quý","Xã Hiệp Đức","Xã Long Tiên","Xã Ngũ Hiệp","Xã Châu Thành","Xã Tân Hương","Xã Long Hưng","Xã Long Định","Xã Bình Trưng","Xã Vĩnh Kim","Xã Kim Sơn","Xã Chợ Gạo","Xã Mỹ Tịnh An","Xã Lương Hòa Lạc","Xã Tân Thuận Bình","Xã An Thạnh Thủy","Xã Bình Ninh","Xã Vĩnh Bình","Xã Đồng Sơn","Xã Phú Thành","Xã Vĩnh Hựu","Xã Long Bình","Xã Tân Thới","Xã Tân Phú Đông","Xã Tân Hòa","Xã Gia Thuận","Xã Tân Đông","Phường Sơn Qui","Xã Tân Điền","Xã Gò Công Đông","Phường Cao Lãnh","Phường Mỹ Ngãi","Phường Mỹ Trà","Phường Sa Đéc","Xã Tân Hồng","Xã Tân Hộ Cơ","Xã Tân Thành","Xã An Phước","Phường An Bình","Phường Hồng Ngự","Xã Thường Phước","Phường Thường Lạc","Xã Long Khánh","Xã Long Phú Thuận","Xã Tràm Chim","Xã Tam Nông","Xã An Hòa","Xã Phú Cường","Xã An Long","Xã Phú Thọ","Xã Tháp Mười","Xã Phương Thịnh","Xã Trường Xuân","Xã Mỹ Quí","Xã Đốc Binh Kiều","Xã Thanh Mỹ","Xã Mỹ Thọ","Xã Ba Sao","Xã Phong Mỹ","Xã Mỹ Hiệp","Xã Bình Hàng Trung","Xã Thanh Bình","Xã Tân Long","Xã Tân Thạnh","Xã Bình Thành","Xã Lấp Vò","Xã Mỹ An Hưng","Xã Tân Khánh Trung","Xã Hòa Long","Xã Tân Dương","Xã Lai Vung","Xã Phong Hòa","Xã Phú Hựu","Xã Tân Nhuận Đông","Xã Tân Phú Trung"],"56":["Phường Bình Đức","Phường Mỹ Thới","Phường Long Xuyên","Xã Mỹ Hòa Hưng","Phường Châu Đốc","Phường Vĩnh Tế","Xã An Phú","Xã Khánh Bình","Xã Nhơn Hội","Xã Phú Hữu","Xã Vĩnh Hậu","Phường Tân Châu","Phường Long Phú","Xã Vĩnh Xương","Xã Tân An","Xã Châu Phong","Xã Phú Tân","Xã Chợ Vàm","Xã Phú Lâm","Xã Hòa Lạc","Xã Phú An","Xã Bình Thạnh Đông","Xã Châu Phú","Xã Mỹ Đức","Xã Vĩnh Thạnh Trung","Xã Thạnh Mỹ Tây","Xã Bình Mỹ","Phường Thới Sơn","Phường Chi Lăng","Phường Tịnh Biên","Xã An Cư","Xã Núi Cấm","Xã Tri Tôn","Xã Ba Chúc","Xã Vĩnh Gia","Xã Ô Lâm","Xã Cô Tô","Xã An Châu","Xã Cần Đăng","Xã Vĩnh An","Xã Bình Hòa","Xã Vĩnh Hanh","Xã Chợ Mới","Xã Long Điền","Xã Cù Lao Giêng","Xã Nhơn Mỹ","Xã Long Kiến","Xã Hội An","Xã Thoại Sơn","Xã Phú Hòa","Xã Óc Eo","Xã Tây Phú","Xã Vĩnh Trạch","Xã Định Mỹ","Phường Rạch Giá","Phường Vĩnh Thông","Phường Tô Châu","Phường Hà Tiên","Xã Tiên Hải","Xã Kiên Lương","Xã Hòa Điền","Xã Vĩnh Điều","Xã Giang Thành","Xã Sơn Hải","Xã Hòn Nghệ","Xã Hòn Đất","Xã Bình Sơn","Xã Bình Giang","Xã Sơn Kiên","Xã Mỹ Thuận","Xã Tân Hiệp","Xã Tân Hội","Xã Thạnh Đông","Xã Châu Thành","Xã Thạnh Lộc","Xã Bình An","Xã Giồng Riềng","Xã Thạnh Hưng","Xã Ngọc Chúc","Xã Hòa Hưng","Xã Long Thạnh","Xã Hòa Thuận","Xã Gò Quao","Xã Định Hòa","Xã Vĩnh Hòa Hưng","Xã Vĩnh Tuy","Xã An Biên","Xã Tây Yên","Xã Đông Thái","Xã Vĩnh Hòa","Xã An Minh","Xã Đông Hòa","Xã U Minh Thượng","Xã Tân Thạnh","Xã Đông Hưng","Xã Vân Khánh","Xã Vĩnh Phong","Xã Vĩnh Bình","Xã Vĩnh Thuận","Đặc khu Phú Quốc","Đặc khu Thổ Châu","Đặc khu Kiên Hải"],"57":["Phường Phú Khương","Phường An Hội","Phường Sơn Đông","Phường Bến Tre","Xã Giao Long","Xã Phú Túc","Xã Tân Phú","Phường Phú Tân","Xã Tiên Thủy","Xã Chợ Lách","Xã Phú Phụng","Xã Vĩnh Thành","Xã Hưng Khánh Trung","Xã Mỏ Cày","Xã Phước Mỹ Trung","Xã Tân Thành Bình","Xã Đồng Khởi","Xã Nhuận Phú Tân","Xã An Định","Xã Thành Thới","Xã Hương Mỹ","Xã Giồng Trôm","Xã Lương Hòa","Xã Lương Phú","Xã Châu Hòa","Xã Phước Long","Xã Tân Hào","Xã Hưng Nhượng","Xã Bình Đại","Xã Phú Thuận","Xã Lộc Thuận","Xã Châu Hưng","Xã Thạnh Trị","Xã Thạnh Phước","Xã Thới Thuận","Xã Ba Tri","Xã Mỹ Chánh Hòa","Xã Bảo Thạnh","Xã Tân Xuân","Xã An Ngãi Trung","Xã An Hiệp","Xã Tân Thủy","Xã Thạnh Phú","Xã Quới Điền","Xã Đại Điền","Xã Thạnh Hải","Xã An Qui","Xã Thạnh Phong","Phường Trà Vinh","Phường Nguyệt Hóa","Phường Long Đức","Xã Càng Long","Xã An Trường","Xã Tân An","Xã Bình Phú","Xã Nhị Long","Xã Cầu Kè","Xã An Phú Tân","Xã Phong Thạnh","Xã Tam Ngãi","Xã Tiểu Cần","Xã Hùng Hòa","Xã Tập Ngãi","Xã Tân Hòa","Xã Châu Thành","Xã Song Lộc","Phường Hòa Thuận","Xã Hưng Mỹ","Xã Hòa Minh","Xã Long Hòa","Xã Cầu Ngang","Xã Mỹ Long","Xã Vinh Kim","Xã Nhị Trường","Xã Hiệp Mỹ","Xã Trà Cú","Xã Tập Sơn","Xã Lưu Nghiệp Anh","Xã Hàm Giang","Xã Đại An","Xã Đôn Châu","Xã Long Hiệp","Phường Duyên Hải","Xã Long Thành","Phường Trường Long Hòa","Xã Long Hữu","Xã Ngũ Lạc","Xã Long Vĩnh","Xã Đông Hải","Phường Long Châu","Phường Phước Hậu","Phường Tân Ngãi","Xã An Bình","Phường Thanh Đức","Phường Tân Hạnh","Xã Long Hồ","Xã Phú Quới","Xã Nhơn Phú","Xã Bình Phước","Xã Cái Nhum","Xã Tân Long Hội","Xã Trung Thành","Xã Quới An","Xã Quới Thiện","Xã Trung Hiệp","Xã Trung Ngãi","Xã Hiếu Phụng","Xã Hiếu Thành","Xã Tam Bình","Xã Cái Ngang","Xã Hòa Hiệp","Xã Song Phú","Xã Ngãi Tứ","Phường Cái Vồn","Phường Bình Minh","Xã Tân Lược","Xã Mỹ Thuận","Xã Tân Quới","Phường Đông Thành","Xã Trà Ôn","Xã Hòa Bình","Xã Trà Côn","Xã Vĩnh Xuân","Xã Lục Sĩ Thành"],"63":["Phường Bạc Liêu","Phường Vĩnh Trạch","Phường Hiệp Thành","Xã Hồng Dân","Xã Ninh Quới","Xã Vĩnh Lộc","Xã Ninh Thạnh Lợi","Xã Phước Long","Xã Vĩnh Phước","Xã Vĩnh Thanh","Xã Phong Hiệp","Xã Hòa Bình","Xã Châu Thới","Xã Vĩnh Lợi","Xã Hưng Hội","Xã Vĩnh Mỹ","Xã Vĩnh Hậu","Phường Giá Rai","Phường Láng Tròn","Xã Phong Thạnh","Xã Gành Hào","Xã Đông Hải","Xã Long Điền","Xã An Trạch","Xã Định Thành","Phường An Xuyên","Phường Lý Văn Lâm","Phường Tân Thành","Phường Hòa Thành","Xã Nguyễn Phích","Xã U Minh","Xã Khánh An","Xã Khánh Lâm","Xã Thới Bình","Xã Biển Bạch","Xã Trí Phải","Xã Tân Lộc","Xã Hồ Thị Kỷ","Xã Trần Văn Thời","Xã Sông Đốc","Xã Đá Bạc","Xã Khánh Bình","Xã Khánh Hưng","Xã Cái Nước","Xã Lương Thế Trân","Xã Tân Hưng","Xã Hưng Mỹ","Xã Đầm Dơi","Xã Tạ An Khương","Xã Trần Phán","Xã Tân Thuận","Xã Quách Phẩm","Xã Thanh Tùng","Xã Tân Tiến","Xã Năm Căn","Xã Đất Mới","Xã Tam Giang","Xã Cái Đôi Vàm","Xã Phú Mỹ","Xã Phú Tân","Xã Nguyễn Việt Khái","Xã Tân Ân","Xã Phan Ngọc Hiển","Xã Đất Mũi"],"64":["Phường Điện Biên Phủ","Phường Mường Lay","Xã Sín Thầu","Xã Mường Nhé","Xã Nậm Kè","Xã Mường Toong","Xã Quảng Lâm","Xã Mường Chà","Xã Nà Hỳ","Xã Na Sang","Xã Chà Tở","Xã Nà Bủng","Xã Mường Tùng","Xã Pa Ham","Xã Nậm Nèn","Xã Si Pa Phìn","Xã Mường Pồn","Xã Na Son","Xã Xa Dung","Xã Mường Luân","Xã Tủa Chùa","Xã Tủa Thàng","Xã Sín Chải","Xã Sính Phình","Xã Sáng Nhè","Xã Tuần Giáo","Xã Mường Ảng","Xã Pú Nhung","Xã Mường Mùn","Xã Chiềng Sinh","Xã Quài Tở","Xã Búng Lao","Xã Mường Lạn","Xã Nà Tấu","Xã Mường Phăng","Xã Thanh Nưa","Phường Mường Thanh","Xã Thanh Yên","Xã Thanh An","Xã Sam Mứn","Xã Núa Ngam","Xã Mường Nhà","Xã Pu Nhi","Xã Phình Giàng","Xã Tìa Dình"]};
 const nationalWardCache = new Map();
@@ -15213,13 +15382,99 @@ function match_national_ward(addr, province, district) {
   if (!field && (hit.score || /(?:^|\s)(?:duong|pho|thon|xom|ap|hem|ngo)\s*$/.test(tail.slice(0,hit.matchIdx+1)))) return review;
   const ward = hit.item;
   const mappings = get_vtp_merger_2025_for_prov(province.vtpId).filter(m => m.wKey === ward.bare);
-  const unresolved = {review: ward.name + ", " + province.name + " — cần xác nhận mã địa bàn của hãng"};
+  const allGroups = mappings.reduce((acc, m) => acc.concat(m.groups || []), []);
+  const unresolved = {
+    review: `Địa chỉ mới 2 cấp (${ward.name}, ${province.name}) — cần quy đổi sang 3 cấp cũ cho VTP`,
+    is2025TwoLevel: true,
+    officialName: ward.name,
+    newWardKey: ward.bare,
+    newProvName: province.name,
+    newProvId: province.vtpId,
+    candidateGroups: allGroups,
+  };
   if (mappings.length !== 1 || mappings[0].groups.length !== 1) return unresolved;
   const g = mappings[0].groups[0];
   const oldProv = find_vtp_prov_by_id(g.oldProvId);
   const oldDist = find_vtp_dist_by_id(g.oldProvId, g.oldDistId);
   if (!oldProv || !oldDist || !g.wardIds.length) return unresolved;
-  return {oldProv, oldDist, candidateWardIds:g.wardIds, newWardKey:ward.bare, newProvName:province.name, officialName:ward.name};
+  return {
+    oldProv,
+    oldDist,
+    candidateWardIds: g.wardIds,
+    candidateGroups: [g],
+    newWardKey: ward.bare,
+    newProvName: province.name,
+    newProvId: province.vtpId,
+    officialName: ward.name,
+  };
+}
+
+function find_unique_old_ward_across_merged_provs(addrRaw, provInfo) {
+  if (!addrRaw || !provInfo || !provInfo.vtpId) return null;
+  const candProvs = get_2025_candidate_old_provs(provInfo.vtpId);
+  if (candProvs.length <= 1) return null;
+  const norm = " " + norm_vn_geo_fuzzy(addrRaw) + " ";
+  const beforeProv =
+    typeof provInfo.matchIdx === "number" && provInfo.matchIdx > 0
+      ? norm.slice(0, provInfo.matchIdx + 1)
+      : norm;
+
+  const hits = [];
+  for (const op of candProvs) {
+    const dists = get_vtp_districts_for_prov(op.vtpId);
+    for (const d of dists) {
+      const wList = get_vtp_wards_for_dist(d.id);
+      for (const w of wList) {
+        let matchedKey = "";
+        let matchedIdx = -1;
+        for (const ek of w.explicitKeys || []) {
+          const idx = beforeProv.lastIndexOf(` ${ek} `);
+          if (idx !== -1 && (idx > matchedIdx || (idx === matchedIdx && ek.length > matchedKey.length))) {
+            matchedIdx = idx;
+            matchedKey = ek;
+          }
+        }
+        if (matchedIdx !== -1) {
+          hits.push({ oldProv: op, oldDist: { name: d.full, id: d.id, matchIdx: -1, matchKey: "" }, ward: w, matchedIdx, matchedKey });
+        }
+      }
+    }
+  }
+  if (hits.length === 0) return null;
+  hits.sort((a, b) => b.matchedIdx - a.matchedIdx || b.matchedKey.length - a.matchedKey.length);
+  const top = hits[0];
+  const sameBest = hits.filter((h) => h.matchedIdx === top.matchedIdx && h.matchedKey === top.matchedKey);
+  if (sameBest.length === 1) {
+    return {
+      oldProv: top.oldProv,
+      oldDist: top.oldDist,
+      candidateWardIds: [String(top.ward.id)],
+      candidateGroups: [{ oldProvId: top.oldProv.vtpId, oldDistId: String(top.oldDist.id), wardIds: [String(top.ward.id)] }],
+      newWardKey: top.ward.bareKey || "",
+      newProvName: provInfo.name,
+      newProvId: provInfo.vtpId,
+      officialName: top.ward.full,
+      exactUniqueOldWard: top.ward,
+    };
+  }
+  const uniqueGroups = [];
+  const seenKey = new Set();
+  for (const h of sameBest) {
+    const gk = `${h.oldProv.vtpId}|${h.oldDist.id}`;
+    if (!seenKey.has(gk)) {
+      seenKey.add(gk);
+      uniqueGroups.push({ oldProvId: h.oldProv.vtpId, oldDistId: String(h.oldDist.id), wardIds: [String(h.ward.id)] });
+    }
+  }
+  return {
+    review: `Địa chỉ mới 2 cấp (${top.ward.full}, ${provInfo.name}) trùng ở ${uniqueGroups.length} khu vực cũ — cần quy đổi sang 3 cấp cũ cho VTP`,
+    is2025TwoLevel: true,
+    officialName: top.ward.full,
+    newWardKey: top.ward.bareKey || "",
+    newProvName: provInfo.name,
+    newProvId: provInfo.vtpId,
+    candidateGroups: uniqueGroups,
+  };
 }
 
 function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
@@ -15228,7 +15483,6 @@ function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
   const national = match_national_ward(raw, provInfo, distInfo || {});
   if (national) return national;
   const entries = get_vtp_merger_2025_for_prov(provInfo.vtpId);
-  if (entries.length === 0) return null;
 
   // Nếu địa chỉ đã có Quận/Huyện cũ rõ ràng nằm TRƯỚC tên tỉnh -> không phải địa chỉ 2 cấp mới
   const hasExplicitOldDist = Boolean(
@@ -15277,20 +15531,36 @@ function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
       }
     }
   }
-  if (!best) return null;
+  if (!best) {
+    return find_unique_old_ward_across_merged_provs(raw, provInfo);
+  }
 
-  // Chọn nhóm (oldProvId, oldDistId) phù hợp nhất (ưu tiên nếu chuỗi địa chỉ có nhắc tên huyện/xã cũ)
-  let chosen = best.groups[0];
-  if (best.groups.length > 1) {
+  // Nếu phường/xã mới trải trên nhiều quận/huyện cũ -> KHÔNG tự đoán bừa huyện đầu tiên trừ khi địa chỉ nêu rõ xã/huyện cũ
+  let chosen = null;
+  if (best.groups.length === 1) {
+    chosen = best.groups[0];
+  } else {
+    const matchedGroups = [];
     for (const g of best.groups) {
+      const dObj = find_vtp_dist_by_id(g.oldProvId, g.oldDistId);
       const wList = get_vtp_wards_for_dist(g.oldDistId);
       const hitWard = wList.some(
-        (w) => g.wardIds.includes(String(w.id)) && w.bareKey && norm.indexOf(" " + w.bareKey + " ") !== -1
+        (w) => g.wardIds.includes(String(w.id)) && w.bareKey && w.bareKey !== best.wKey && norm.indexOf(" " + w.bareKey + " ") !== -1
       );
-      if (hitWard) {
-        chosen = g;
-        break;
-      }
+      const hitDist = dObj && dObj.name && norm.indexOf(" " + norm_vn_geo_fuzzy(dObj.name.replace(/^(THÀNH PHỐ|QUẬN|HUYỆN|THỊ XÃ)\s+/i, "")) + " ") !== -1;
+      if (hitWard || hitDist) matchedGroups.push(g);
+    }
+    if (matchedGroups.length === 1) {
+      chosen = matchedGroups[0];
+    } else {
+      return {
+        review: `Địa chỉ mới 2 cấp (${best.wKey}, ${provInfo.name}) trải trên nhiều khu vực cũ — cần quy đổi sang 3 cấp cũ cho VTP`,
+        is2025TwoLevel: true,
+        newWardKey: best.wKey,
+        newProvName: provInfo.name,
+        newProvId: provInfo.vtpId,
+        candidateGroups: best.groups,
+      };
     }
   }
 
@@ -15302,8 +15572,10 @@ function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
     oldProv,
     oldDist,
     candidateWardIds: chosen.wardIds,
+    candidateGroups: [chosen],
     newWardKey: best.wKey,
     newProvName: provInfo.name,
+    newProvId: provInfo.vtpId,
   };
 }
 
@@ -15496,9 +15768,54 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
 
   let dInfo = detect_vtp_district_info(txt, pInfo.vtpId, pInfo);
   const m2025 = detect_vtp_2025_merged_address(txt, pInfo, dInfo);
+  if (m2025 && m2025.review) {
+    // Địa chỉ 2 cấp mới trải trên nhiều huyện/chưa rõ -> TUYỆT ĐỐI KHÔNG tự đoán bừa huyện trong tỉnh cũ trùng tên
+    return { partial: true, review2025: m2025, inputProvInfo: pInfo };
+  }
   if (m2025 && m2025.oldProv && m2025.oldDist) {
     pInfo = m2025.oldProv;
     dInfo = m2025.oldDist;
+    const wList = get_vtp_wards_for_dist(dInfo.id);
+    const candIds = Array.isArray(m2025.candidateWardIds) ? m2025.candidateWardIds : [];
+    const candWards = wList.filter((w) => candIds.includes(String(w.id)));
+    if (candWards.length === 1) {
+      return {
+        wardOnly: false,
+        provInfo: pInfo,
+        distInfo: dInfo,
+        wardInfo: { name: candWards[0].full, id: candWards[0].id, isDefault: false, isManual: true },
+      };
+    }
+    const normAddr = " " + norm_vn_geo_fuzzy(txt) + " ";
+    const explicitOldHits = candWards.filter(
+      (w) =>
+        w.bareKey &&
+        w.bareKey !== m2025.newWardKey &&
+        ((w.explicitKeys && w.explicitKeys.some((ek) => normAddr.indexOf(" " + ek + " ") !== -1)) ||
+          normAddr.indexOf(" " + w.bareKey + " ") !== -1)
+    );
+    if (explicitOldHits.length === 1) {
+      return {
+        wardOnly: false,
+        provInfo: pInfo,
+        distInfo: dInfo,
+        wardInfo: { name: explicitOldHits[0].full, id: explicitOldHits[0].id, isDefault: false, isManual: true },
+      };
+    }
+    return { partial: true, provInfo: pInfo, distInfo: dInfo, merged2025: m2025 };
+  }
+  if (!dInfo || !dInfo.id) {
+    // Kiểm tra tên quận/huyện cũ ở các tỉnh cũ khác gộp vào tỉnh mới (nếu khách ghi kiểu "Tuy Hòa, Đắk Lắk")
+    const candProvs = get_2025_candidate_old_provs(pInfo.vtpId);
+    for (const op of candProvs) {
+      if (Number(op.vtpId) === Number(pInfo.vtpId)) continue;
+      const altD = detect_vtp_district_info(txt, op.vtpId, pInfo);
+      if (altD && altD.id && !altD.ambiguous) {
+        pInfo = op;
+        dInfo = altD;
+        break;
+      }
+    }
   }
   if (!dInfo || !dInfo.id) {
     const dList = get_vtp_districts_for_prov(pInfo.vtpId);
@@ -15509,11 +15826,7 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
   }
   if (!dInfo || !dInfo.id) return null;
 
-  let wHit = fuzzy_find_vtp_ward_in_dist(txt, dInfo.id);
-  if (!wHit && m2025 && Array.isArray(m2025.candidateWardIds) && m2025.candidateWardIds.length > 0) {
-    const wList = get_vtp_wards_for_dist(dInfo.id);
-    wHit = wList.find((w) => m2025.candidateWardIds.includes(String(w.id))) || null;
-  }
+  const wHit = fuzzy_find_vtp_ward_in_dist(txt, dInfo.id);
   if (!wHit) return { partial: true, provInfo: pInfo, distInfo: dInfo };
   return {
     wardOnly: false,
@@ -15568,14 +15881,320 @@ function find_unique_vtp_ward_across_prov(rawText, provInfo, preferredDistIds = 
   };
 }
 
+function extract_street_parts_for_geocoding(rawAddr) {
+  const raw = String(rawAddr || "").trim();
+  const segs = raw.split(/[,;\n\r]+/).map((s) => s.trim()).filter(Boolean);
+  const streetSegs = [];
+  for (const seg of segs) {
+    const n = norm_vn_geo_fuzzy(seg);
+    if (/^(?:phuong|xa|thi tran|dac khu|quan|huyen|thi xa|tinh|thanh pho|tp|tx|p|x|q|h)\s+/.test(n)) {
+      break;
+    }
+    streetSegs.push(seg);
+  }
+  const streetFull = (streetSegs.length > 0 ? streetSegs.join(", ") : segs[0] || raw).trim();
+  const streetNoNum = streetFull
+    .replace(/^(?:số\s*nhà|số|sn|nhà)\s*[\w\/\-]+[\s,.-]*/i, "")
+    .replace(/^\d+[\w\/\-]*\s+(?=[a-zA-ZÀ-ỹ])/u, "")
+    .replace(/\b(?:tổ|ngõ|ngách|hẻm)\s*[\w\/\-]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { streetFull, streetNoNum: streetNoNum || streetFull };
+}
+
+function match_ward_in_candidate_groups(text, expandedGroups) {
+  const norm = " " + norm_vn_geo_fuzzy(text) + " ";
+  if (norm.trim().length < 2) return null;
+  let best = null;
+  let bestScore = -1;
+  for (const grp of expandedGroups) {
+    for (const w of grp.wards) {
+      for (const ek of w.explicitKeys || []) {
+        const idx = norm.lastIndexOf(` ${ek} `);
+        if (idx !== -1) {
+          const sc = 100000 + ek.length * 100 + idx;
+          if (sc > bestScore) {
+            bestScore = sc;
+            best = { provInfo: grp.oldProv, distInfo: grp.oldDist, ward: w };
+          }
+        }
+      }
+      if (w.bareKey && w.bareKey.length >= 3) {
+        const idx = norm.lastIndexOf(` ${w.bareKey} `);
+        if (idx !== -1) {
+          const sc = w.bareKey.length * 100 + idx;
+          if (sc > bestScore) {
+            bestScore = sc;
+            best = { provInfo: grp.oldProv, distInfo: grp.oldDist, ward: w };
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+async function resolve_2025_candidates_online(rawAddr, candidateGroups, newWardName, newProvName) {
+  if (!rawAddr || !Array.isArray(candidateGroups) || candidateGroups.length === 0) return null;
+
+  const expandedGroups = candidateGroups
+    .map((g) => {
+      const oldProv = find_vtp_prov_by_id(g.oldProvId);
+      const oldDist = oldProv ? find_vtp_dist_by_id(g.oldProvId, g.oldDistId) : null;
+      if (!oldProv || !oldDist) return null;
+      const wList = get_vtp_wards_for_dist(oldDist.id);
+      const idSet = Array.isArray(g.wardIds) && g.wardIds.length > 0 ? new Set(g.wardIds.map(String)) : null;
+      const wards = idSet ? wList.filter((w) => idSet.has(String(w.id))) : wList;
+      if (wards.length === 0) return null;
+      const distShort = oldDist.name.replace(/^(THÀNH PHỐ|QUẬN|HUYỆN|THỊ XÃ|TP\.?|TX\.?)\s+/i, "").trim();
+      return { oldProv, oldDist, distShort, wards };
+    })
+    .filter(Boolean);
+
+  if (expandedGroups.length === 0) return null;
+
+  const { streetFull, streetNoNum } = extract_street_parts_for_geocoding(rawAddr);
+  const allowedRegionKeys = new Set();
+  if (newProvName) allowedRegionKeys.add(norm_vn_geo_fuzzy(newProvName));
+  for (const g of expandedGroups) {
+    allowedRegionKeys.add(norm_vn_geo_fuzzy(g.oldProv.name));
+    allowedRegionKeys.add(norm_vn_geo_fuzzy(g.distShort));
+  }
+  const isRegionCompatible = (txt) => {
+    const n = " " + norm_vn_geo_fuzzy(txt) + " ";
+    for (const k of allowedRegionKeys) {
+      if (k && k.length >= 3 && n.includes(` ${k} `)) return true;
+    }
+    return false;
+  };
+
+  const queries = [];
+  const pushQ = (q) => {
+    const clean = String(q || "").replace(/\s+/g, " ").trim();
+    if (clean && !queries.includes(clean)) queries.push(clean);
+  };
+  const newWardShort = String(newWardName || "")
+    .replace(/^(?:Phường|Xã|Thị trấn|Đặc khu)\s+/i, "")
+    .trim();
+  const newWardKeyNorm = norm_vn_geo_fuzzy(newWardShort);
+  if (streetNoNum && newWardShort && newProvName) pushQ(`${streetNoNum}, ${newWardShort}, ${newProvName}`);
+  if (streetNoNum && newWardName && newWardName !== newWardShort && newProvName) pushQ(`${streetNoNum}, ${newWardName}, ${newProvName}`);
+  if (streetFull && streetFull !== streetNoNum && newWardShort && newProvName) pushQ(`${streetFull}, ${newWardShort}, ${newProvName}`);
+  for (const g of expandedGroups.slice(0, 3)) {
+    if (streetFull) pushQ(`${streetFull}, ${g.distShort}, ${g.oldProv.name}`);
+    if (streetNoNum && streetNoNum !== streetFull) pushQ(`${streetNoNum}, ${g.distShort}, ${g.oldProv.name}`);
+  }
+
+  const highPrioWardTexts = [];
+  const medPrioWardTexts = [];
+  const detectedDistHints = [];
+  const validCoords = [];
+
+  // 1. Nominatim OSM (rất mạnh về đường/thôn + tên xã/phường mới 2025)
+  for (const q of queries.slice(0, 4)) {
+    try {
+      const nomUrl =
+        "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=vn&limit=3&q=" +
+        encodeURIComponent(q);
+      const nr = await fetch(nomUrl);
+      if (!nr.ok) continue;
+      const nd = await nr.json();
+      if (!Array.isArray(nd)) continue;
+      for (const item of nd) {
+        const lon = Number(item.lon);
+        const lat = Number(item.lat);
+        if (!(lon >= 102 && lon <= 110 && lat >= 8 && lat <= 24)) continue;
+        const disp = String(item.display_name || "");
+        if (!isRegionCompatible(disp)) continue;
+        const ad = item.address || {};
+        if (ad.neighbourhood) medPrioWardTexts.push(ad.neighbourhood);
+        if (ad.quarter) medPrioWardTexts.push(ad.quarter);
+        if (ad.village) medPrioWardTexts.push(ad.village);
+        if (ad.city) detectedDistHints.push(ad.city);
+        if (ad.county) detectedDistHints.push(ad.county);
+        if (ad.city_district) detectedDistHints.push(ad.city_district);
+        validCoords.push({ lon, lat, source: "nominatim" });
+        break;
+      }
+      if (validCoords.length > 0) break;
+    } catch (e) {}
+  }
+
+  // 2. ArcGIS World GeocodeServer (ưu tiên điểm khớp chính xác số nhà/đường/đình/thôn)
+  for (const q of queries.slice(0, 4)) {
+    try {
+      const arcUrl =
+        "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&maxLocations=2&outFields=Match_addr,City,Subregion,Region,Nbrhd&SingleLine=" +
+        encodeURIComponent(q);
+      const ar = await fetch(arcUrl);
+      if (!ar.ok) continue;
+      const ad = await ar.json();
+      const cands = Array.isArray(ad && ad.candidates) ? ad.candidates : [];
+      for (const cand of cands) {
+        const loc = cand && cand.location;
+        if (!loc || !(loc.x >= 102 && loc.x <= 110 && loc.y >= 8 && loc.y <= 24)) continue;
+        const at = cand.attributes || {};
+        const fullTxt = [at.Match_addr, at.Nbrhd, at.City, at.Subregion, at.Region].filter(Boolean).join(", ");
+        if (!isRegionCompatible(fullTxt) && cand.score < 85) continue;
+        if (at.Nbrhd) highPrioWardTexts.push(at.Nbrhd);
+        if (at.City) detectedDistHints.push(at.City);
+        if (at.Subregion) detectedDistHints.push(at.Subregion);
+        validCoords.push({ lon: loc.x, lat: loc.y, source: "arcgis" });
+        break;
+      }
+      if (highPrioWardTexts.length > 0) break;
+    } catch (e) {}
+  }
+
+  // 3. ArcGIS Reverse Geocode trên tọa độ vừa tìm được (trả về Neighborhood = tên phường/xã CŨ trước 07/2025!)
+  for (const pt of validCoords.slice(0, 2)) {
+    try {
+      const revUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location=${pt.lon},${pt.lat}`;
+      const rr = await fetch(revUrl);
+      if (!rr.ok) continue;
+      const rd = await rr.json();
+      const a = (rd && rd.address) || {};
+      if (a.Neighborhood) highPrioWardTexts.unshift(a.Neighborhood);
+      if (a.District) medPrioWardTexts.push(a.District);
+      if (a.City) detectedDistHints.push(a.City);
+      if (a.Subregion) detectedDistHints.push(a.Subregion);
+    } catch (e) {}
+  }
+
+  // 4. Nếu vẫn chưa có ứng viên mạnh, hỏi thêm Photon OSM (lấy locality/district)
+  if (highPrioWardTexts.length === 0 && medPrioWardTexts.length === 0) {
+    for (const q of queries.slice(0, 2)) {
+      try {
+        const pr = await fetch("https://photon.komoot.io/api/?limit=3&q=" + encodeURIComponent(q));
+        if (!pr.ok) continue;
+        const pd = await pr.json();
+        const feats = Array.isArray(pd && pd.features) ? pd.features : [];
+        for (const f of feats) {
+          const c = f && f.geometry && f.geometry.coordinates;
+          if (!Array.isArray(c) || !(c[0] >= 102 && c[0] <= 110 && c[1] >= 8 && c[1] <= 24)) continue;
+          const p = f.properties || {};
+          const fTxt = [p.name, p.locality, p.district, p.city, p.county, p.state].filter(Boolean).join(", ");
+          if (!isRegionCompatible(fTxt)) continue;
+          if (p.locality) medPrioWardTexts.push(p.locality);
+          if (p.district) medPrioWardTexts.push(p.district);
+          if (p.city) detectedDistHints.push(p.city);
+          if (validCoords.length === 0) validCoords.push({ lon: c[0], lat: c[1], source: "photon" });
+        }
+      } catch (e) {}
+    }
+  }
+
+  // Lọc nhóm theo quận/huyện nếu bản đồ chỉ rõ quận/huyện (VD: "Tuy Hòa" trong 3 huyện của Phường Phú Yên)
+  let scopedGroups = expandedGroups;
+  if (expandedGroups.length > 1 && detectedDistHints.length > 0) {
+    const hintNorm = " " + detectedDistHints.map((h) => norm_vn_geo_fuzzy(h)).join(" ") + " ";
+    const narrowed = expandedGroups.filter((g) => {
+      const dk = norm_vn_geo_fuzzy(g.distShort);
+      return dk && hintNorm.includes(` ${dk} `);
+    });
+    if (narrowed.length > 0) scopedGroups = narrowed;
+  }
+
+  // Pass A: Khớp chính xác tên Phường/Xã CŨ từ ArcGIS Neighborhood (ưu tiên cao nhất) rồi tới Nominatim/Photon
+  for (const t of highPrioWardTexts) {
+    const hit = match_ward_in_candidate_groups(t, scopedGroups);
+    if (hit) {
+      write_vtp_addr_resolve_cache(rawAddr, hit.provInfo.vtpId, hit.distInfo.id, hit.ward.id);
+      return {
+        wardOnly: false,
+        provInfo: hit.provInfo,
+        distInfo: hit.distInfo,
+        wardInfo: { name: hit.ward.full, id: hit.ward.id, isDefault: false, isManual: true },
+        confidence: "high",
+      };
+    }
+  }
+  for (const t of medPrioWardTexts) {
+    const hit = match_ward_in_candidate_groups(t, scopedGroups);
+    if (hit) {
+      // Nếu là phường/xã 2025 gộp nhiều xã cũ -> bỏ qua khớp trùng đúng tên xã/phường MỚI từ trường generic (như OSM suburb/village)
+      const totalCands = scopedGroups.reduce((s, g) => s + g.wards.length, 0);
+      if (totalCands > 1 && newWardKeyNorm && hit.ward.bareKey === newWardKeyNorm) continue;
+      write_vtp_addr_resolve_cache(rawAddr, hit.provInfo.vtpId, hit.distInfo.id, hit.ward.id);
+      return {
+        wardOnly: false,
+        provInfo: hit.provInfo,
+        distInfo: hit.distInfo,
+        wardInfo: { name: hit.ward.full, id: hit.ward.id, isDefault: false, isManual: true },
+        confidence: "medium",
+      };
+    }
+  }
+
+  // Pass B: Nếu đã có tọa độ chuẩn nhưng bản đồ không ghi tên phường cũ -> so khoảng cách tới tâm các phường/xã ứng viên
+  if (validCoords.length > 0) {
+    const pt = validCoords[0];
+    let nearest = null;
+    let bestDistSq = Infinity;
+    for (const g of scopedGroups) {
+      for (const w of g.wards.slice(0, 8)) {
+        const cent = await fetch_arcgis_ward_centroid(w.full, g.distShort, g.oldProv.name);
+        if (!cent) continue;
+        const dx = (cent.x - pt.lon) * Math.cos((pt.lat * Math.PI) / 180) * 111;
+        const dy = (cent.y - pt.lat) * 111;
+        const distKm = Math.sqrt(dx * dx + dy * dy);
+        if (distKm < 25 && distKm < bestDistSq) {
+          bestDistSq = distKm;
+          nearest = { provInfo: g.oldProv, distInfo: g.oldDist, ward: w };
+        }
+      }
+    }
+    if (nearest) {
+      write_vtp_addr_resolve_cache(rawAddr, nearest.provInfo.vtpId, nearest.distInfo.id, nearest.ward.id);
+      return {
+        wardOnly: false,
+        provInfo: nearest.provInfo,
+        distInfo: nearest.distInfo,
+        wardInfo: { name: nearest.ward.full, id: nearest.ward.id, isDefault: false, isManual: true },
+        confidence: "medium",
+      };
+    }
+  }
+
+  return null;
+}
+
 async function resolve_vtp_ward_online(warnItem) {
   if (!warnItem || !warnItem.vtpDistId || !warnItem.addr) return null;
   const wList = get_vtp_wards_for_dist(warnItem.vtpDistId);
   if (wList.length === 0) return null;
 
-  // Tầng 1: Exact toàn chuỗi + Fuzzy chống sai chính tả ngay trên địa chỉ gốc
+  // Tầng 0: Cache quy đổi đã lưu
+  const cached = read_vtp_addr_resolve_cache(warnItem.addr);
+  if (cached && cached.wardInfo && String(cached.distInfo?.id) === String(warnItem.vtpDistId)) {
+    return wList.find((w) => Number(w.id) === Number(cached.wardInfo.id)) || { id: cached.wardInfo.id, full: cached.wardInfo.name };
+  }
+
+  // Nếu là địa chỉ sáp nhập 2025 có nhiều xã/phường cũ ứng viên -> quy đổi theo tên đường/thôn qua bản đồ
+  // (tránh khớp nhầm tên xã/phường MỚI trùng với 1 xã cũ như "Xã Chuyên Mỹ" khi thực tế là "Giẽ Thượng -> Xã Phú Yên")
+  if (Array.isArray(warnItem.preferredWardIds) && warnItem.preferredWardIds.length > 1) {
+    const provObj = detect_vn_province_info(warnItem.province || "");
+    const groups = Array.isArray(warnItem.candidateGroups) && warnItem.candidateGroups.length > 0
+      ? warnItem.candidateGroups
+      : provObj && provObj.vtpId
+      ? [{ oldProvId: provObj.vtpId, oldDistId: String(warnItem.vtpDistId), wardIds: warnItem.preferredWardIds.map(String) }]
+      : [];
+    if (groups.length > 0) {
+      const r2025 = await resolve_2025_candidates_online(
+        warnItem.addr,
+        groups,
+        warnItem.officialNewWardName || "",
+        warnItem.newProvName || warnItem.province || ""
+      );
+      if (r2025 && r2025.wardInfo && r2025.wardInfo.id) {
+        return wList.find((w) => Number(w.id) === Number(r2025.wardInfo.id)) || { id: r2025.wardInfo.id, full: r2025.wardInfo.name };
+      }
+    }
+  }
+
+  // Tầng 1: Exact toàn chuỗi + Fuzzy chống sai chính tả ngay trên địa chỉ gốc (chỉ cho địa chỉ 3 cấp cũ)
   const localWard = fuzzy_find_vtp_ward_in_dist(warnItem.addr, warnItem.vtpDistId);
-  if (localWard) return localWard;
+  if (localWard && (!warnItem.newWardKey || localWard.bareKey !== warnItem.newWardKey)) return localWard;
 
   const provName = String(warnItem.province || "").trim();
   const distShort = String(warnItem.district || "")
@@ -15666,16 +16285,56 @@ async function resolve_vtp_full_addr_online(warnItem) {
   if (!warnItem || !warnItem.addr) return null;
   const rawAddr = String(warnItem.addr || "").trim();
   const provHint = String(warnItem.province || "").trim();
+  const inputProv = detect_vn_province_info(rawAddr);
+
+  // Tầng 0: Kiểm tra Cache localStorage đã quy đổi chuẩn trước đó
+  const cached = read_vtp_addr_resolve_cache(rawAddr);
+  if (cached) {
+    return { wardOnly: false, provInfo: cached.provInfo, distInfo: cached.distInfo, wardInfo: cached.wardInfo };
+  }
+
+  // Tầng 0.5: Nếu có danh sách candidateGroups của địa chỉ 2 cấp mới 2025 (kể cả trải nhiều quận/huyện như Phường Phú Yên -> Phú Yên cũ)
+  let candGroups = Array.isArray(warnItem.candidateGroups) ? warnItem.candidateGroups : null;
+  let newWardName = warnItem.officialNewWardName || "";
+  let newProvName = warnItem.newProvName || (inputProv && inputProv.name) || provHint;
+  if ((!candGroups || candGroups.length === 0) && inputProv && inputProv.vtpId) {
+    const det = detect_vtp_2025_merged_address(rawAddr, inputProv, {});
+    if (det && Array.isArray(det.candidateGroups) && det.candidateGroups.length > 0) {
+      candGroups = det.candidateGroups;
+      newWardName = newWardName || det.officialName || "";
+      newProvName = newProvName || det.newProvName || inputProv.name;
+    }
+  }
+  if (candGroups && candGroups.length > 0) {
+    const r2025 = await resolve_2025_candidates_online(rawAddr, candGroups, newWardName, newProvName);
+    if (r2025 && r2025.provInfo && r2025.distInfo && r2025.wardInfo) {
+      const check = validate_vtp_order_geo({
+        addr: rawAddr,
+        vtpProvId: r2025.provInfo.vtpId,
+        vtpDistId: r2025.distInfo.id,
+        vtpWardId: r2025.wardInfo.id,
+        district: r2025.distInfo.name,
+        ward: r2025.wardInfo.name,
+      });
+      if (check.ok) return r2025;
+    }
+  }
 
   // Nếu đã có sẵn Quận/Huyện (và không bị cảnh báo addrReview mơ hồ tỉnh/huyện) -> giải Phường/Xã thông minh
   if (warnItem.vtpDistId && !warnItem.addrReview) {
     const wardHit = await resolve_vtp_ward_online(warnItem);
-    return wardHit ? { wardOnly: true, ward: wardHit } : null;
+    if (wardHit && wardHit.id) {
+      const pId = Number(warnItem.vtpProvId || (detect_vn_province_info(provHint).vtpId));
+      if (pId) write_vtp_addr_resolve_cache(rawAddr, pId, warnItem.vtpDistId, wardHit.id);
+      return { wardOnly: true, ward: wardHit };
+    }
+    return null;
   }
 
   // Tầng 1: Giải ngay cục bộ bằng Exact toàn chuỗi + Fuzzy chống sai chính tả + Sáp nhập 2025
   const localRes = resolve_vtp_addr_local_smart(rawAddr, provHint, "");
   if (localRes && !localRes.partial) {
+    write_vtp_addr_resolve_cache(rawAddr, localRes.provInfo.vtpId, localRes.distInfo.id, localRes.wardInfo.id);
     return localRes;
   }
 
@@ -15784,38 +16443,75 @@ async function resolve_vtp_full_addr_online(warnItem) {
   };
   const baseProv = resolveProvHintForOnline();
 
-  let bestPartial = localRes && localRes.partial ? localRes : null;
+  const isResValid = (res) => {
+    if (!res || !res.provInfo || !res.distInfo || !res.wardInfo || !res.wardInfo.id) return false;
+    return validate_vtp_order_geo({
+      addr: rawAddr,
+      vtpProvId: res.provInfo.vtpId,
+      vtpDistId: res.distInfo.id,
+      vtpWardId: res.wardInfo.id,
+      district: res.distInfo.name,
+      ward: res.wardInfo.name,
+    }).ok;
+  };
+
+  let bestPartial = localRes && localRes.partial && !localRes.review2025 ? localRes : null;
   for (const txt of candidateTexts) {
     if (!txt || txt.trim().length < 3) continue;
     const res = resolve_vtp_addr_local_smart(txt, provHint, "");
-    if (res && !res.partial) return res;
-    if (res && res.partial && !bestPartial) bestPartial = res;
+    if (res && !res.partial && isResValid(res)) {
+      write_vtp_addr_resolve_cache(rawAddr, res.provInfo.vtpId, res.distInfo.id, res.wardInfo.id);
+      return res;
+    }
+    if (res && res.partial && !res.review2025 && !bestPartial && (!baseProv || is_old_prov_compatible_with_input_prov(res.provInfo?.vtpId, baseProv.vtpId))) {
+      bestPartial = res;
+    }
     if (baseProv) {
       const mInfo = detect_vtp_2025_merged_address(rawAddr, baseProv, {});
-      const prefDists = mInfo && mInfo.review ? (get_vtp_merger_2025_for_prov(baseProv.vtpId).find((m) => norm_vn_geo_fuzzy(rawAddr).includes(m.wKey))?.groups || []).map((g) => g.oldDistId) : null;
-      const crossHit = find_unique_vtp_ward_across_prov(txt, baseProv, prefDists);
-      if (crossHit) return crossHit;
+      const candProvs = get_2025_candidate_old_provs(baseProv.vtpId);
+      for (const cp of candProvs) {
+        const prefDists = mInfo && Array.isArray(mInfo.candidateGroups)
+          ? mInfo.candidateGroups.filter((g) => Number(g.oldProvId) === Number(cp.vtpId)).map((g) => g.oldDistId)
+          : null;
+        const crossHit = find_unique_vtp_ward_across_prov(txt, cp, prefDists && prefDists.length ? prefDists : null);
+        if (crossHit && isResValid(crossHit)) {
+          write_vtp_addr_resolve_cache(rawAddr, crossHit.provInfo.vtpId, crossHit.distInfo.id, crossHit.wardInfo.id);
+          return crossHit;
+        }
+      }
     }
     const resCombined = resolve_vtp_addr_local_smart(`${rawAddr}, ${txt}`, provHint, "");
-    if (resCombined && !resCombined.partial) return resCombined;
-    if (resCombined && resCombined.partial && !bestPartial) bestPartial = resCombined;
+    if (resCombined && !resCombined.partial && isResValid(resCombined)) {
+      write_vtp_addr_resolve_cache(rawAddr, resCombined.provInfo.vtpId, resCombined.distInfo.id, resCombined.wardInfo.id);
+      return resCombined;
+    }
+    if (resCombined && resCombined.partial && !resCombined.review2025 && !bestPartial && (!baseProv || is_old_prov_compatible_with_input_prov(resCombined.provInfo?.vtpId, baseProv.vtpId))) {
+      bestPartial = resCombined;
+    }
   }
 
   if (baseProv) {
-    const rawCross = find_unique_vtp_ward_across_prov(rawAddr, baseProv);
-    if (rawCross) return rawCross;
+    for (const cp of get_2025_candidate_old_provs(baseProv.vtpId)) {
+      const rawCross = find_unique_vtp_ward_across_prov(rawAddr, cp);
+      if (rawCross && isResValid(rawCross)) {
+        write_vtp_addr_resolve_cache(rawAddr, rawCross.provInfo.vtpId, rawCross.distInfo.id, rawCross.wardInfo.id);
+        return rawCross;
+      }
+    }
   }
 
-  // Tầng 3: Đã xác định được Tỉnh + Huyện chuẩn nhưng thiếu xã -> chọn xã trung tâm của Huyện đó để lên đơn luôn
-  if (bestPartial && bestPartial.provInfo && bestPartial.distInfo) {
-    const defW = pick_default_vtp_ward(bestPartial.distInfo.id);
-    if (defW && defW.id) {
-      return {
-        wardOnly: false,
-        provInfo: bestPartial.provInfo,
-        distInfo: bestPartial.distInfo,
-        wardInfo: { name: defW.name, id: defW.id, isDefault: false, isManual: true },
-      };
+  // Tầng 3: Chỉ chọn xã trung tâm khi đã chắc chắn Tỉnh (tương thích) + Huyện cũ và KHÔNG phải trường hợp 2 cấp chưa rõ huyện
+  if (bestPartial && bestPartial.provInfo && bestPartial.distInfo && !bestPartial.review2025 && !warnItem.addrReview) {
+    if (!baseProv || is_old_prov_compatible_with_input_prov(bestPartial.provInfo.vtpId, baseProv.vtpId)) {
+      const defW = pick_default_vtp_ward(bestPartial.distInfo.id);
+      if (defW && defW.id) {
+        return {
+          wardOnly: false,
+          provInfo: bestPartial.provInfo,
+          distInfo: bestPartial.distInfo,
+          wardInfo: { name: defW.name, id: defW.id, isDefault: false, isManual: true },
+        };
+      }
     }
   }
   return null;
@@ -15930,8 +16626,11 @@ function detect_vtp_district_info(addrRaw, vtpProvId, provInfo) {
     if (hit) return { name: hit.item.full, id: hit.item.id, matchIdx: hit.matchIdx, matchKey: hit.matchKey };
   }
   const searchTargets = hasProvSlice ? [norm.slice(0, provInfo.matchIdx + 1), norm] : [norm];
+  const provSkipStart = hasProvSlice ? provInfo.matchIdx : -1;
+  const provSkipEnd = provSkipStart >= 0 ? provSkipStart + (provInfo.matchKey ? provInfo.matchKey.length + 1 : 0) : -1;
 
-  for (const target of searchTargets) {
+  for (let pass = 0; pass < searchTargets.length; pass++) {
+    const target = searchTargets[pass];
     let best = null;
     let bestScore = -1;
     let bestIdx = -1;
@@ -15942,6 +16641,10 @@ function detect_vtp_district_info(addrRaw, vtpProvId, provInfo) {
         const token = ` ${k} `;
         const idx = target.lastIndexOf(token);
         if (idx !== -1) {
+          // Tuyệt đối không khớp tên huyện nằm chồng bên trong tên Tỉnh (VD: "Lắk" trong "Đắk Lắk")
+          if (pass === 1 && provSkipStart >= 0 && idx < provSkipEnd && idx + k.length + 1 > provSkipStart) {
+            continue;
+          }
           // Ưu tiên cụm từ dài hơn (VD: "quan 12" hơn "quan 1") và nằm gần cuối địa chỉ hơn
           const score = idx * 10 + k.length;
           if (score > bestScore) {
@@ -16315,7 +17018,7 @@ function prepare_ship_export_rows(orders, opts) {
     const { phone, valid: phoneValid } = normalize_vn_phone_for_ship(o.sdt || o.parent_sdt);
     const addr = String(o.dia_chi || o.parent_dia_chi || "").trim();
     const orderKey = `${phone}|${addr}`;
-    const fullAddrOverride = _exp_ship_addr_overrides[orderKey];
+    const fullAddrOverride = _exp_ship_addr_overrides[orderKey] || read_vtp_addr_resolve_cache(addr);
     let provInfo = fullAddrOverride ? fullAddrOverride.provInfo : detect_vn_province_info(addr);
     let distInfo = fullAddrOverride ? fullAddrOverride.distInfo : detect_vtp_district_info(addr, provInfo.vtpId, provInfo);
     const detected = fullAddrOverride ? null : detect_vtp_2025_merged_address(addr, provInfo, distInfo);
@@ -16409,8 +17112,19 @@ function prepare_ship_export_rows(orders, opts) {
     else if (!district) issues.push("Chưa rõ Quận/Huyện");
     else if (!ward) issues.push("Chưa rõ Phường/Xã");
     else if (merged2025 && wardInfo.isDefault) {
-      issues.push(merged2025.officialName ? merged2025.officialName + ", " + merged2025.newProvName + " — chọn phường/xã tương ứng của hãng" : "Cần AI sửa địa chỉ lên đơn chuẩn");
+      issues.push(merged2025.officialName ? `Địa chỉ mới 2 cấp (${merged2025.officialName}, ${merged2025.newProvName}) — cần quy đổi sang 3 cấp cũ cho VTP` : "Cần AI sửa địa chỉ lên đơn chuẩn");
     } else if (wardInfo.isDefault) issues.push("Cần AI sửa địa chỉ lên đơn chuẩn");
+    else {
+      const geoChk = validate_vtp_order_geo({
+        addr,
+        vtpProvId: provInfo.vtpId,
+        vtpDistId: distInfo.id,
+        vtpWardId: wardInfo.id,
+        district,
+        ward,
+      });
+      if (!geoChk.ok) issues.push(geoChk.reason);
+    }
     if (!sp) issues.push("Thiếu tên sản phẩm");
 
     const hasHardError = !name || !phoneValid || !addr || !sp;
@@ -16422,11 +17136,16 @@ function prepare_ship_export_rows(orders, opts) {
         addr: addr || "—",
         reason: issues.join(", "),
         province,
+        vtpProvId: provInfo.vtpId,
         district,
         vtpDistId: distInfo.id,
         wardId: wardInfo.id,
         wardName: ward,
         preferredWardIds: merged2025 ? merged2025.candidateWardIds : null,
+        candidateGroups: detected && Array.isArray(detected.candidateGroups) ? detected.candidateGroups : null,
+        officialNewWardName: (detected && detected.officialName) || "",
+        newWardKey: (detected && detected.newWardKey) || "",
+        newProvName: (detected && detected.newProvName) || "",
         canPickWard: Boolean(!addrReview && distInfo.id && (wardInfo.isDefault || !ward)),
         addrReview: addrReview || "",
         canResolveOnline: Boolean(addr && addr.length >= 4 && (addrReview || !province || !district || !ward || wardInfo.isDefault || provInfo.ambiguous || distInfo.ambiguous || wardInfo.ambiguous)),
@@ -16435,7 +17154,7 @@ function prepare_ship_export_rows(orders, opts) {
       validCount += 1;
     }
 
-    if (addrReview || !province || !district || !ward || wardInfo.isDefault || (skipErrors && hasHardError)) continue;
+    if (addrReview || !province || !district || !ward || wardInfo.isDefault || issues.some((msg) => /Lệch tỉnh|không thuộc/.test(msg)) || (skipErrors && hasHardError)) continue;
 
     seq += 1;
     totalCod += cod;
@@ -16879,9 +17598,14 @@ function refresh_export_ship_preview() {
       warnList.innerHTML = prep.warnings
         .slice(0, 30)
         .map((w) => {
+          const reasonHtml = w.reason
+            ? `<span class="export-ship-v2-warn-reason" style="font-size:11.5px;color:#b45309;display:block;margin-top:2px;">${escape_html(w.reason)}</span>`
+            : "";
           return (
-            `<div class="export-ship-warn-item export-ship-v2-warn-item">` +
+            `<div class="export-ship-warn-item export-ship-v2-warn-item" title="${escape_html(w.addr || "")}">` +
             `<span class="export-ship-v2-warn-who"><strong>${escape_html(w.name)}</strong><span class="export-ship-v2-warn-phone">${escape_html(w.phone)}</span></span>` +
+            reasonHtml +
+            render_ship_ward_choice(w) +
             `</div>`
           );
         })
@@ -17574,8 +18298,9 @@ function init_export_ship_modal() {
           for (let i = 0; i < vtpRows.length; i++) {
             const r = vtpRows[i];
             if (btn) btn.textContent = `⏳ Đang đẩy VTP ${i + 1}/${vtpRows.length}...`;
-        if (!r.vtpProvId || !r.vtpDistId || !r.vtpWardId) {
-          failList.push(`${r.name}: Thiếu Tỉnh/Huyện/Xã (bấm AI sửa địa chỉ chuẩn trước)`);
+        const geoCheck = validate_vtp_order_geo(r);
+        if (!geoCheck.ok) {
+          failList.push(`[VTP] ${r.name}: ${geoCheck.reason}`);
           continue;
         }
         const svcCode = String(r.vtpService || "VSL7").split(" - ")[0].trim().toUpperCase();
@@ -17592,7 +18317,7 @@ function init_export_ship_modal() {
           SENDER_DISTRICT: Number(inv.districtId),
           SENDER_PROVINCE: Number(inv.provinceId),
           RECEIVER_FULLNAME: r.name,
-          RECEIVER_ADDRESS: r.addr,
+          RECEIVER_ADDRESS: format_clean_vtp_receiver_address(r.addr),
           RECEIVER_PHONE: r.phone,
           RECEIVER_WARD: Number(r.vtpWardId),
           RECEIVER_DISTRICT: Number(r.vtpDistId),
@@ -17955,6 +18680,11 @@ function init_export_ship_modal() {
     for (let i = 0; i < jtRows.length; i++) {
       const r = jtRows[i];
       if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${jtRows.length}...`;
+      const jtGeoCheck = validate_vtp_order_geo(r);
+      if (!jtGeoCheck.ok) {
+        failList.push(`[J&T] ${r.name}: ${jtGeoCheck.reason}`);
+        continue;
+      }
       const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
       if (!reg) {
         failList.push(`[J&T] ${r.name}: Không map được khu vực (${r.province} / ${r.district} / ${r.ward})`);
@@ -18039,7 +18769,7 @@ function init_export_ship_modal() {
         receiverAreaName: String(reg.ward.label || ""),
         receiverCityId: Number(reg.dist.value),
         receiverCityName: String(reg.dist.label || ""),
-        receiverDetailedAddress: String(r.addr || ""),
+        receiverDetailedAddress: format_clean_vtp_receiver_address(r.addr),
         receiverMobilePhone: String(r.phone || ""),
         receiverName: String(r.name || ""),
         receiverProvinceId: Number(reg.prov.value),
@@ -18247,7 +18977,12 @@ function init_export_ship_modal() {
       for (let i = 0; i < prep.rows.length; i++) {
         const r = prep.rows[i];
         if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${prep.rows.length}...`;
-        const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
+        const jtGeoCheck = validate_vtp_order_geo(r);
+      if (!jtGeoCheck.ok) {
+        failList.push(`[J&T] ${r.name}: ${jtGeoCheck.reason}`);
+        continue;
+      }
+      const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
         if (!reg) {
           failList.push(`${r.name}: Không map được khu vực J&T (${r.province} / ${r.district} / ${r.ward})`);
           continue;
@@ -18331,7 +19066,7 @@ function init_export_ship_modal() {
           receiverAreaName: String(reg.ward.label || ""),
           receiverCityId: Number(reg.dist.value),
           receiverCityName: String(reg.dist.label || ""),
-          receiverDetailedAddress: String(r.addr || ""),
+          receiverDetailedAddress: format_clean_vtp_receiver_address(r.addr),
           receiverMobilePhone: String(r.phone || ""),
           receiverName: String(r.name || ""),
           receiverProvinceId: Number(reg.prov.value),
