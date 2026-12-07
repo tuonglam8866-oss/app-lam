@@ -9149,10 +9149,10 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 /* Hiệu ứng Ánh sáng lướt dịu nhẹ (Chill Cozy Shimmer - 60fps thuần GPU) khi tải lại / quét lại */
 @keyframes applamShimmerSweep {
   0% {
-    transform: translate3d(-110%, 0, 0);
+    transform: translate3d(-120%, 0, 0);
   }
   100% {
-    transform: translate3d(110%, 0, 0);
+    transform: translate3d(120%, 0, 0);
   }
 }
 
@@ -9166,7 +9166,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .is-data-reloading {
-  opacity: 0.72 !important;
+  opacity: 0.76 !important;
   pointer-events: none;
   user-select: none;
   overflow: hidden !important;
@@ -9185,24 +9185,72 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   pointer-events: none;
   background: linear-gradient(
     102deg,
-    transparent 15%,
-    rgba(255, 251, 244, 0.22) 38%,
-    rgba(255, 253, 249, 0.38) 50%,
-    rgba(255, 251, 244, 0.22) 62%,
-    transparent 85%
+    rgba(255, 251, 244, 0) 10%,
+    rgba(255, 251, 244, 0.24) 36%,
+    rgba(255, 253, 249, 0.44) 50%,
+    rgba(255, 251, 244, 0.24) 64%,
+    rgba(255, 251, 244, 0) 90%
   );
   will-change: transform;
-  animation: applamShimmerSweep 2.4s ease-in-out -0.6s infinite;
+  animation: applamShimmerSweep 2.2s ease-in-out -0.4s infinite;
 }
 
 [data-theme="dark"] .is-data-reloading::after {
   background: linear-gradient(
     102deg,
-    transparent 15%,
-    rgba(255, 236, 210, 0.04) 38%,
-    rgba(255, 244, 226, 0.09) 50%,
-    rgba(255, 236, 210, 0.04) 62%,
-    transparent 85%
+    rgba(255, 236, 210, 0) 10%,
+    rgba(255, 236, 210, 0.05) 36%,
+    rgba(255, 244, 226, 0.11) 50%,
+    rgba(255, 236, 210, 0.05) 64%,
+    rgba(255, 236, 210, 0) 90%
+  );
+}
+
+/* Trên Mobile PWA: không phủ 1 dải dài đè cắt ngang cột, mà lướt mượt trên từng thẻ .cozy-card giống hệt máy tính & không lỗi cắt GPU trên iPhone */
+html.is-mobile-pwa .badge-holder.is-data-reloading,
+html.is-mobile-pwa #contentBox.is-data-reloading {
+  opacity: 0.84 !important;
+  overflow: visible !important;
+}
+
+html.is-mobile-pwa .badge-holder.is-data-reloading::after,
+html.is-mobile-pwa #contentBox.is-data-reloading::after {
+  display: none !important;
+  animation: none !important;
+}
+
+html.is-mobile-pwa .is-data-reloading .cozy-card {
+  position: relative;
+  overflow: hidden !important;
+}
+
+html.is-mobile-pwa .is-data-reloading .cozy-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    rgba(255, 251, 244, 0) 12%,
+    rgba(255, 251, 244, 0.28) 38%,
+    rgba(255, 253, 249, 0.52) 50%,
+    rgba(255, 251, 244, 0.28) 62%,
+    rgba(255, 251, 244, 0) 88%
+  );
+  will-change: transform;
+  animation: applamShimmerSweep 1.9s ease-in-out infinite;
+}
+
+html.is-mobile-pwa[data-theme="dark"] .is-data-reloading .cozy-card::after {
+  background: linear-gradient(
+    108deg,
+    rgba(255, 236, 210, 0) 12%,
+    rgba(255, 236, 210, 0.06) 38%,
+    rgba(255, 244, 226, 0.14) 50%,
+    rgba(255, 236, 210, 0.06) 62%,
+    rgba(255, 236, 210, 0) 88%
   );
 }
 
