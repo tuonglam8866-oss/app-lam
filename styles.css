@@ -9837,14 +9837,10 @@ html.pwa-gate-active #pwaInstallGate {
   color: #FAF5ED;
 }
 
-html.is-mobile-pwa:not(.pwa-gate-active).pwa-is-portrait #pwaRotateBlocker {
-  display: flex;
-}
-
-@media (orientation: portrait) {
-  html.is-mobile-pwa:not(.pwa-gate-active) #pwaRotateBlocker {
-    display: flex;
-  }
+/* v8.6.701: Cho phép xem cả Dọc (Portrait) & Ngang (Landscape) trên Mobile PWA — tắt màn hình chặn xoay */
+#pwaRotateBlocker,
+html.is-mobile-pwa #pwaRotateBlocker {
+  display: none !important;
 }
 
 .pwa-rotate-card {
@@ -9925,105 +9921,378 @@ html.is-mobile-pwa .settings-mini-card:has(#btnToggleAutoStart) {
   display: none !important;
 }
 
-/* Tối ưu giao diện Mobile PWA khi xoay ngang (Landscape) */
-@media (orientation: landscape) and (max-height: 560px) {
-  html.is-mobile-pwa,
-  html.is-mobile-pwa body {
-    overflow-y: auto !important;
-    overflow-x: hidden;
-    height: auto !important;
-    min-height: 100dvh;
-    -webkit-overflow-scrolling: touch;
+/* =========================================================================
+   TỐI ƯU GIAO DIỆN MOBILE PWA (v8.6.701) — DỌC & NGANG, KHÔNG KHOẢNG THỪA
+   ========================================================================= */
+html.is-mobile-pwa,
+html.is-mobile-pwa body {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  height: auto !important;
+  min-height: 100dvh;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.is-mobile-pwa #appContainer {
+  height: auto !important;
+  min-height: 100dvh;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)) !important;
+  gap: 8px !important;
+}
+
+html.is-mobile-pwa .header-top-frame {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+html.is-mobile-pwa .main-title-card {
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 7px 10px !important;
+  border-radius: 13px !important;
+  gap: 8px !important;
+  flex: 1 1 auto !important;
+}
+
+html.is-mobile-pwa .brand-logo-wrap {
+  width: 32px !important;
+  height: 32px !important;
+  flex-shrink: 0 !important;
+}
+
+html.is-mobile-pwa .title-stack {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+html.is-mobile-pwa #mainTitleText {
+  font-size: 14.5px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.is-mobile-pwa .subtitle-meta {
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+}
+
+html.is-mobile-pwa .live-badge-pill {
+  font-size: 10.5px !important;
+  padding: 2px 7px !important;
+}
+
+html.is-mobile-pwa .last-sync-text {
+  font-size: 10.5px !important;
+}
+
+html.is-mobile-pwa .header-logout-btn {
+  padding: 5px 9px !important;
+  font-size: 11.5px !important;
+  border-radius: 9px !important;
+  flex-shrink: 0 !important;
+}
+
+/* Cụm KPI (Tỉ lệ chốt + Thời gian gọi TB) chia đều 2 cột, bỏ margin-left:auto gây khoảng trống thừa */
+html.is-mobile-pwa .header-kpi-group {
+  margin-left: 0 !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+  align-items: stretch !important;
+}
+
+html.is-mobile-pwa .closing-rate-anchor,
+html.is-mobile-pwa .call-time-anchor {
+  min-width: 0 !important;
+  width: 100% !important;
+  display: flex !important;
+}
+
+html.is-mobile-pwa .closing-rate-card {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  padding: 7px 10px !important;
+  border-radius: 13px !important;
+  gap: 6px !important;
+  justify-content: space-between !important;
+}
+
+html.is-mobile-pwa .cr-title-stack {
+  min-width: 0 !important;
+  gap: 1px !important;
+}
+
+html.is-mobile-pwa .cr-badge-title {
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.is-mobile-pwa .cr-desc-row,
+html.is-mobile-pwa .cr-divider-v {
+  display: none !important;
+}
+
+html.is-mobile-pwa .cr-rate-pill {
+  flex-shrink: 0 !important;
+  font-size: 12px !important;
+  padding: 3px 8px !important;
+  min-width: 0 !important;
+}
+
+/* Thanh công cụ ngày & hành động gọn 1 hàng */
+html.is-mobile-pwa .date-control-frame {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+  margin: 0 !important;
+}
+
+html.is-mobile-pwa .action-btn-group-left,
+html.is-mobile-pwa .action-btn-group {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+  min-width: 0 !important;
+}
+
+html.is-mobile-pwa .date-control-frame .rounded-btn {
+  height: 34px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+  white-space: nowrap !important;
+}
+
+html.is-mobile-pwa .badge-holder {
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+html.is-mobile-pwa .outer-content-frame {
+  overflow: visible !important;
+  height: auto !important;
+  padding-right: 0 !important;
+  width: 100% !important;
+}
+
+html.is-mobile-pwa .cozy-card {
+  min-height: 0 !important;
+  padding: 10px 12px !important;
+  border-radius: 14px !important;
+}
+
+html.is-mobile-pwa .card-top-row {
+  flex-wrap: wrap !important;
+  gap: 6px 8px !important;
+  align-items: center !important;
+}
+
+html.is-mobile-pwa .section-header-card {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+  border-radius: 11px !important;
+}
+
+html.is-mobile-pwa .cards-list-frame {
+  max-height: none !important;
+  gap: 8px !important;
+}
+
+/* Popup & Modal luôn vừa màn hình điện thoại, cuộn mượt bằng cảm ứng */
+html.is-mobile-pwa #orderDetailCard,
+html.is-mobile-pwa #mktCampCard,
+html.is-mobile-pwa #campCustCard {
+  width: calc(100vw - max(14px, env(safe-area-inset-left)) - max(14px, env(safe-area-inset-right))) !important;
+  max-width: 100% !important;
+  max-height: 92dvh !important;
+  height: 92dvh !important;
+  border-radius: 15px !important;
+}
+
+html.is-mobile-pwa #orderDetailCard .od-table-wrap,
+html.is-mobile-pwa #mktCampCard .od-table-wrap,
+html.is-mobile-pwa #campCustCard .od-table-wrap,
+html.is-mobile-pwa .od-scroll-area {
+  overflow: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.is-mobile-pwa #settingsPopup {
+  max-height: 90dvh !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  top: max(8px, env(safe-area-inset-top)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  max-width: calc(100vw - 16px) !important;
+}
+
+html.is-mobile-pwa #calendarPopup {
+  max-width: calc(100vw - 16px) !important;
+  max-height: 86dvh !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.is-mobile-pwa #authLockScreen {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+html.is-mobile-pwa #authLockScreen .auth-lock-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: 20px 18px;
+}
+
+/* Chế độ DỌC (Portrait) trên điện thoại */
+@media (orientation: portrait) {
+  html.is-mobile-pwa .main-title-card {
+    flex: 1 1 100% !important;
+    width: 100% !important;
   }
 
+  html.is-mobile-pwa .header-kpi-group {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+
+  html.is-mobile-pwa #btnRefreshText,
+  html.is-mobile-pwa #btnSettingsText {
+    display: none !important;
+  }
+
+  html.is-mobile-pwa #btnRefresh,
+  html.is-mobile-pwa #btnSettings {
+    width: 36px !important;
+    min-width: 36px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+
+  html.is-mobile-pwa .dashboard-columns {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+    flex: none !important;
+    padding-bottom: 18px !important;
+  }
+
+  html.is-mobile-pwa .card-metrics-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px 10px !important;
+  }
+
+  html.is-mobile-pwa .metric-box {
+    align-items: flex-start !important;
+    text-align: left !important;
+  }
+
+  html.is-mobile-pwa #settingsPopup {
+    left: max(8px, env(safe-area-inset-left)) !important;
+    right: max(8px, env(safe-area-inset-right)) !important;
+    width: auto !important;
+  }
+
+  html.is-mobile-pwa #settingsPopup .settings-dual-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  html.is-mobile-pwa #closingRatePopover,
+  html.is-mobile-pwa #avgCallTimePopover {
+    position: fixed !important;
+    left: 8px !important;
+    right: 8px !important;
+    top: max(64px, env(safe-area-inset-top)) !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 80dvh !important;
+    overflow-y: auto !important;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 400px) {
+  html.is-mobile-pwa .header-logout-btn .logout-text {
+    display: none !important;
+  }
+
+  html.is-mobile-pwa .header-logout-btn {
+    padding: 6px 8px !important;
+  }
+
+  html.is-mobile-pwa .cr-badge-title {
+    font-size: 10px !important;
+  }
+
+  html.is-mobile-pwa .cr-rate-pill {
+    font-size: 11px !important;
+    padding: 2px 7px !important;
+  }
+}
+
+/* Chế độ NGANG (Landscape) trên điện thoại — Header gọn 2 hàng, không khoảng trống thừa */
+@media (orientation: landscape) and (max-height: 560px) {
   html.is-mobile-pwa #appContainer {
-    height: auto !important;
-    min-height: 100dvh;
-    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)) !important;
-    gap: 10px !important;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)) !important;
+    gap: 6px !important;
   }
 
   html.is-mobile-pwa .header-top-frame {
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 6px !important;
   }
 
-  html.is-mobile-pwa .cozy-header-card {
-    padding: 7px 11px;
-    border-radius: 13px;
+  html.is-mobile-pwa .main-title-card {
+    flex: 1 1 280px !important;
+    padding: 6px 10px !important;
   }
 
-  html.is-mobile-pwa .date-control-frame {
-    gap: 6px;
-    flex-wrap: wrap;
+  html.is-mobile-pwa .header-kpi-group {
+    flex: 1 1 310px !important;
+    gap: 6px !important;
+  }
+
+  html.is-mobile-pwa .closing-rate-card {
+    padding: 6px 9px !important;
   }
 
   html.is-mobile-pwa .date-control-frame .rounded-btn {
-    height: 32px !important;
-    padding: 0 10px !important;
-    font-size: 12px !important;
-  }
-
-  html.is-mobile-pwa .outer-content-frame {
-    overflow: visible !important;
-    height: auto !important;
-    padding-right: 0 !important;
+    height: 30px !important;
+    padding: 0 9px !important;
+    font-size: 11.5px !important;
   }
 
   html.is-mobile-pwa .dashboard-columns {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
-    gap: 14px !important;
+    gap: 10px !important;
     flex: none !important;
-    padding-bottom: 14px !important;
+    padding-bottom: 12px !important;
   }
 
   html.is-mobile-pwa .cozy-card {
-    min-height: 82px;
-    padding: 9px 13px 10px;
-    border-radius: 14px;
-  }
-
-  html.is-mobile-pwa .cards-list-frame {
-    max-height: none;
-  }
-
-  html.is-mobile-pwa #orderDetailCard,
-  html.is-mobile-pwa #mktCampCard,
-  html.is-mobile-pwa #campCustCard {
-    width: calc(100vw - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))) !important;
-    max-width: 100% !important;
-    max-height: 94dvh !important;
-    height: 94dvh !important;
-    border-radius: 14px !important;
-  }
-
-  html.is-mobile-pwa #orderDetailCard .od-table-wrap,
-  html.is-mobile-pwa #mktCampCard .od-table-wrap,
-  html.is-mobile-pwa #campCustCard .od-table-wrap,
-  html.is-mobile-pwa .od-scroll-area {
-    overflow: auto !important;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  html.is-mobile-pwa #settingsPopup {
-    max-height: 94dvh !important;
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch;
-    top: max(8px, env(safe-area-inset-top)) !important;
-    right: max(10px, env(safe-area-inset-right)) !important;
-  }
-
-  html.is-mobile-pwa #authLockScreen {
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch;
-    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
-  }
-
-  html.is-mobile-pwa #authLockScreen .auth-lock-card {
-    max-height: 94dvh;
-    overflow-y: auto;
-    padding: 18px 20px;
+    padding: 8px 11px !important;
+    border-radius: 13px !important;
   }
 }
 

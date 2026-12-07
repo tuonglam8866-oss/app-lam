@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.700";
+const APP_FRONTEND_VERSION = "8.6.701";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1752,10 +1752,10 @@ function apply_scale_ui() {
   }
 
   styleEl.textContent = `
-    .app-container {
+    html:not(.is-mobile-pwa) .app-container {
       padding: ${Math.round(22 * u)}px ${Math.round(48 * u)}px !important;
     }
-    .main-title-card {
+    html:not(.is-mobile-pwa) .main-title-card {
       height: ${Math.round(58 * u)}px !important;
       min-width: ${Math.round(390 * u)}px !important;
       padding: 0 ${Math.round(20 * u)}px !important;
@@ -10542,23 +10542,8 @@ function init_pwa_install_gate() {
 }
 
 function init_mobile_pwa_landscape_guard() {
-  const tryLockLandscape = () => {
-    try {
-      if (screen && screen.orientation && typeof screen.orientation.lock === "function") {
-        screen.orientation.lock("landscape").catch(() => {});
-      }
-    } catch (e) {}
-  };
-  const syncPortraitState = () => {
-    const isPortrait = window.innerHeight > window.innerWidth;
-    document.documentElement.classList.toggle("pwa-is-portrait", isPortrait);
-  };
-  tryLockLandscape();
-  syncPortraitState();
-  window.addEventListener("resize", syncPortraitState, { passive: true });
-  window.addEventListener("orientationchange", syncPortraitState, { passive: true });
-  window.addEventListener("touchstart", tryLockLandscape, { once: true, passive: true });
-  window.addEventListener("click", tryLockLandscape, { once: true, passive: true });
+  // Hỗ trợ cả xoay dọc và xoay ngang linh hoạt trên Mobile PWA (không chặn dọc nữa)
+  document.documentElement.classList.remove("pwa-is-portrait");
 }
 
 // ==============================================================
