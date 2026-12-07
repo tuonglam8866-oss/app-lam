@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.698";
+const APP_FRONTEND_VERSION = "8.6.700";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1676,9 +1676,17 @@ function doc_cau_hinh_tu_storage() {
       font_scale = savedFontScale;
     }
 
-    const savedUiScale = parseInt(localStorage.getItem(STORAGE_KEY_UI_SCALE) || "100", 10);
-    if (!Number.isNaN(savedUiScale) && savedUiScale >= 80 && savedUiScale <= 135) {
-      ui_scale = savedUiScale;
+    const defaultUiScale = window.__APPLAM_IS_MOBILE_PWA__ === true ? 80 : 100;
+    const rawUiScale = localStorage.getItem(STORAGE_KEY_UI_SCALE);
+    if (rawUiScale === null || rawUiScale === "") {
+      ui_scale = defaultUiScale;
+    } else {
+      const savedUiScale = parseInt(rawUiScale, 10);
+      if (!Number.isNaN(savedUiScale)) {
+        ui_scale = Math.max(80, Math.min(120, savedUiScale));
+      } else {
+        ui_scale = defaultUiScale;
+      }
     }
 
     const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
@@ -1720,8 +1728,12 @@ apply_scale_ui();
 function apply_scale_ui() {
   const fontValEl = document.getElementById("fontScaleVal");
   const uiValEl = document.getElementById("uiScaleVal");
+  const uiDecBtn = document.getElementById("btnUiDec");
+  const uiIncBtn = document.getElementById("btnUiInc");
   if (fontValEl) fontValEl.textContent = `${font_scale}%`;
   if (uiValEl) uiValEl.textContent = `${ui_scale}%`;
+  if (uiDecBtn) uiDecBtn.disabled = ui_scale <= 80;
+  if (uiIncBtn) uiIncBtn.disabled = ui_scale >= 120;
 
   let styleEl = document.getElementById("dynamicScaleStyle");
   if (!styleEl) {
@@ -10960,7 +10972,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   apply_scale_ui();
   });
 
-  // Kích thước giao diện (UI Scale: 80% -> 130%, đồng bộ đặt lại font_scale = 100 để zoom đều chữ & khung)
+  // Kích thước giao diện (UI Scale: 80 -> 120, trên điện thoại mặc định bé nhất 80)
   document.getElementById("btnUiDec")?.addEventListener("click", () => {
     ui_scale = Math.max(80, ui_scale - 5);
     font_scale = 100;
@@ -10969,16 +10981,16 @@ window.addEventListener("DOMContentLoaded", async () => {
     apply_scale_ui();
   });
   document.getElementById("btnUiInc")?.addEventListener("click", () => {
-    ui_scale = Math.min(130, ui_scale + 5);
+    ui_scale = Math.min(120, ui_scale + 5);
     font_scale = 100;
     localStorage.setItem(STORAGE_KEY_UI_SCALE, String(ui_scale));
     localStorage.setItem(STORAGE_KEY_FONT_SCALE, "100");
     apply_scale_ui();
   });
   document.getElementById("uiScaleVal")?.addEventListener("click", () => {
-    ui_scale = 100;
+    ui_scale = window.__APPLAM_IS_MOBILE_PWA__ === true ? 80 : 100;
     font_scale = 100;
-    localStorage.setItem(STORAGE_KEY_UI_SCALE, "100");
+    localStorage.setItem(STORAGE_KEY_UI_SCALE, String(ui_scale));
     localStorage.setItem(STORAGE_KEY_FONT_SCALE, "100");
     apply_scale_ui();
   });
