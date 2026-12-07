@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.725";
+const APP_FRONTEND_VERSION = "8.6.726";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -19266,15 +19266,18 @@ function extract_vtp_excel_status_rows(grid) {
   }
 
   const items = [];
+  let maskedCodCount = 0;
   for (let r = headerIdx + 1; r < grid.length; r++) {
     const row = grid[r] || [];
     const mvd = String(row[colMvd] || "").trim();
     if (!mvd || mvd === "-" || mvd === "—") continue;
     const vtpStatus = String(row[colStatus] || "").trim();
+    const rawCodCell = String(row[colCodThu] == null ? "" : row[colCodThu]).trim();
+    if (rawCodCell.includes("*") || rawCodCell === "-1") maskedCodCount++;
     const thuVal = parse_vtp_excel_money(row[colCodThu]);
     items.push({ mvd, vtpStatus, thuVal });
   }
-  return { items, error: items.length === 0 ? "Không tìm thấy dòng vận đơn hợp lệ nào trong file." : "" };
+  return { items, maskedCodCount, error: items.length === 0 ? "Không tìm thấy dòng vận đơn hợp lệ nào trong file." : "" };
 }
 
 function set_vtp_sync_status_msg(text, state = "done") {
@@ -20654,7 +20657,16 @@ async function scan_vtp_status_sync_modal() {
     const mvdNoPkeMap = new Map();
     for (const o of allOrders) {
       const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
-      if (ymd && ymd < effCutoffYmd) continue;
+      const stNormPre = normSt(o.trang_thai);
+      const rowGiaPre = Math.max(0, Math.round(Number(o.gia_ban) || 0));
+      const rowCodPre = Math.max(0, Math.round(Number(o.cod_thu_ve) || 0));
+      const isCkPre = Boolean(o.is_ck_full || la_don_chuyen_khoan_full_text(o.ghi_chu));
+      const isDeliveredMissingCod =
+        (stNormPre === "GIAO THANH CONG" || stNormPre === "GIAO 1 PHAN") &&
+        !isCkPre &&
+        rowGiaPre > 0 &&
+        rowCodPre <= 0;
+      if (ymd && ymd < effCutoffYmd && !isDeliveredMissingCod) continue;
 
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
@@ -20722,7 +20734,13 @@ async function scan_vtp_status_sync_modal() {
       return;
     }
 
-    const pStart = effCutoffYmd.split("-");
+    let earliestTargetYmd = effCutoffYmd;
+    for (const tEntry of targetMvds) {
+      if (tEntry && tEntry.ymd && tEntry.ymd < earliestTargetYmd) {
+        earliestTargetYmd = tEntry.ymd;
+      }
+    }
+    const pStart = earliestTargetYmd.split("-");
     const startTimeStr = pStart.length === 3 ? `${pStart[2]}/${pStart[1]}/${pStart[0]}` : "";
     const nowDt = new Date();
     const endTimeStr = `${String(nowDt.getDate()).padStart(2, "0")}/${String(nowDt.getMonth() + 1).padStart(2, "0")}/${nowDt.getFullYear()}`;
@@ -20734,7 +20752,7 @@ async function scan_vtp_status_sync_modal() {
 
     let excelExportErr = "";
     const allParsedRows = [];
-    try {
+    const fetchVtpExcelPass = async (forceDecryptFlag) => {
       const rExp = await fetch("/api/vtp-export-excel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -20742,16 +20760,14 @@ async function scan_vtp_status_sync_modal() {
           mvds: targetMvds.map((e) => e.mvd),
           startTime: startTimeStr,
           endTime: endTimeStr,
+          forceDecrypt: Boolean(forceDecryptFlag),
         }),
       });
       const dExp = await rExp.json().catch(() => null);
-      if (dExp && dExp.cancelled) {
-        _vtp_sync_state.scanned = true;
-        set_vtp_sync_status_msg("Đã hủy đăng nhập Viettel Post.", "done");
-        render_vtp_sync_modal();
-        return;
-      }
+      if (dExp && dExp.cancelled) return { cancelled: true, rows: [], maskedCount: 0, err: "" };
       if (dExp && dExp.ok && Array.isArray(dExp.files) && dExp.files.length > 0) {
+        const parsedOut = [];
+        let maskedSum = 0;
         for (let fi = 0; fi < dExp.files.length; fi++) {
           const b64 = String(dExp.files[fi] || "");
           if (!b64) continue;
@@ -20761,13 +20777,61 @@ async function scan_vtp_status_sync_modal() {
           const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
           const grid = await parse_xlsx_file_to_grid(blob);
           const parsed = extract_vtp_excel_status_rows(grid);
+          if (parsed && Number(parsed.maskedCodCount) > 0) maskedSum += Number(parsed.maskedCodCount);
           if (parsed && Array.isArray(parsed.items)) {
-            for (const it of parsed.items) allParsedRows.push(it);
+            for (const it of parsed.items) parsedOut.push(it);
           }
         }
-      } else {
-        excelExportErr = (dExp && dExp.message) || "Viettel Post Web không trả file Excel (có thể đang bật Mã hóa).";
+        return { cancelled: false, rows: parsedOut, maskedCount: maskedSum, err: "" };
       }
+      return {
+        cancelled: false,
+        rows: [],
+        maskedCount: 0,
+        err: (dExp && dExp.message) || "Viettel Post Web không trả file Excel (có thể đang bật Mã hóa).",
+      };
+    };
+
+    try {
+      let passRes = await fetchVtpExcelPass(false);
+      if (passRes.cancelled) {
+        _vtp_sync_state.scanned = true;
+        set_vtp_sync_status_msg("Đã hủy Giải mã / đăng nhập Viettel Post.", "done");
+        render_vtp_sync_modal();
+        return;
+      }
+
+      // Kiểm tra xem file Excel VTP vừa xuất có đang bị che/mã hóa cột Tiền thu hộ hay không
+      let delivNeedCodInExcel = 0;
+      let delivHasCodInExcel = 0;
+      for (const rv of passRes.rows) {
+        const mk = String(rv.mvd || "").trim().toUpperCase();
+        const ak = stripPkeKey(mk);
+        const inf = mvdMap.get(mk) || (ak ? mvdNoPkeMap.get(ak) : null);
+        if (!inf || inf.isCkFull || !(inf.sheetCod > 0)) continue;
+        const stN = normSt(rv.vtpStatus);
+        if (stN.includes("GIAO THANH CONG") || stN.includes("PHAT THANH CONG")) {
+          delivNeedCodInExcel++;
+          if (rv.thuVal > 0) delivHasCodInExcel++;
+        }
+      }
+      const looksMaskedExcel =
+        passRes.maskedCount > 0 || (delivNeedCodInExcel >= 1 && delivHasCodInExcel === 0);
+
+      if (looksMaskedExcel) {
+        set_vtp_sync_status_msg("🔒 Cột COD Viettel Post đang bị Mã hóa — Đang mở cửa sổ Viettel Post để bạn bấm Giải mã...", "done");
+        const pass2 = await fetchVtpExcelPass(true);
+        if (pass2.cancelled) {
+          _vtp_sync_state.scanned = true;
+          set_vtp_sync_status_msg("Đã hủy Giải mã Viettel Post (cần bấm Giải mã 1 lần/24h để điền đúng COD thu về).", "done");
+          render_vtp_sync_modal();
+          return;
+        }
+        if (pass2.rows.length > 0) passRes = pass2;
+      }
+
+      for (const it of passRes.rows) allParsedRows.push(it);
+      excelExportErr = passRes.err || "";
     } catch (eExp) {
       excelExportErr = (eExp && eExp.message) || "Lỗi xuất Excel Viettel Post Web.";
     }
