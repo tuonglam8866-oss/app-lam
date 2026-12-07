@@ -9220,3 +9220,489 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 [data-theme="dark"] .export-cp-test-toggle-row {
   color: #F3E5D4;
 }
+
+
+/* =========================================================
+   PWA INSTALL-ONLY GATE & LANDSCAPE-ONLY MOBILE MODE (v8.6.692)
+   ========================================================= */
+.pwa-install-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 999990;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: radial-gradient(circle at top, #FFFBF5 0%, #FAF5ED 58%, #F2E7D8 100%);
+  color: #3D2314;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.pwa-gate-active,
+html.pwa-gate-active body {
+  overflow: auto !important;
+  height: 100% !important;
+}
+
+html.pwa-gate-active #pwaInstallGate {
+  display: flex;
+}
+
+[data-theme="dark"] .pwa-install-gate {
+  background: radial-gradient(circle at top, #2B1D15 0%, #1E140E 62%, #170F0A 100%);
+  color: #F6EDE2;
+}
+
+.pwa-gate-card {
+  width: min(440px, 100%);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF5 100%);
+  border: 1.5px solid #E5D4C0;
+  border-radius: 24px;
+  padding: 28px 22px 24px;
+  box-shadow: 0 18px 44px rgba(61, 35, 20, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+[data-theme="dark"] .pwa-gate-card {
+  background: linear-gradient(180deg, #2D2018 0%, #241913 100%);
+  border-color: #4D382B;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 240, 225, 0.06);
+}
+
+.pwa-gate-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  background: #3D2314;
+  border: 2.5px solid #FAF5ED;
+  box-shadow: 0 8px 22px rgba(61, 35, 20, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FAF5ED;
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.pwa-gate-title {
+  margin: 2px 0 0;
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #3D2314;
+}
+
+[data-theme="dark"] .pwa-gate-title {
+  color: #FAF5ED;
+}
+
+.pwa-gate-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #7A5C48;
+  line-height: 1.45;
+}
+
+[data-theme="dark"] .pwa-gate-subtitle {
+  color: #CDB6A2;
+}
+
+.pwa-gate-env-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #F4E8D8;
+  border: 1px solid #DFC8AF;
+  color: #6B442A;
+  font-size: 12px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+[data-theme="dark"] .pwa-gate-env-badge {
+  background: #3A2A20;
+  border-color: #5C4333;
+  color: #EBD4BE;
+}
+
+.pwa-gate-steps {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.pwa-gate-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: #FAF3EA;
+  border: 1px solid #E8D7C3;
+}
+
+[data-theme="dark"] .pwa-gate-step {
+  background: #33241C;
+  border-color: #513B2E;
+}
+
+.pwa-gate-step-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #3D2314;
+  color: #FAF5ED;
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+[data-theme="dark"] .pwa-gate-step-num {
+  background: #C88A55;
+  color: #1E140E;
+}
+
+.pwa-gate-step-body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #4A2E1B;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .pwa-gate-step-body {
+  color: #EFE2D2;
+}
+
+.pwa-gate-step-body strong {
+  font-weight: 800;
+}
+
+.pwa-gate-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(61, 35, 20, 0.1);
+  color: #3D2314;
+  margin: 0 2px;
+}
+
+[data-theme="dark"] .pwa-gate-inline-icon {
+  background: rgba(250, 245, 237, 0.14);
+  color: #FAF5ED;
+}
+
+.pwa-gate-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pwa-gate-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 13px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.pwa-gate-btn:active {
+  transform: scale(0.98);
+}
+
+.pwa-gate-btn-primary {
+  background: linear-gradient(135deg, #4E2F1C 0%, #3D2314 100%);
+  color: #FAF5ED;
+  box-shadow: 0 6px 18px rgba(61, 35, 20, 0.24);
+}
+
+[data-theme="dark"] .pwa-gate-btn-primary {
+  background: linear-gradient(135deg, #D0905A 0%, #B77743 100%);
+  color: #1E140E;
+}
+
+.pwa-gate-btn-secondary {
+  background: #F4E8D8;
+  color: #4A2E1B;
+  border-color: #D7BEA3;
+}
+
+[data-theme="dark"] .pwa-gate-btn-secondary {
+  background: #3A2920;
+  color: #F3E6D8;
+  border-color: #5C4435;
+}
+
+.pwa-gate-copy-status {
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803D;
+}
+
+[data-theme="dark"] .pwa-gate-copy-status {
+  color: #86EFAC;
+}
+
+.pwa-gate-ios-arrow {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(61, 35, 20, 0.92);
+  color: #FAF5ED;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(61, 35, 20, 0.26);
+  animation: pwa-ios-bounce 1.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .pwa-gate-ios-arrow {
+  background: rgba(208, 144, 90, 0.95);
+  color: #1E140E;
+}
+
+@keyframes pwa-ios-bounce {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 6px); }
+}
+
+/* Màn hình yêu cầu xoay ngang (chỉ hiện ở Mobile PWA khi cầm dọc) */
+.pwa-rotate-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at top, #FFFBF5 0%, #FAF5ED 60%, #EFE2D2 100%);
+  color: #3D2314;
+}
+
+[data-theme="dark"] .pwa-rotate-blocker {
+  background: radial-gradient(circle at top, #2B1D15 0%, #1E140E 65%, #150E09 100%);
+  color: #FAF5ED;
+}
+
+html.is-mobile-pwa:not(.pwa-gate-active).pwa-is-portrait #pwaRotateBlocker {
+  display: flex;
+}
+
+@media (orientation: portrait) {
+  html.is-mobile-pwa:not(.pwa-gate-active) #pwaRotateBlocker {
+    display: flex;
+  }
+}
+
+.pwa-rotate-card {
+  width: min(360px, 92vw);
+  padding: 28px 22px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF5 100%);
+  border: 1.5px solid #E5D4C0;
+  box-shadow: 0 18px 42px rgba(61, 35, 20, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+[data-theme="dark"] .pwa-rotate-card {
+  background: linear-gradient(180deg, #2D2018 0%, #241913 100%);
+  border-color: #4D382B;
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.45);
+}
+
+.pwa-rotate-icon-wrap {
+  width: 78px;
+  height: 78px;
+  border-radius: 20px;
+  background: #F4E8D8;
+  color: #3D2314;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-theme="dark"] .pwa-rotate-icon-wrap {
+  background: #3A2A20;
+  color: #E8B88A;
+}
+
+.pwa-rotate-phone-svg {
+  animation: pwa-phone-tilt 2.2s ease-in-out infinite;
+}
+
+@keyframes pwa-phone-tilt {
+  0%, 20% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.pwa-rotate-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.pwa-rotate-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #6B4F3A;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .pwa-rotate-desc {
+  color: #D2BDA9;
+}
+
+/* Ẩn các điều khiển chỉ chạy được qua server C# Windows trên Mobile PWA (giữ nguyên DOM) */
+html.is-mobile-pwa .settings-jnt-card,
+html.is-mobile-pwa #btnHeaderUpdate,
+html.is-mobile-pwa #btnOdExportShip,
+html.is-mobile-pwa #btnVtpStatusModal,
+html.is-mobile-pwa #btnToggleAutoStart,
+html.is-mobile-pwa #lblSettingAutoStart,
+html.is-mobile-pwa .settings-mini-card:has(#btnToggleAutoStart) {
+  display: none !important;
+}
+
+/* Tối ưu giao diện Mobile PWA khi xoay ngang (Landscape) */
+@media (orientation: landscape) and (max-height: 560px) {
+  html.is-mobile-pwa,
+  html.is-mobile-pwa body {
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    height: auto !important;
+    min-height: 100dvh;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html.is-mobile-pwa #appContainer {
+    height: auto !important;
+    min-height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)) !important;
+    gap: 10px !important;
+  }
+
+  html.is-mobile-pwa .header-top-frame {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  html.is-mobile-pwa .cozy-header-card {
+    padding: 7px 11px;
+    border-radius: 13px;
+  }
+
+  html.is-mobile-pwa .date-control-frame {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  html.is-mobile-pwa .date-control-frame .rounded-btn {
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+  }
+
+  html.is-mobile-pwa .outer-content-frame {
+    overflow: visible !important;
+    height: auto !important;
+    padding-right: 0 !important;
+  }
+
+  html.is-mobile-pwa .dashboard-columns {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 14px !important;
+    flex: none !important;
+    padding-bottom: 14px !important;
+  }
+
+  html.is-mobile-pwa .cozy-card {
+    min-height: 82px;
+    padding: 9px 13px 10px;
+    border-radius: 14px;
+  }
+
+  html.is-mobile-pwa .cards-list-frame {
+    max-height: none;
+  }
+
+  html.is-mobile-pwa #orderDetailCard,
+  html.is-mobile-pwa #mktCampCard,
+  html.is-mobile-pwa #campCustCard {
+    width: calc(100vw - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))) !important;
+    max-width: 100% !important;
+    max-height: 94dvh !important;
+    height: 94dvh !important;
+    border-radius: 14px !important;
+  }
+
+  html.is-mobile-pwa #orderDetailCard .od-table-wrap,
+  html.is-mobile-pwa #mktCampCard .od-table-wrap,
+  html.is-mobile-pwa #campCustCard .od-table-wrap,
+  html.is-mobile-pwa .od-scroll-area {
+    overflow: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html.is-mobile-pwa #settingsPopup {
+    max-height: 94dvh !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    top: max(8px, env(safe-area-inset-top)) !important;
+    right: max(10px, env(safe-area-inset-right)) !important;
+  }
+
+  html.is-mobile-pwa #authLockScreen {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+
+  html.is-mobile-pwa #authLockScreen .auth-lock-card {
+    max-height: 94dvh;
+    overflow-y: auto;
+    padding: 18px 20px;
+  }
+}

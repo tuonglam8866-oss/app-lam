@@ -1,0 +1,25 @@
+{
+  "name": "APPLAM",
+  "short_name": "APPLAM",
+  "description": "Ứng dụng theo dõi đơn hàng & doanh số nội bộ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#FAF5ED",
+  "theme_color": "#3D2314",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

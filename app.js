@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.691";
+const APP_FRONTEND_VERSION = "8.6.692";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10046,9 +10046,163 @@ async function quet_don_dinh_ky() {
 }
 let last_row1_key_web = null;
 // ==============================================================
+// PWA INSTALL-ONLY GATE, SERVICE WORKER & LANDSCAPE GUARD (v8.6.692)
+// ==============================================================
+let _pwaDeferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  _pwaDeferredInstallPrompt = e;
+  const installBtn = document.getElementById("pwaGateInstallBtn");
+  if (installBtn && window.__APPLAM_INSTALL_GATE__) {
+    installBtn.classList.remove("hidden");
+  }
+});
+
+function register_applam_pwa_sw_if_https() {
+  try {
+    const host = String(location.hostname || "").toLowerCase();
+    const isPublicHttps =
+      location.protocol === "https:" &&
+      host !== "localhost" &&
+      host !== "127.0.0.1" &&
+      !host.startsWith("192.168.");
+    if (isPublicHttps && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  } catch (e) {}
+}
+
+function init_pwa_install_gate() {
+  const badgeEl = document.getElementById("pwaGateEnvBadge");
+  const stepsEl = document.getElementById("pwaGateSteps");
+  const installBtn = document.getElementById("pwaGateInstallBtn");
+  const copyBtn = document.getElementById("pwaGateCopyBtn");
+  const copyStatus = document.getElementById("pwaGateCopyStatus");
+  const iosArrow = document.getElementById("pwaGateIosArrow");
+  if (!stepsEl) return;
+
+  const ua = String(navigator.userAgent || "");
+  const isInAppBrowser = /Zalo|FBAN|FBAV|Messenger|Line|Instagram/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+
+  const shareSvg =
+    '<span class="pwa-gate-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>';
+
+  const makeStepsHtml = (arr) =>
+    arr
+      .map(
+        (html, idx) =>
+          `<div class="pwa-gate-step"><span class="pwa-gate-step-num">${idx + 1}</span><div class="pwa-gate-step-body">${html}</div></div>`
+      )
+      .join("");
+
+  if (isInAppBrowser) {
+    if (badgeEl) badgeEl.textContent = "Đang mở trong trình duyệt ứng dụng";
+    stepsEl.innerHTML = makeStepsHtml([
+      isIOS
+        ? 'Bấm biểu tượng <strong>•••</strong> ở góc trên → chọn <strong>Mở bằng Safari</strong>.'
+        : 'Bấm biểu tượng <strong>•••</strong> ở góc trên → chọn <strong>Mở bằng Chrome</strong>.',
+      'Sau khi mở bằng trình duyệt chính, thêm <strong>APPLAM</strong> ra màn hình chính để sử dụng.',
+    ]);
+    if (copyBtn) copyBtn.classList.remove("hidden");
+  } else if (isIOS) {
+    if (badgeEl) badgeEl.textContent = "Cài đặt APPLAM trên iPhone / iPad";
+    stepsEl.innerHTML = makeStepsHtml([
+      `Bấm nút <strong>Chia sẻ</strong> ${shareSvg} ở cạnh dưới trình duyệt Safari.`,
+      'Cuộn xuống chọn <strong>Thêm vào MH chính</strong> → bấm <strong>Thêm</strong> ở góc trên phải.',
+    ]);
+    if (iosArrow) iosArrow.classList.remove("hidden");
+  } else if (isAndroid) {
+    if (badgeEl) badgeEl.textContent = "Cài đặt APPLAM trên Android";
+    stepsEl.innerHTML = makeStepsHtml([
+      'Bấm nút <strong>Cài đặt ứng dụng APPLAM</strong> bên dưới (nếu hiện), hoặc bấm menu <strong>⋮</strong> ở góc trên phải Chrome.',
+      'Chọn <strong>Cài đặt ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong> → mở APPLAM từ icon ngoài màn hình.',
+    ]);
+    if (installBtn && _pwaDeferredInstallPrompt) {
+      installBtn.classList.remove("hidden");
+    }
+  } else {
+    if (badgeEl) badgeEl.textContent = "Phiên bản dành cho điện thoại & APPLAM.exe";
+    stepsEl.innerHTML = makeStepsHtml([
+      'Mở đường link này trên <strong>điện thoại (Safari / Chrome)</strong> để cài APPLAM ra màn hình chính.',
+      'Trên máy tính Windows, hãy sử dụng trực tiếp phần mềm <strong>APPLAM.exe</strong> để có đầy đủ tính năng.',
+    ]);
+    if (installBtn && _pwaDeferredInstallPrompt) {
+      installBtn.classList.remove("hidden");
+    }
+    if (copyBtn) copyBtn.classList.remove("hidden");
+  }
+
+  if (installBtn) {
+    installBtn.addEventListener("click", async () => {
+      if (!_pwaDeferredInstallPrompt) return;
+      try {
+        _pwaDeferredInstallPrompt.prompt();
+        await _pwaDeferredInstallPrompt.userChoice;
+      } catch (e) {}
+      _pwaDeferredInstallPrompt = null;
+      installBtn.classList.add("hidden");
+    });
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const url = window.location.href;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        if (copyStatus) copyStatus.textContent = "✓ Đã copy đường link! Hãy dán vào Safari / Chrome.";
+      } catch (e) {
+        if (copyStatus) copyStatus.textContent = "Hãy sao chép đường link trên thanh địa chỉ.";
+      }
+    });
+  }
+}
+
+function init_mobile_pwa_landscape_guard() {
+  const tryLockLandscape = () => {
+    try {
+      if (screen && screen.orientation && typeof screen.orientation.lock === "function") {
+        screen.orientation.lock("landscape").catch(() => {});
+      }
+    } catch (e) {}
+  };
+  const syncPortraitState = () => {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    document.documentElement.classList.toggle("pwa-is-portrait", isPortrait);
+  };
+  tryLockLandscape();
+  syncPortraitState();
+  window.addEventListener("resize", syncPortraitState, { passive: true });
+  window.addEventListener("orientationchange", syncPortraitState, { passive: true });
+  window.addEventListener("touchstart", tryLockLandscape, { once: true, passive: true });
+  window.addEventListener("click", tryLockLandscape, { once: true, passive: true });
+}
+
+// ==============================================================
 // KHỞI TẠO SỰ KIỆN GIAO DIỆN
 // ==============================================================
 window.addEventListener("DOMContentLoaded", async () => {
+  register_applam_pwa_sw_if_https();
+  if (window.__APPLAM_INSTALL_GATE__ === true) {
+    init_pwa_install_gate();
+    return;
+  }
+  if (window.__APPLAM_IS_MOBILE_PWA__ === true) {
+    init_mobile_pwa_landscape_guard();
+  }
+
   doc_cau_hinh_tu_storage();
   await dong_bo_cau_hinh_tu_server_neu_co();
   apply_language_ui(false);

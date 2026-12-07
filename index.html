@@ -2,21 +2,52 @@
 <html lang="vi" class="notranslate" translate="no">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="google" content="notranslate" />
   <meta name="microsoft" content="notranslate" />
   <meta name="translate" content="no" />
   <meta http-equiv="Content-Language" content="vi" />
   <title>APPLAM</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#3D2314" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="APPLAM" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
   <style>
     html, body { background: #FAF5ED; margin: 0; padding: 0; }
     html[data-theme="dark"], html[data-theme="dark"] body { background: #1E140E; }
+    #pwaInstallGate, #pwaRotateBlocker { display: none; }
+    html.pwa-gate-active #appContainer,
+    html.pwa-gate-active #authLockScreen,
+    html.pwa-gate-active #loadingOverlay,
+    html.pwa-gate-active .ambient-bg-decor,
+    html.pwa-gate-active #confettiCanvas { display: none !important; }
+    html.pwa-gate-active #pwaInstallGate { display: flex; }
   </style>
   <script>
     (function () {
       try {
         if (localStorage.getItem("applam_theme_v8618") === "dark") {
           document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (e) {}
+      try {
+        var host = String(location.hostname || "").toLowerCase();
+        var isLocalNative = host === "localhost" || host === "127.0.0.1" || location.protocol === "file:";
+        var isStandalone = Boolean(
+          (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+          window.navigator.standalone === true
+        );
+        window.__APPLAM_INSTALL_GATE__ = !isLocalNative && !isStandalone;
+        window.__APPLAM_IS_MOBILE_PWA__ = !isLocalNative && isStandalone;
+        if (window.__APPLAM_INSTALL_GATE__) {
+          document.documentElement.classList.add("pwa-gate-active");
+        } else if (window.__APPLAM_IS_MOBILE_PWA__) {
+          document.documentElement.classList.add("is-mobile-pwa");
+          if (window.innerHeight > window.innerWidth) {
+            document.documentElement.classList.add("pwa-is-portrait");
+          }
         }
       } catch (e) {}
     })();
@@ -386,7 +417,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.691</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.692</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1191,6 +1222,54 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Cổng cài đặt PWA bắt buộc (chỉ hiện trên trình duyệt web công khai, không hiện trên APPLAM.exe localhost) -->
+  <section id="pwaInstallGate" class="pwa-install-gate" aria-label="Cài đặt ứng dụng APPLAM">
+    <div class="pwa-gate-card">
+      <div class="pwa-gate-logo" aria-hidden="true">
+        <span>L</span>
+      </div>
+      <h1 class="pwa-gate-title">APPLAM</h1>
+      <p class="pwa-gate-subtitle">Ứng dụng theo dõi đơn hàng &amp; doanh số nội bộ</p>
+      <div class="pwa-gate-env-badge" id="pwaGateEnvBadge">Hướng dẫn cài đặt ứng dụng</div>
+      <div class="pwa-gate-steps" id="pwaGateSteps"></div>
+      <div class="pwa-gate-actions" id="pwaGateActions">
+        <button type="button" id="pwaGateInstallBtn" class="pwa-gate-btn pwa-gate-btn-primary hidden">
+          Cài đặt ứng dụng APPLAM
+        </button>
+        <button type="button" id="pwaGateCopyBtn" class="pwa-gate-btn pwa-gate-btn-secondary hidden">
+          Copy đường link
+        </button>
+      </div>
+      <div class="pwa-gate-copy-status" id="pwaGateCopyStatus" aria-live="polite"></div>
+    </div>
+    <div id="pwaGateIosArrow" class="pwa-gate-ios-arrow hidden" aria-hidden="true">
+      <span>Bấm nút Chia sẻ ở đây</span>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <polyline points="19 12 12 19 5 12"></polyline>
+      </svg>
+    </div>
+  </section>
+
+  <!-- Màn hình yêu cầu xoay ngang (chỉ hiện khi mở APPLAM từ icon màn hình chính ở chế độ dọc) -->
+  <div id="pwaRotateBlocker" class="pwa-rotate-blocker" role="alertdialog" aria-modal="true" aria-label="Xoay ngang điện thoại">
+    <div class="pwa-rotate-card">
+      <div class="pwa-rotate-icon-wrap" aria-hidden="true">
+        <svg class="pwa-rotate-phone-svg" viewBox="0 0 64 64" width="62" height="62" fill="none">
+          <rect x="20" y="10" width="24" height="44" rx="5" stroke="currentColor" stroke-width="3.2"/>
+          <line x1="29" y1="47" x2="35" y2="47" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <path d="M50 22 C54 27 54 37 50 42" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+          <polyline points="48 37 50 43 56 41" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h2 class="pwa-rotate-title">Xoay ngang điện thoại</h2>
+      <p class="pwa-rotate-desc">
+        APPLAM chỉ hoạt động ở chế độ màn hình ngang để hiển thị trọn vẹn bảng báo cáo.<br />
+        Hãy xoay ngang máy (và tắt <strong>Khóa xoay màn hình</strong> nếu đang bật).
+      </p>
     </div>
   </div>
 
