@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.726";
+const APP_FRONTEND_VERSION = "8.6.728";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2007,6 +2007,15 @@ async function dong_bo_cau_hinh_tu_server_neu_co() {
     if (typeof data.autostart === "boolean") {
       bat_khoi_dong_cung_win = data.autostart;
       localStorage.setItem(STORAGE_KEY_AUTOSTART, String(bat_khoi_dong_cung_win));
+    }
+    const isMacNative = Boolean(
+      data && (data.hideAutoStart || data.platform === "darwin" || (data.nativeExe && /Mac/i.test(navigator.platform || "")))
+    );
+    if (isMacNative) {
+      document.documentElement.classList.add("is-macos-app");
+      bat_khoi_dong_cung_win = false;
+      try { localStorage.setItem(STORAGE_KEY_AUTOSTART, "false"); } catch (e) {}
+      document.getElementById("btnToggleAutoStart")?.closest(".settings-mini-card")?.classList.add("hidden");
     }
     cap_nhat_giao_dien_toggle_init();
 
@@ -10723,8 +10732,15 @@ function init_pwa_install_gate() {
     !isAndroid &&
     !isInAppBrowser &&
     (/Windows/i.test(ua) || /Win/i.test(navigator.platform || "") || (navigator.userAgentData && /Windows/i.test(navigator.userAgentData.platform || "")));
+  const isMacDesktop =
+    !isIOS &&
+    !isAndroid &&
+    !isInAppBrowser &&
+    !isWindowsDesktop &&
+    (/Macintosh|Mac OS X/i.test(ua) || /Mac/i.test(navigator.platform || "") || (navigator.userAgentData && /macOS/i.test(navigator.userAgentData.platform || "")));
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.714";
+  let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_macOS.zip";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.728";
 
   const downloadSvg =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
@@ -10884,6 +10900,53 @@ function init_pwa_install_gate() {
     if (copyStatus && _pwaDeferredInstallPrompt) {
       copyStatus.textContent = "Sẵn sàng cài 1 chạm — bấm nút trên để thêm ngay.";
     }
+  } else if (isMacDesktop) {
+    if (gateEl) gateEl.classList.add("is-desktop-exe", "is-macos-gate");
+    if (badgeEl) badgeEl.textContent = "macOS • Apple Silicon & Intel";
+    if (visualEl) {
+      visualEl.innerHTML = "";
+      visualEl.classList.add("hidden");
+    }
+
+    stepsEl.innerHTML = [
+      makeAppleRow(
+        downloadSvg,
+        "warm",
+        "Tải bộ cài đặt macOS (.zip)",
+        `<span id="pwaGateMacSub">Phiên bản mới nhất v${escape_html(desktopLatestVer)} • Đầy đủ VTP &amp; J&amp;T</span>`,
+        "macOS"
+      ),
+      makeAppleRow(
+        safariSvg,
+        "blue",
+        "Kéo APPLAM.app vào Ứng dụng",
+        "Giải nén file APPLAM_macOS.zip vừa tải → kéo vào Applications (lần đầu mở bằng Sua_Loi_Mo_Lan_Dau.command nếu Mac hỏi)",
+        "Mac App"
+      ),
+    ].join("");
+
+    if (installBtn) {
+      installBtn.textContent = `⬇ Tải APPLAM cho macOS (v${desktopLatestVer})`;
+      installBtn.classList.remove("pwa-gate-btn-tinted", "hidden");
+      fetch(`version.json?t=${Date.now()}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((meta) => {
+          if (!meta) return;
+          const v = String(meta.version || "").trim();
+          const u = String(meta.mac_url || "").trim();
+          const sz = Number(meta.mac_size || meta["APPLAM_macOS.zip_size"] || 0);
+          if (v) desktopLatestVer = v;
+          if (u) desktopMacHref = new URL(u, window.location.href).href;
+          const mbText = sz > 0 ? ` (${(sz / (1024 * 1024)).toFixed(2)} MB)` : "";
+          installBtn.textContent = `⬇ Tải APPLAM cho macOS (v${desktopLatestVer})`;
+          const subEl = document.getElementById("pwaGateMacSub");
+          if (subEl) {
+            subEl.textContent = `Phiên bản mới nhất v${desktopLatestVer}${mbText} • Đầy đủ VTP & J&T`;
+          }
+        })
+        .catch(() => {});
+    }
+    if (copyBtn) copyBtn.classList.add("hidden");
   } else {
     if (gateEl) gateEl.classList.add("is-desktop-exe");
     if (badgeEl) badgeEl.textContent = isWindowsDesktop ? "Windows Desktop" : "Ứng dụng Windows";
@@ -10936,6 +10999,19 @@ function init_pwa_install_gate() {
   if (installBtn) {
     installBtn.addEventListener("click", async () => {
       if (!isIOS && !isAndroid && !isInAppBrowser) {
+        if (isMacDesktop) {
+          const dlMacUrl = new URL(desktopMacHref, window.location.href);
+          const aMac = document.createElement("a");
+          aMac.href = dlMacUrl.href;
+          aMac.download = "APPLAM_macOS.zip";
+          document.body.appendChild(aMac);
+          aMac.click();
+          document.body.removeChild(aMac);
+          if (copyStatus) {
+            copyStatus.textContent = `✓ Đang tải bộ cài macOS APPLAM_macOS.zip (v${desktopLatestVer}) về máy...`;
+          }
+          return;
+        }
         const dlUrl = new URL(desktopExeHref, window.location.href);
         if (desktopLatestVer) dlUrl.searchParams.set("v", desktopLatestVer);
         const a = document.createElement("a");

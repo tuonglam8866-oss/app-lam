@@ -10109,7 +10109,17 @@ html.is-mobile-pwa #pwaRotateBlocker {
   color: #D2BDA9;
 }
 
-/* Ẩn các điều khiển chỉ chạy qua C# Windows hoặc không dùng trên Mobile PWA (giữ nguyên DOM) */
+/* Ẩn các điều khiển chỉ chạy qua C# Windows hoặc không dùng trên Mobile PWA / macOS (giữ nguyên DOM) */
+html.is-macos-app .settings-mini-card:has(#btnToggleAutoStart),
+html.is-macos-app #lblSettingAutoStart,
+html.is-macos-app #btnToggleAutoStart {
+  display: none !important;
+}
+
+html.is-macos-app .settings-dual-grid {
+  grid-template-columns: 1fr !important;
+}
+
 html:not(.is-mobile-pwa) .settings-push-card {
   display: none !important;
 }
