@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.692";
+const APP_FRONTEND_VERSION = "8.6.693";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10052,8 +10052,10 @@ let _pwaDeferredInstallPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   _pwaDeferredInstallPrompt = e;
+  const ua = String(navigator.userAgent || "");
+  const isMobileDev = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const installBtn = document.getElementById("pwaGateInstallBtn");
-  if (installBtn && window.__APPLAM_INSTALL_GATE__) {
+  if (installBtn && window.__APPLAM_INSTALL_GATE__ && isMobileDev) {
     installBtn.classList.remove("hidden");
   }
 });
@@ -10128,9 +10130,7 @@ function init_pwa_install_gate() {
       'Mở đường link này trên <strong>điện thoại (Safari / Chrome)</strong> để cài APPLAM ra màn hình chính.',
       'Trên máy tính Windows, hãy sử dụng trực tiếp phần mềm <strong>APPLAM.exe</strong> để có đầy đủ tính năng.',
     ]);
-    if (installBtn && _pwaDeferredInstallPrompt) {
-      installBtn.classList.remove("hidden");
-    }
+    if (installBtn) installBtn.classList.add("hidden");
     if (copyBtn) copyBtn.classList.remove("hidden");
   }
 

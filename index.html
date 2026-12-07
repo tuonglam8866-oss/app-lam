@@ -34,13 +34,15 @@
       } catch (e) {}
       try {
         var host = String(location.hostname || "").toLowerCase();
+        var ua = String(navigator.userAgent || "");
         var isLocalNative = host === "localhost" || host === "127.0.0.1" || location.protocol === "file:";
+        var isMobileDev = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
         var isStandalone = Boolean(
           (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
           window.navigator.standalone === true
         );
-        window.__APPLAM_INSTALL_GATE__ = !isLocalNative && !isStandalone;
-        window.__APPLAM_IS_MOBILE_PWA__ = !isLocalNative && isStandalone;
+        window.__APPLAM_INSTALL_GATE__ = !isLocalNative && (!isStandalone || !isMobileDev);
+        window.__APPLAM_IS_MOBILE_PWA__ = !isLocalNative && isStandalone && isMobileDev;
         if (window.__APPLAM_INSTALL_GATE__) {
           document.documentElement.classList.add("pwa-gate-active");
         } else if (window.__APPLAM_IS_MOBILE_PWA__) {
@@ -417,7 +419,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.692</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.693</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
