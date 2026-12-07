@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.697" />
+  <link rel="stylesheet" href="styles.css?v=8.6.698" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -269,6 +269,9 @@
 
   <!-- Calendar Popup (v8.6.116: Kèm cột chọn nhanh bên cạnh lịch) -->
   <div id="calendarPopup" class="popup-panel calendar-popup hidden" role="dialog" aria-label="Chọn khoảng ngày">
+    <div class="cal-popup-topbar">
+      <button type="button" id="btnCloseCalendar" class="ac-close cal-popup-close" aria-label="Đóng" title="Đóng">✕</button>
+    </div>
     <div class="cal-body-layout">
       <div class="cal-presets-sidebar" id="calPresetsSidebar">
         <button type="button" id="btnToday" class="cal-preset-item quick-preset-btn active-preset" data-preset="today">Hôm nay</button>
@@ -315,6 +318,7 @@
   <div id="settingsPopup" class="popup-panel settings-popup hidden" role="dialog" aria-label="Cài đặt hệ thống">
     <div class="settings-header-bar">
       <h2 class="settings-title" id="settingsTitleText">⚙ CÀI ĐẶT HỆ THỐNG</h2>
+      <button type="button" id="btnCloseSettings" class="ac-close settings-popup-close" aria-label="Đóng" title="Đóng">✕</button>
     </div>
 
     <div class="settings-body-list settings-body-horizontal">
@@ -420,7 +424,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.697</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.698</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -780,6 +784,7 @@
   <!-- Modal Bang Chuc Mung Cap Nhat Phien Ban Moi (Khong chua icon, thiet ke sang trong) -->
   <div id="updateCelebrationModal" class="update-celebration-backdrop hidden" role="dialog" aria-modal="true" aria-label="Cap nhat thanh cong">
     <div class="update-celebration-card">
+      <button type="button" id="btnCloseCelebration" class="ac-close uc-close-x" aria-label="Đóng" title="Đóng">✕</button>
       <div class="uc-tag">HỆ THỐNG</div>
       <h2 class="uc-title">CẬP NHẬT THÀNH CÔNG</h2>
       <div class="uc-version-pill" id="ucVersionText">Phiên bản v8.6.105</div>
@@ -1290,6 +1295,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.697" defer></script>
+  <script src="app.js?v=8.6.698" defer></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.697";
+const APP_FRONTEND_VERSION = "8.6.698";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3888,6 +3888,7 @@ function hien_thi_bang_chuc_mung_cap_nhat(version) {
   // Chạy ngầm xong hiện bảng thành công, không pháo hoa
 
   const dismissBtn = document.getElementById("btnDismissCelebration");
+  const closeXBtn = document.getElementById("btnCloseCelebration");
   const dong_modal = () => {
     if (modal) modal.classList.add("hidden");
     setTimeout(() => {
@@ -3895,6 +3896,9 @@ function hien_thi_bang_chuc_mung_cap_nhat(version) {
     }, 250);
   };
 
+  if (closeXBtn) {
+    closeXBtn.onclick = dong_modal;
+  }
   if (dismissBtn) {
     dismissBtn.onclick = dong_modal;
   }
@@ -10704,6 +10708,14 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnCloseAllCodes")?.addEventListener("click", (e) => {
     e.stopPropagation();
     document.getElementById("allCodesPopup")?.classList.add("hidden");
+  });
+  document.getElementById("btnCloseSettings")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.getElementById("settingsPopup")?.classList.add("hidden");
+  });
+  document.getElementById("btnCloseCalendar")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    hide_all_popups();
   });
   document
     .getElementById("allCodesPopup")

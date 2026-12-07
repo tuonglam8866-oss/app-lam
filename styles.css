@@ -10026,3 +10026,56 @@ html.is-mobile-pwa .settings-mini-card:has(#btnToggleAutoStart) {
     padding: 18px 20px;
   }
 }
+
+
+/* Nút ✕ đóng bảng ở góc trên phải: Cài đặt, Lịch, Thông báo cập nhật (v8.6.698) */
+.settings-popup-close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  border-radius: 10px;
+  margin-left: 10px;
+  background: rgba(61, 35, 20, 0.06);
+}
+
+.cal-popup-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px -6px 4px 0;
+}
+
+.cal-popup-close {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  border-radius: 9px;
+  background: rgba(61, 35, 20, 0.06);
+}
+
+.uc-close-x {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  border-radius: 10px;
+  background: rgba(61, 35, 20, 0.06);
+}
+
+[data-theme="dark"] .settings-popup-close,
+[data-theme="dark"] .cal-popup-close,
+[data-theme="dark"] .uc-close-x {
+  background: rgba(255, 240, 224, 0.1);
+  color: #EAD8C5;
+}
