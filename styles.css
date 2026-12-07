@@ -9395,6 +9395,86 @@ html.pwa-gate-active #pwaInstallGate {
   font-weight: 800;
 }
 
+.pwa-gate-visual {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.pwa-gate-qr-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #FFFDF9;
+  border: 1.5px solid #E2CEB7;
+  box-shadow: 0 6px 18px rgba(61, 35, 20, 0.08);
+}
+
+[data-theme="dark"] .pwa-gate-qr-box {
+  background: #FAF5ED;
+  border-color: #6B4D38;
+}
+
+.pwa-gate-qr-img {
+  display: block;
+  border-radius: 8px;
+}
+
+.pwa-gate-qr-caption {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B442A;
+}
+
+.pwa-gate-mockup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: #FFFFFF;
+  border: 1px solid #DECAB4;
+  color: #3D2314;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(61, 35, 20, 0.06);
+}
+
+[data-theme="dark"] .pwa-gate-mockup-pill {
+  background: #241913;
+  border-color: #5C4333;
+  color: #F6EDE2;
+}
+
+.pwa-gate-step-success {
+  background: #ECFDF3 !important;
+  border-color: #86EFAC !important;
+}
+
+.pwa-gate-step-success .pwa-gate-step-num {
+  background: #16A34A !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .pwa-gate-step-success {
+  background: rgba(22, 163, 74, 0.16) !important;
+  border-color: rgba(134, 239, 172, 0.45) !important;
+}
+
+.pwa-gate-steps.is-pulse .pwa-gate-step {
+  animation: pwa-step-highlight 0.55s ease;
+}
+
+@keyframes pwa-step-highlight {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(200, 117, 51, 0); }
+  50% { transform: scale(1.015); box-shadow: 0 0 0 4px rgba(200, 117, 51, 0.22); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(200, 117, 51, 0); }
+}
+
 .pwa-gate-inline-icon {
   display: inline-flex;
   align-items: center;

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.693";
+const APP_FRONTEND_VERSION = "8.6.694";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10055,9 +10055,27 @@ window.addEventListener("beforeinstallprompt", (e) => {
   const ua = String(navigator.userAgent || "");
   const isMobileDev = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const installBtn = document.getElementById("pwaGateInstallBtn");
+  const hintEl = document.getElementById("pwaGateCopyStatus");
   if (installBtn && window.__APPLAM_INSTALL_GATE__ && isMobileDev) {
     installBtn.classList.remove("hidden");
+    installBtn.textContent = "Thêm vào màn hình chính";
+    if (hintEl) hintEl.textContent = "Sẵn sàng cài 1 chạm — bấm nút trên để thêm ngay.";
   }
+});
+
+window.addEventListener("appinstalled", () => {
+  _pwaDeferredInstallPrompt = null;
+  const badgeEl = document.getElementById("pwaGateEnvBadge");
+  const stepsEl = document.getElementById("pwaGateSteps");
+  const installBtn = document.getElementById("pwaGateInstallBtn");
+  const statusEl = document.getElementById("pwaGateCopyStatus");
+  if (badgeEl) badgeEl.textContent = "Đã thêm ra màn hình chính";
+  if (stepsEl) {
+    stepsEl.innerHTML =
+      '<div class="pwa-gate-step pwa-gate-step-success"><span class="pwa-gate-step-num">✓</span><div class="pwa-gate-step-body"><strong>Cài đặt thành công!</strong> Hãy thoát trình duyệt và mở icon <strong>APPLAM</strong> ngoài màn hình chính.</div></div>';
+  }
+  if (installBtn) installBtn.classList.add("hidden");
+  if (statusEl) statusEl.textContent = "";
 });
 
 function register_applam_pwa_sw_if_https() {
@@ -10076,6 +10094,7 @@ function register_applam_pwa_sw_if_https() {
 
 function init_pwa_install_gate() {
   const badgeEl = document.getElementById("pwaGateEnvBadge");
+  const visualEl = document.getElementById("pwaGateVisual");
   const stepsEl = document.getElementById("pwaGateSteps");
   const installBtn = document.getElementById("pwaGateInstallBtn");
   const copyBtn = document.getElementById("pwaGateCopyBtn");
@@ -10090,59 +10109,131 @@ function init_pwa_install_gate() {
 
   const shareSvg =
     '<span class="pwa-gate-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>';
+  const addSquareSvg =
+    '<span class="pwa-gate-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span>';
 
-  const makeStepsHtml = (arr) =>
-    arr
-      .map(
-        (html, idx) =>
-          `<div class="pwa-gate-step"><span class="pwa-gate-step-num">${idx + 1}</span><div class="pwa-gate-step-body">${html}</div></div>`
-      )
-      .join("");
+  const makeVisualStep = (num, title, pillHtml, extraClass = "") =>
+    `<div class="pwa-gate-step${extraClass ? " " + extraClass : ""}">` +
+    `<span class="pwa-gate-step-num">${num}</span>` +
+    `<div class="pwa-gate-step-body"><div>${title}</div>${pillHtml ? `<div class="pwa-gate-mockup-pill">${pillHtml}</div>` : ""}</div>` +
+    `</div>`;
 
   if (isInAppBrowser) {
-    if (badgeEl) badgeEl.textContent = "Đang mở trong trình duyệt ứng dụng";
-    stepsEl.innerHTML = makeStepsHtml([
-      isIOS
-        ? 'Bấm biểu tượng <strong>•••</strong> ở góc trên → chọn <strong>Mở bằng Safari</strong>.'
-        : 'Bấm biểu tượng <strong>•••</strong> ở góc trên → chọn <strong>Mở bằng Chrome</strong>.',
-      'Sau khi mở bằng trình duyệt chính, thêm <strong>APPLAM</strong> ra màn hình chính để sử dụng.',
-    ]);
-    if (copyBtn) copyBtn.classList.remove("hidden");
+    if (badgeEl) badgeEl.textContent = "Mở bằng trình duyệt chính để cài";
+    stepsEl.innerHTML = [
+      makeVisualStep(
+        1,
+        "Bấm nút <strong>•••</strong> ở góc trên màn hình",
+        isIOS ? "••• &nbsp;→&nbsp; 🧭 Mở bằng Safari" : "••• &nbsp;→&nbsp; 🌐 Mở bằng Chrome"
+      ),
+      makeVisualStep(
+        2,
+        "Bấm <strong>Thêm vào màn hình chính</strong> rồi mở từ icon ngoài màn hình",
+        `${addSquareSvg} Thêm vào MH chính`
+      ),
+    ].join("");
+    if (copyBtn) {
+      copyBtn.textContent = "Copy đường link để mở trình duyệt";
+      copyBtn.classList.remove("hidden");
+    }
   } else if (isIOS) {
-    if (badgeEl) badgeEl.textContent = "Cài đặt APPLAM trên iPhone / iPad";
-    stepsEl.innerHTML = makeStepsHtml([
-      `Bấm nút <strong>Chia sẻ</strong> ${shareSvg} ở cạnh dưới trình duyệt Safari.`,
-      'Cuộn xuống chọn <strong>Thêm vào MH chính</strong> → bấm <strong>Thêm</strong> ở góc trên phải.',
-    ]);
-    if (iosArrow) iosArrow.classList.remove("hidden");
-  } else if (isAndroid) {
-    if (badgeEl) badgeEl.textContent = "Cài đặt APPLAM trên Android";
-    stepsEl.innerHTML = makeStepsHtml([
-      'Bấm nút <strong>Cài đặt ứng dụng APPLAM</strong> bên dưới (nếu hiện), hoặc bấm menu <strong>⋮</strong> ở góc trên phải Chrome.',
-      'Chọn <strong>Cài đặt ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong> → mở APPLAM từ icon ngoài màn hình.',
-    ]);
-    if (installBtn && _pwaDeferredInstallPrompt) {
+    if (badgeEl) badgeEl.textContent = "Cài lên màn hình chính iPhone / iPad";
+    stepsEl.innerHTML = [
+      makeVisualStep(
+        1,
+        `Chạm nút <strong>Chia sẻ</strong> ngay cạnh dưới Safari`,
+        `${shareSvg} Chia sẻ`
+      ),
+      makeVisualStep(
+        2,
+        `Chọn <strong>Thêm vào MH chính</strong> → bấm <strong>Thêm</strong>`,
+        `${addSquareSvg} Thêm vào MH chính &nbsp;→&nbsp; <strong>Thêm</strong>`
+      ),
+    ].join("");
+    if (installBtn) {
+      installBtn.textContent = "Thêm vào màn hình chính";
       installBtn.classList.remove("hidden");
     }
+    if (iosArrow) iosArrow.classList.remove("hidden");
+  } else if (isAndroid) {
+    if (badgeEl) badgeEl.textContent = "Cài đặt ứng dụng trên điện thoại";
+    stepsEl.innerHTML = [
+      makeVisualStep(
+        1,
+        "Bấm nút <strong>Thêm vào màn hình chính</strong> bên dưới để cài nhanh",
+        "Hoặc bấm menu <strong>⋮</strong> góc trên phải Chrome"
+      ),
+      makeVisualStep(
+        2,
+        "Chọn <strong>Cài đặt</strong> và mở icon <strong>APPLAM</strong> ngoài màn hình chính",
+        `${addSquareSvg} Cài đặt ứng dụng`
+      ),
+    ].join("");
+    if (installBtn) {
+      installBtn.textContent = "Thêm vào màn hình chính";
+      installBtn.classList.remove("hidden");
+    }
+    if (copyStatus && _pwaDeferredInstallPrompt) {
+      copyStatus.textContent = "Sẵn sàng cài 1 chạm — bấm nút trên để thêm ngay.";
+    }
   } else {
-    if (badgeEl) badgeEl.textContent = "Phiên bản dành cho điện thoại & APPLAM.exe";
-    stepsEl.innerHTML = makeStepsHtml([
-      'Mở đường link này trên <strong>điện thoại (Safari / Chrome)</strong> để cài APPLAM ra màn hình chính.',
-      'Trên máy tính Windows, hãy sử dụng trực tiếp phần mềm <strong>APPLAM.exe</strong> để có đầy đủ tính năng.',
-    ]);
+    if (badgeEl) badgeEl.textContent = "Ứng dụng dành riêng cho điện thoại";
+    if (visualEl) {
+      const qrSrc =
+        "https://api.qrserver.com/v1/create-qr-code/?size=164x164&margin=6&color=3D2314&bgcolor=FFFDF9&data=" +
+        encodeURIComponent(window.location.href);
+      visualEl.innerHTML =
+        `<div class="pwa-gate-qr-box">` +
+        `<img class="pwa-gate-qr-img" src="${qrSrc}" alt="Mã QR mở APPLAM trên điện thoại" width="148" height="148" onerror="this.closest('.pwa-gate-visual').classList.add('hidden')" />` +
+        `<span class="pwa-gate-qr-caption">Quét bằng Camera điện thoại để mở nhanh</span>` +
+        `</div>`;
+      visualEl.classList.remove("hidden");
+    }
+    stepsEl.innerHTML = [
+      makeVisualStep(
+        1,
+        "Quét <strong>mã QR</strong> phía trên hoặc bấm <strong>Copy đường link</strong> gửi sang điện thoại",
+        "📱 Mở trên iPhone (Safari) hoặc Android (Chrome)"
+      ),
+      makeVisualStep(
+        2,
+        "Bấm <strong>Thêm vào màn hình chính</strong> để dùng trực tiếp như app",
+        `${addSquareSvg} Cài đặt APPLAM`
+      ),
+    ].join("");
     if (installBtn) installBtn.classList.add("hidden");
-    if (copyBtn) copyBtn.classList.remove("hidden");
+    if (copyBtn) {
+      copyBtn.textContent = "Copy đường link mở trên điện thoại";
+      copyBtn.classList.remove("hidden");
+    }
   }
 
   if (installBtn) {
     installBtn.addEventListener("click", async () => {
-      if (!_pwaDeferredInstallPrompt) return;
-      try {
-        _pwaDeferredInstallPrompt.prompt();
-        await _pwaDeferredInstallPrompt.userChoice;
-      } catch (e) {}
-      _pwaDeferredInstallPrompt = null;
-      installBtn.classList.add("hidden");
+      if (_pwaDeferredInstallPrompt) {
+        try {
+          _pwaDeferredInstallPrompt.prompt();
+          const choice = await _pwaDeferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === "accepted") {
+            _pwaDeferredInstallPrompt = null;
+            return;
+          }
+        } catch (e) {}
+        _pwaDeferredInstallPrompt = null;
+      }
+
+      // Highlight trực quan hướng dẫn khi trình duyệt (như iOS Safari) không cho JS tự mở hộp thoại cài
+      stepsEl.classList.remove("is-pulse");
+      void stepsEl.offsetWidth;
+      stepsEl.classList.add("is-pulse");
+      if (isIOS && iosArrow) {
+        iosArrow.classList.remove("hidden");
+      }
+      if (copyStatus) {
+        copyStatus.textContent = isIOS
+          ? "Hãy bấm nút Chia sẻ (↑) ở cạnh dưới Safari → chọn Thêm vào MH chính."
+          : "Hãy bấm dấu ⋮ ở góc trên phải trình duyệt → chọn Cài đặt ứng dụng / Thêm vào MH chính.";
+      }
     });
   }
 
