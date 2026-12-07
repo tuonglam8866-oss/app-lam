@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.706";
+const APP_FRONTEND_VERSION = "8.6.708";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6746,6 +6746,12 @@ function dong_bang_camp_mkt() {
   if (mcBody) mcBody.innerHTML = "";
   const mcFoot = document.getElementById("mcTableFoot");
   if (mcFoot) mcFoot.innerHTML = "";
+  const mcMobileView = document.getElementById("mcMobileView");
+  if (mcMobileView) mcMobileView.classList.add("hidden");
+  const mcMobileSummary = document.getElementById("mcMobileSummary");
+  if (mcMobileSummary) mcMobileSummary.innerHTML = "";
+  const mcMobileCards = document.getElementById("mcMobileCards");
+  if (mcMobileCards) mcMobileCards.innerHTML = "";
   last_mc_orders_by_camp = {};
   last_mc_camps_by_id = {};
   last_mc_revenue_by_camp = {};
@@ -7800,8 +7806,14 @@ function render_mc_table_rows() {
 
   if (mcTableBody) mcTableBody.innerHTML = "";
   if (mcTableFoot) mcTableFoot.innerHTML = "";
+  const mcMobileViewEl = document.getElementById("mcMobileView");
+  const mcMobileSummaryEl = document.getElementById("mcMobileSummary");
+  const mcMobileCardsEl = document.getElementById("mcMobileCards");
 
   if (filtered.length === 0) {
+    if (mcMobileViewEl) mcMobileViewEl.classList.add("hidden");
+    if (mcMobileSummaryEl) mcMobileSummaryEl.innerHTML = "";
+    if (mcMobileCardsEl) mcMobileCardsEl.innerHTML = "";
     if (mcEmptyState) {
       const titleEl = mcEmptyState.querySelector(".od-empty-title");
       const descEl = mcEmptyState.querySelector(".od-empty-desc");
@@ -8002,11 +8014,200 @@ function render_mc_table_rows() {
     }
   }
 
+  render_mc_mobile_view({
+    filtered,
+    countsByCampId,
+    closedByCampId,
+    revenueByCampId,
+    isAllMkt,
+    totalSpend,
+    totalRevenue,
+    totalImpr,
+    totalClicks,
+    totalResults,
+    totalClosed,
+    totalActiveDailyBudget,
+    activeDailyCount,
+    activeCampCount,
+    pausedCampCount,
+    totalAllDailyBudget,
+  });
+
   cap_nhat_reconcile_bar_mc(ten_mkt, spFilterNorm, campsList, outsideReconcile);
 
   if (current_cc_camp_id) {
     render_camp_customers_modal();
   }
+}
+
+function render_mc_mobile_view(ctx) {
+  const view = document.getElementById("mcMobileView");
+  const sumEl = document.getElementById("mcMobileSummary");
+  const cardsEl = document.getElementById("mcMobileCards");
+  if (!view || !sumEl || !cardsEl) return;
+
+  if (!window.__APPLAM_IS_MOBILE_PWA__) {
+    view.classList.add("hidden");
+    sumEl.innerHTML = "";
+    cardsEl.innerHTML = "";
+    return;
+  }
+
+  const {
+    filtered,
+    countsByCampId,
+    closedByCampId,
+    revenueByCampId,
+    isAllMkt,
+    totalSpend,
+    totalRevenue,
+    totalImpr,
+    totalClicks,
+    totalResults,
+    totalClosed,
+    totalActiveDailyBudget,
+    activeCampCount,
+    pausedCampCount,
+    totalAllDailyBudget,
+  } = ctx;
+
+  view.classList.remove("hidden");
+
+  const avgCpm = totalImpr > 0 ? (totalSpend / totalImpr) * 1000 : 0;
+  const avgCtr = totalImpr > 0 ? (totalClicks / totalImpr) * 100 : 0;
+  const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0;
+  const avgCpa = totalResults > 0 ? totalSpend / totalResults : 0;
+  const sumCpdsHtml = (totalSpend > 0 && totalRevenue > 0)
+    ? (() => {
+        const pct = (totalSpend / totalRevenue) * 100;
+        const pctCls = get_cpds_pill_cls(pct, mc_date_start, mc_date_end);
+        return `<span class="cpds-pill mc-cpds-pill ${pctCls}">${pct.toFixed(1)}%</span>`;
+      })()
+    : `<span class="mc-msum-val">-</span>`;
+
+  const budgetSumText = totalActiveDailyBudget > 0
+    ? format_tien_vnd(totalActiveDailyBudget)
+    : (totalAllDailyBudget > 0 ? format_tien_vnd(totalAllDailyBudget) : "-");
+
+  sumEl.innerHTML = `
+    <div class="mc-msum-top">
+      <div class="mc-msum-title-wrap">
+        <span class="mc-msum-title">TỔNG (${filtered.length} Camp)</span>
+        <span class="mc-msum-badge is-on">${activeCampCount} bật</span>
+        ${pausedCampCount > 0 ? `<span class="mc-msum-badge is-off">${pausedCampCount} tắt</span>` : ""}
+      </div>
+      <div class="mc-msum-res">
+        <span class="mc-result-pill ${totalResults === 0 ? "is-zero" : ""}">${totalResults} số</span>
+        ${totalResults > 0 ? `<span class="mc-msum-cpa">${escape_html(format_tien_vnd(avgCpa))}/số${totalClosed > 0 ? ` • Chốt ${totalClosed}` : ""}</span>` : ""}
+      </div>
+    </div>
+    <div class="mc-msum-grid">
+      <div class="mc-msum-cell">
+        <span class="mc-msum-lbl">NGÂN SÁCH</span>
+        <span class="mc-msum-val is-budget">${escape_html(budgetSumText)}</span>
+      </div>
+      <div class="mc-msum-cell">
+        <span class="mc-msum-lbl">CHI PHÍ</span>
+        <span class="mc-msum-val is-spend">${escape_html(format_tien_vnd(totalSpend))}</span>
+      </div>
+      <div class="mc-msum-cell">
+        <span class="mc-msum-lbl">DOANH SỐ</span>
+        <span class="mc-msum-val is-ds">${totalRevenue > 0 ? escape_html(format_tien_vnd(totalRevenue)) : "-"}</span>
+      </div>
+      <div class="mc-msum-cell">
+        <span class="mc-msum-lbl">CP / DS</span>
+        ${sumCpdsHtml}
+      </div>
+    </div>
+    <div class="mc-msum-foot">
+      <span>CPM: <strong>${avgCpm > 0 ? escape_html(format_tien_vnd(avgCpm)) : "-"}</strong></span>
+      <span>•</span>
+      <span>CTR: <strong>${avgCtr > 0 ? `${avgCtr.toFixed(2)}%` : "0.00%"}</strong></span>
+      <span>•</span>
+      <span>CPC: <strong>${avgCpc > 0 ? escape_html(format_tien_vnd(avgCpc)) : "-"}</strong></span>
+    </div>
+  `;
+
+  const cardFrag = document.createDocumentFragment();
+  filtered.forEach((c, idx) => {
+    const isPaused = is_fb_camp_paused(c);
+    const kq = countsByCampId[c.campaign_id] || 0;
+    const chot = closedByCampId[c.campaign_id] || 0;
+    const spend = c.spend || 0;
+    const ds = (revenueByCampId && revenueByCampId[c.campaign_id]) || 0;
+    const cpa = kq > 0 ? spend / kq : 0;
+    const cpmVal = c.cpm > 0 ? c.cpm : (c.impressions > 0 ? (spend / c.impressions) * 1000 : 0);
+    const ctrVal = c.ctr > 0 ? c.ctr : (c.impressions > 0 ? ((c.link_clicks || 0) / c.impressions) * 100 : 0);
+    const cpcVal = c.cpc > 0 ? c.cpc : ((c.link_clicks || 0) > 0 ? spend / c.link_clicks : 0);
+
+    const cpdsHtml = (spend > 0 && ds > 0)
+      ? (() => {
+          const pct = (spend / ds) * 100;
+          const pctCls = get_cpds_pill_cls(pct, mc_date_start, mc_date_end);
+          return `<span class="cpds-pill mc-mcard-cpds ${pctCls}">${pct.toFixed(1)}%</span>`;
+        })()
+      : "";
+
+    const dailyB = parseFloat(c.daily_budget || 0) || 0;
+    const lifeB = parseFloat(c.lifetime_budget || 0) || 0;
+    let budgetMain = "-";
+    let budgetSub = "";
+    if (dailyB > 0) {
+      budgetMain = format_tien_vnd(dailyB);
+      budgetSub = isPaused ? "Đã tắt" : (c.budget_type === "ABO_DAILY" ? "Nhóm/ngày" : "");
+    } else if (lifeB > 0) {
+      budgetMain = format_tien_vnd(lifeB);
+      budgetSub = isPaused ? "Trọn đời • Tắt" : "Trọn đời";
+    }
+
+    const tagsHtml = [
+      isAllMkt && c._ownerMkt ? `<span class="mc-mkt-owner-tag">${escape_html(c._ownerMkt)}</span>` : "",
+      c.sp ? `<span class="mc-sp-tag">${escape_html(c.sp)}</span>` : "",
+    ].filter(Boolean).join("");
+
+    const card = document.createElement("div");
+    card.className = isPaused ? "mc-mcard is-paused" : "mc-mcard";
+    card.dataset.campId = c.campaign_id || "";
+    card.innerHTML = `
+      <div class="mc-mcard-head">
+        <span class="mc-stt-badge">${idx + 1}</span>
+        <div class="mc-mcard-title-wrap">
+          <div class="mc-mcard-name">${escape_html(c.campaign_name || "(Không tên)")}</div>
+          ${tagsHtml ? `<div class="mc-mcard-tags">${tagsHtml}</div>` : ""}
+        </div>
+        <span class="mc-status-pill ${isPaused ? "is-paused" : "is-active"}">
+          <span class="mc-status-dot"></span>${isPaused ? "Đã tắt" : "Đang bật"}
+        </span>
+      </div>
+      <div class="mc-mcard-metrics">
+        <div class="mc-mcard-cell">
+          <span class="mc-mcard-lbl">KẾT QUẢ</span>
+          <span class="mc-result-pill mc-mcard-res-pill ${kq === 0 ? "is-zero" : ""}">${kq}</span>
+          ${kq > 0 ? `<span class="mc-mcard-sub">${escape_html(format_tien_vnd(cpa))}/số${chot > 0 ? `<br/>Chốt ${chot}` : ""}</span>` : ""}
+        </div>
+        <div class="mc-mcard-cell">
+          <span class="mc-mcard-lbl">NGÂN SÁCH</span>
+          <span class="mc-mcard-val is-budget">${escape_html(budgetMain)}</span>
+          ${budgetSub ? `<span class="mc-mcard-sub ${isPaused ? "is-paused" : ""}">${escape_html(budgetSub)}</span>` : ""}
+        </div>
+        <div class="mc-mcard-cell">
+          <span class="mc-mcard-lbl">CP</span>
+          <span class="mc-mcard-val is-spend">${escape_html(format_tien_vnd(spend))}</span>
+        </div>
+        <div class="mc-mcard-cell">
+          <span class="mc-mcard-lbl">DS</span>
+          <span class="mc-mcard-val is-ds">${ds > 0 ? escape_html(format_tien_vnd(ds)) : "-"}</span>
+          ${cpdsHtml}
+        </div>
+      </div>
+      <div class="mc-mcard-foot">
+        <span class="mc-mcard-extra">CPM ${cpmVal > 0 ? escape_html(format_tien_vnd(cpmVal)) : "-"} · CTR ${ctrVal > 0 ? `${ctrVal.toFixed(2)}%` : "0%"} · CPC ${cpcVal > 0 ? escape_html(format_tien_vnd(cpcVal)) : "-"}</span>
+        <span class="mc-mcard-go">Khách →</span>
+      </div>
+    `;
+    cardFrag.appendChild(card);
+  });
+  cardsEl.appendChild(cardFrag);
 }
 
 async function hien_thi_bang_camp_mkt(ten_mkt, spFilter = "") {
@@ -11526,6 +11727,12 @@ window.addEventListener("DOMContentLoaded", async () => {
     const row = e.target.closest("tr.mc-row-clickable");
     if (!row) return;
     const cid = row.dataset.campId || "";
+    if (cid) mo_bang_khach_hang_camp(cid);
+  });
+  document.getElementById("mcMobileCards")?.addEventListener("click", (e) => {
+    const card = e.target.closest(".mc-mcard");
+    if (!card) return;
+    const cid = card.dataset.campId || "";
     if (cid) mo_bang_khach_hang_camp(cid);
   });
   document.getElementById("ccTableBody")?.addEventListener("click", (e) => {
