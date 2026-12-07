@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.703";
+const APP_FRONTEND_VERSION = "8.6.705";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4705,7 +4705,10 @@ function render_company_summary_card(date_label, tong_don, tong_dt, tong_cp) {
       open_export_cp_modal("__ALL__");
     });
   }
-  card.addEventListener("click", () => hien_thi_bang_camp_mkt("__ALL__", ""));
+  card.addEventListener("click", () => {
+    if (window.__APPLAM_IS_MOBILE_PWA__) return;
+    hien_thi_bang_camp_mkt("__ALL__", "");
+  });
 
   attach_right_click_copy(card, tong_cp);
 
@@ -8747,6 +8750,7 @@ function create_sp_detail_card(idx, ma_str, count, spend, doanh_so, maxCount) {
     });
   }
   card.addEventListener("click", () => {
+    if (window.__APPLAM_IS_MOBILE_PWA__) return;
     hien_thi_bang_camp_mkt(current_mkt_detail, ma_str);
   });
 
@@ -8815,8 +8819,9 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
     });
   }
 
-  // Click vào thẻ top SP (ngoài vùng Chi tiết đơn / số đơn) để hiện danh sách Camp toàn công ty của mã SP đó
+  // Click vào thẻ top SP (ngoài vùng Chi tiết đơn / số đơn) để hiện danh sách Camp toàn công ty của mã SP đó (trên điện thoại tắt để tránh bấm nhầm)
   card.addEventListener("click", () => {
+    if (window.__APPLAM_IS_MOBILE_PWA__) return;
     hien_thi_bang_camp_mkt("__ALL__", name_str);
   });
 

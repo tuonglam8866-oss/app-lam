@@ -10157,6 +10157,15 @@ html.is-mobile-pwa .od-scroll-area {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Chống dính chữ, đè cột trong bảng Camp & Đơn tính DS trên điện thoại (vuốt ngang mượt) */
+html.is-mobile-pwa .mc-table {
+  min-width: 1080px !important;
+}
+
+html.is-mobile-pwa .od-table {
+  min-width: 960px !important;
+}
+
 html.is-mobile-pwa #settingsPopup {
   max-height: 90dvh !important;
   overflow-y: auto !important;
@@ -10187,7 +10196,8 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
 
 /* Chế độ DỌC (Portrait) trên điện thoại */
 @media (orientation: portrait) {
-  /* 3 nút Camp / Hoàn / Đơn tính DS chỉ hiện khi xoay ngang màn hình (v8.6.703) */
+  /* 4 nút Chốt / Camp / Hoàn / Đơn tính DS chỉ hiện khi xoay ngang màn hình (v8.6.705) */
+  html.is-mobile-pwa .sp-cr-pill,
   html.is-mobile-pwa .card-camp-hint,
   html.is-mobile-pwa .card-return-rate-hint,
   html.is-mobile-pwa .card-view-orders-hint {
@@ -10251,11 +10261,55 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
     left: max(8px, env(safe-area-inset-left)) !important;
     right: max(8px, env(safe-area-inset-right)) !important;
     width: auto !important;
+    padding: 14px 14px !important;
   }
 
+  html.is-mobile-pwa #settingsPopup .settings-body-horizontal,
   html.is-mobile-pwa #settingsPopup .settings-dual-grid {
     grid-template-columns: 1fr !important;
     gap: 8px !important;
+  }
+
+  html.is-mobile-pwa #settingsPopup .settings-footer-span {
+    grid-column: auto !important;
+  }
+
+  /* Bảng Lịch trên màn dọc: giữ "Tháng 12" trên 1 dòng, không gãy hàng */
+  html.is-mobile-pwa #calendarPopup {
+    left: max(8px, env(safe-area-inset-left)) !important;
+    right: max(8px, env(safe-area-inset-right)) !important;
+    width: auto !important;
+    padding: 12px 10px !important;
+  }
+
+  html.is-mobile-pwa #calendarPopup .cal-body-layout {
+    gap: 8px !important;
+  }
+
+  html.is-mobile-pwa #calendarPopup .cal-presets-sidebar {
+    width: 92px !important;
+    min-width: 92px !important;
+    gap: 5px !important;
+  }
+
+  html.is-mobile-pwa #calendarPopup .cal-preset-item {
+    padding: 7px 6px !important;
+    font-size: 11.5px !important;
+  }
+
+  html.is-mobile-pwa #calendarPopup .cal-dd-trigger {
+    white-space: nowrap !important;
+    padding: 5px 8px !important;
+    font-size: 12px !important;
+  }
+
+  html.is-mobile-pwa .closing-rate-card {
+    padding: 6px 8px !important;
+  }
+
+  html.is-mobile-pwa .cr-badge-title {
+    font-size: 9.8px !important;
+    letter-spacing: 0 !important;
   }
 
   html.is-mobile-pwa #closingRatePopover,
@@ -10332,6 +10386,24 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
   html.is-mobile-pwa .cozy-card {
     padding: 8px 11px !important;
     border-radius: 13px !important;
+  }
+
+  /* Nén nhẹ đầu & chân bảng Camp/Đơn khi xoay ngang để xem được nhiều dòng hơn */
+  html.is-mobile-pwa .mkt-camp-card .od-header,
+  html.is-mobile-pwa #orderDetailCard .od-header {
+    padding: 8px 14px 7px !important;
+  }
+
+  html.is-mobile-pwa .mkt-camp-card .od-footer,
+  html.is-mobile-pwa #orderDetailCard .od-footer {
+    padding: 6px 14px !important;
+  }
+
+  html.is-mobile-pwa .mkt-camp-card .mc-table thead th,
+  html.is-mobile-pwa .mkt-camp-card .mc-table tbody td,
+  html.is-mobile-pwa .mkt-camp-card .mc-table tfoot td {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
   }
 }
 
