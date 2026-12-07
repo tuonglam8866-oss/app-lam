@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.711";
+const APP_FRONTEND_VERSION = "8.6.712";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10599,6 +10599,16 @@ function init_pwa_install_gate() {
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const isIosChrome = isIOS && /CriOS|FxiOS|EdgiOS/i.test(ua);
   const isAndroid = /Android/i.test(ua);
+  const isWindowsDesktop =
+    !isIOS &&
+    !isAndroid &&
+    !isInAppBrowser &&
+    (/Windows/i.test(ua) || /Win/i.test(navigator.platform || "") || (navigator.userAgentData && /Windows/i.test(navigator.userAgentData.platform || "")));
+  let desktopExeHref = new URL("APPLAM.exe", window.location.href).href;
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.712";
+
+  const downloadSvg =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 
   const menuLinesSvg =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
@@ -10756,7 +10766,7 @@ function init_pwa_install_gate() {
       copyStatus.textContent = "Sẵn sàng cài 1 chạm — bấm nút trên để thêm ngay.";
     }
   } else {
-    if (badgeEl) badgeEl.textContent = "Dành riêng cho điện thoại";
+    if (badgeEl) badgeEl.textContent = isWindowsDesktop ? "Windows • Điện thoại" : "Dành riêng cho điện thoại";
     if (visualEl) {
       const qrSvg = build_local_qr_svg(window.location.href);
       const qrFallback =
@@ -10770,31 +10780,84 @@ function init_pwa_install_gate() {
         `</div>`;
       visualEl.classList.remove("hidden");
     }
-    stepsEl.innerHTML = [
+
+    const desktopRows = [];
+    if (isWindowsDesktop) {
+      desktopRows.push(
+        makeAppleRow(
+          downloadSvg,
+          "warm",
+          "Tải APPLAM.exe cho Windows",
+          `<span id="pwaGateWinSub">Phiên bản mới nhất v${escape_html(desktopLatestVer)} • Chạy trực tiếp</span>`,
+          "EXE"
+        )
+      );
+    }
+    desktopRows.push(
       makeAppleRow(
         phoneSvg,
         "blue",
         "Mở trên điện thoại",
-        "Quét mã QR hoặc copy link sang Safari / Chrome",
+        "Quét mã QR bên trái bằng Camera iPhone / Android",
         "iOS • Android"
       ),
       makeAppleRow(
         addSquareSvg,
         "warm",
         "Thêm vào MH chính",
-        "Mở từ biểu tượng APPLAM để sử dụng toàn màn hình",
+        "Mở từ biểu tượng APPLAM (L) để sử dụng toàn màn hình",
         "App"
-      ),
-    ].join("");
-    if (installBtn) installBtn.classList.add("hidden");
+      )
+    );
+    stepsEl.innerHTML = desktopRows.join("");
+
+    if (installBtn) {
+      if (isWindowsDesktop) {
+        installBtn.textContent = `⬇ Tải bản EXE mới nhất (v${desktopLatestVer})`;
+        installBtn.classList.remove("pwa-gate-btn-tinted", "hidden");
+        fetch(`version.json?t=${Date.now()}`, { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((meta) => {
+            if (!meta) return;
+            const v = String(meta.version || "").trim();
+            const u = String(meta.exe_url || "APPLAM.exe").trim();
+            const sz = Number(meta["APPLAM.exe_size"] || meta.exe_size || 0);
+            if (v) desktopLatestVer = v;
+            if (u) desktopExeHref = new URL(u, window.location.href).href;
+            const mbText = sz > 0 ? ` • ${(sz / (1024 * 1024)).toFixed(2)} MB` : "";
+            installBtn.textContent = `⬇ Tải bản EXE mới nhất (v${desktopLatestVer})`;
+            const subEl = document.getElementById("pwaGateWinSub");
+            if (subEl) {
+              subEl.textContent = `Phiên bản mới nhất v${desktopLatestVer}${mbText} • Chạy trực tiếp`;
+            }
+          })
+          .catch(() => {});
+      } else {
+        installBtn.classList.add("hidden");
+      }
+    }
     if (copyBtn) {
-      copyBtn.textContent = "Copy đường link mở trên điện thoại";
+      copyBtn.textContent = isWindowsDesktop ? "Copy link mở trên ĐT" : "Copy đường link mở trên điện thoại";
       copyBtn.classList.remove("hidden");
     }
   }
 
   if (installBtn) {
     installBtn.addEventListener("click", async () => {
+      if (isWindowsDesktop) {
+        const dlUrl = new URL(desktopExeHref, window.location.href);
+        if (desktopLatestVer) dlUrl.searchParams.set("v", desktopLatestVer);
+        const a = document.createElement("a");
+        a.href = dlUrl.href;
+        a.download = "APPLAM.exe";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        if (copyStatus) {
+          copyStatus.textContent = `✓ Đang tải APPLAM.exe (v${desktopLatestVer}) về máy tính Windows...`;
+        }
+        return;
+      }
       if (_pwaDeferredInstallPrompt) {
         try {
           _pwaDeferredInstallPrompt.prompt();

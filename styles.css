@@ -9383,6 +9383,19 @@ html.pwa-gate-active #pwaInstallGate {
   #pwaInstallGate .pwa-gate-steps {
     margin-top: 0;
   }
+
+  #pwaInstallGate .pwa-gate-actions {
+    flex-direction: row;
+    gap: 10px;
+  }
+
+  #pwaInstallGate .pwa-gate-btn {
+    flex: 1 1 0;
+    width: auto;
+    font-size: 14px;
+    padding: 10px 14px;
+    white-space: nowrap;
+  }
 }
 
 [data-theme="dark"] .pwa-gate-card {
