@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.694";
+const APP_FRONTEND_VERSION = "8.6.695";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10086,10 +10086,242 @@ function register_applam_pwa_sw_if_https() {
       host !== "localhost" &&
       host !== "127.0.0.1" &&
       !host.startsWith("192.168.");
-    if (isPublicHttps && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    if (!("serviceWorker" in navigator)) return;
+    const ua = String(navigator.userAgent || "");
+    const isMobileDev = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!isPublicHttps || !isMobileDev) {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        for (const r of regs) r.unregister().catch(() => {});
+      }).catch(() => {});
+      return;
     }
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
   } catch (e) {}
+}
+
+// Tạo mã QR chuẩn ISO-18004 (Byte mode, ECC Level L, Version 1..5 <= 106 bytes) hoàn toàn offline bằng SVG
+function build_local_qr_svg(text) {
+  const bytes = Array.from(new TextEncoder().encode(String(text || "")));
+  const specs = [
+    null,
+    { v: 1, sz: 21, dataCw: 19, eccCw: 7, align: [] },
+    { v: 2, sz: 25, dataCw: 34, eccCw: 10, align: [6, 18] },
+    { v: 3, sz: 29, dataCw: 55, eccCw: 15, align: [6, 22] },
+    { v: 4, sz: 33, dataCw: 80, eccCw: 20, align: [6, 26] },
+    { v: 5, sz: 37, dataCw: 108, eccCw: 26, align: [6, 30] },
+  ];
+  let spec = null;
+  for (let v = 1; v < specs.length; v++) {
+    if (bytes.length + 2 <= specs[v].dataCw) { spec = specs[v]; break; }
+  }
+  if (!spec) return "";
+
+  const bits = [];
+  const pushBits = (val, n) => {
+    for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+  };
+  pushBits(4, 4); // Byte mode indicator
+  pushBits(bytes.length, 8);
+  for (const b of bytes) pushBits(b, 8);
+  const maxDataBits = spec.dataCw * 8;
+  pushBits(0, Math.min(4, maxDataBits - bits.length));
+  while (bits.length % 8 !== 0) bits.push(0);
+  const padBytes = [0xec, 0x11];
+  let pi = 0;
+  while (bits.length < maxDataBits) {
+    pushBits(padBytes[pi % 2], 8);
+    pi++;
+  }
+
+  const dataCw = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let cw = 0;
+    for (let j = 0; j < 8; j++) cw = (cw << 1) | bits[i + j];
+    dataCw.push(cw);
+  }
+
+  // GF(256) with primitive poly 0x11d
+  const gfExp = new Array(512);
+  const gfLog = new Array(256).fill(0);
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    gfExp[i] = x;
+    gfLog[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) gfExp[i] = gfExp[i - 255];
+  const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : gfExp[gfLog[a] + gfLog[b]]);
+
+  // RS generator polynomial of degree spec.eccCw
+  let gen = [1];
+  for (let i = 0; i < spec.eccCw; i++) {
+    const nxt = new Array(gen.length + 1).fill(0);
+    for (let j = 0; j < gen.length; j++) {
+      nxt[j] ^= gen[j];
+      nxt[j + 1] ^= gfMul(gen[j], gfExp[i]);
+    }
+    gen = nxt;
+  }
+  const ecc = new Array(spec.eccCw).fill(0);
+  for (const cw of dataCw) {
+    const factor = cw ^ ecc[0];
+    ecc.shift();
+    ecc.push(0);
+    if (factor !== 0) {
+      for (let j = 0; j < spec.eccCw; j++) ecc[j] ^= gfMul(gen[j + 1], factor);
+    }
+  }
+  const allCw = dataCw.concat(ecc);
+  const allBits = [];
+  for (const cw of allCw) {
+    for (let b = 7; b >= 0; b--) allBits.push((cw >>> b) & 1);
+  }
+
+  const N = spec.sz;
+  const mod = Array.from({ length: N }, () => new Array(N).fill(null));
+  const isFn = Array.from({ length: N }, () => new Array(N).fill(false));
+  const setFn = (r, c, val) => {
+    if (r >= 0 && r < N && c >= 0 && c < N) {
+      mod[r][c] = val ? 1 : 0;
+      isFn[r][c] = true;
+    }
+  };
+  const drawFinder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const r = r0 + dr, c = c0 + dc;
+        if (r < 0 || r >= N || c < 0 || c >= N) continue;
+        const inOuter = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+        const inInner = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+        const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        setFn(r, c, inBox && (inOuter || inInner));
+      }
+    }
+  };
+  drawFinder(0, 0);
+  drawFinder(0, N - 7);
+  drawFinder(N - 7, 0);
+
+  // Alignment patterns
+  const ac = spec.align;
+  for (let i = 0; i < ac.length; i++) {
+    for (let j = 0; j < ac.length; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === ac.length - 1) || (i === ac.length - 1 && j === 0)) continue;
+      const rc = ac[i], cc = ac[j];
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const d = Math.max(Math.abs(dr), Math.abs(dc));
+          setFn(rc + dr, cc + dc, d === 0 || d === 2);
+        }
+      }
+    }
+  }
+
+  // Timing patterns
+  for (let i = 8; i < N - 8; i++) {
+    setFn(6, i, i % 2 === 0);
+    setFn(i, 6, i % 2 === 0);
+  }
+  // Dark module & reserve format info areas
+  setFn(4 * spec.v + 9, 8, true);
+  for (let i = 0; i < 9; i++) {
+    if (!isFn[8][i]) setFn(8, i, false);
+    if (!isFn[i][8]) setFn(i, 8, false);
+  }
+  for (let i = N - 8; i < N; i++) {
+    if (!isFn[8][i]) setFn(8, i, false);
+    if (!isFn[i][8]) setFn(i, 8, false);
+  }
+
+  // Place data bits in zig-zag
+  let bitIdx = 0;
+  for (let right = N - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < N; vert++) {
+      const upward = ((right + 1) & 2) === 0;
+      const r = upward ? N - 1 - vert : vert;
+      for (let lr = 0; lr < 2; lr++) {
+        const c = right - lr;
+        if (!isFn[r][c]) {
+          mod[r][c] = bitIdx < allBits.length ? allBits[bitIdx++] : 0;
+        }
+      }
+    }
+  }
+
+  const maskFns = [
+    (r, c) => (r + c) % 2 === 0,
+    (r) => r % 2 === 0,
+    (_r, c) => c % 3 === 0,
+    (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+    (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+    (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+    (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+  ];
+  const calcFmt = (maskId) => {
+    const data = (1 << 3) | maskId; // ECC L = 01
+    let rem = data << 10;
+    for (let i = 4; i >= 0; i--) {
+      if ((rem >>> (i + 10)) & 1) rem ^= 0x537 << i;
+    }
+    return ((data << 10) | rem) ^ 0x5412;
+  };
+  const applyMaskAndFmt = (grid, maskId) => {
+    const fn = maskFns[maskId];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (!isFn[r][c] && fn(r, c)) grid[r][c] ^= 1;
+      }
+    }
+    const fmt = calcFmt(maskId);
+    // Copy 1 quanh finder góc trên-trái: (8,0)->bit 14 ... (0,8)->bit 0 (chuẩn ISO 18004)
+    for (let i = 0; i <= 5; i++) grid[8][i] = (fmt >>> (14 - i)) & 1;
+    grid[8][7] = (fmt >>> 8) & 1;
+    grid[8][8] = (fmt >>> 7) & 1;
+    grid[7][8] = (fmt >>> 6) & 1;
+    for (let i = 0; i <= 5; i++) grid[5 - i][8] = (fmt >>> (5 - i)) & 1;
+    // Copy 2 dọc góc dưới-trái (bit 14..8) và ngang góc trên-phải (bit 7..0)
+    for (let i = 0; i < 7; i++) grid[N - 1 - i][8] = (fmt >>> (14 - i)) & 1;
+    for (let i = 0; i < 8; i++) grid[8][N - 8 + i] = (fmt >>> (7 - i)) & 1;
+  };
+  const scoreGrid = (g) => {
+    let pen = 0, dark = 0;
+    for (let r = 0; r < N; r++) {
+      let runC = 1, runR = 1;
+      for (let c = 0; c < N; c++) {
+        if (g[r][c]) dark++;
+        if (c > 0) {
+          if (g[r][c] === g[r][c - 1]) runC++; else { if (runC >= 5) pen += runC - 2; runC = 1; }
+          if (g[c][r] === g[c - 1][r]) runR++; else { if (runR >= 5) pen += runR - 2; runR = 1; }
+        }
+        if (r > 0 && c > 0 && g[r][c] === g[r - 1][c] && g[r][c] === g[r][c - 1] && g[r][c] === g[r - 1][c - 1]) pen += 3;
+      }
+      if (runC >= 5) pen += runC - 2;
+      if (runR >= 5) pen += runR - 2;
+    }
+    const pct = Math.abs((dark * 100) / (N * N) - 50);
+    pen += Math.floor(pct / 5) * 10;
+    return pen;
+  };
+
+  let bestMask = 0, bestPen = Infinity, bestGrid = null;
+  for (let m = 0; m < 8; m++) {
+    const g = mod.map((row) => row.slice());
+    applyMaskAndFmt(g, m);
+    const p = scoreGrid(g);
+    if (p < bestPen) { bestPen = p; bestMask = m; bestGrid = g; }
+  }
+
+  let pathD = "";
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (bestGrid[r][c]) pathD += `M${c + 2},${r + 2}h1v1h-1z`;
+    }
+  }
+  const vb = N + 4;
+  return `<svg class="pwa-gate-qr-img" viewBox="0 0 ${vb} ${vb}" width="156" height="156" shape-rendering="crispEdges" role="img" aria-label="Mã QR mở APPLAM trên điện thoại"><rect width="${vb}" height="${vb}" fill="#FFFDF9"/><path d="${pathD}" fill="#3D2314"/></svg>`;
 }
 
 function init_pwa_install_gate() {
@@ -10179,12 +10411,14 @@ function init_pwa_install_gate() {
   } else {
     if (badgeEl) badgeEl.textContent = "Ứng dụng dành riêng cho điện thoại";
     if (visualEl) {
-      const qrSrc =
-        "https://api.qrserver.com/v1/create-qr-code/?size=164x164&margin=6&color=3D2314&bgcolor=FFFDF9&data=" +
+      const qrSvg = build_local_qr_svg(window.location.href);
+      const qrFallback =
+        "https://api.qrserver.com/v1/create-qr-code/?size=156x156&margin=6&color=3D2314&bgcolor=FFFDF9&data=" +
         encodeURIComponent(window.location.href);
+      const qrBody = qrSvg || `<img class="pwa-gate-qr-img" src="${qrFallback}" alt="Mã QR mở APPLAM trên điện thoại" width="156" height="156" />`;
       visualEl.innerHTML =
         `<div class="pwa-gate-qr-box">` +
-        `<img class="pwa-gate-qr-img" src="${qrSrc}" alt="Mã QR mở APPLAM trên điện thoại" width="148" height="148" onerror="this.closest('.pwa-gate-visual').classList.add('hidden')" />` +
+        qrBody +
         `<span class="pwa-gate-qr-caption">Quét bằng Camera điện thoại để mở nhanh</span>` +
         `</div>`;
       visualEl.classList.remove("hidden");
