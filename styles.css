@@ -9242,7 +9242,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .pwa-install-gate.is-ios-safari {
-  padding-bottom: max(74px, calc(env(safe-area-inset-bottom) + 64px));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
 }
 
 html.pwa-gate-active,
@@ -9605,6 +9605,167 @@ html.pwa-gate-active #pwaInstallGate {
   color: #409CFF;
 }
 
+.pwa-ios-mini-logo,
+.pwa-ios-chip-app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #4E2F1D 0%, #2B170C 100%);
+  color: #FAF5ED;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+}
+
+.pwa-safari-guide-box {
+  width: 100%;
+  background: rgba(248, 240, 230, 0.78);
+  border: 1px solid rgba(61, 35, 20, 0.08);
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-theme="dark"] .pwa-safari-guide-box {
+  background: rgba(28, 19, 14, 0.62);
+  border-color: rgba(255, 236, 214, 0.1);
+}
+
+.pwa-safari-guide-cap {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5C3A24;
+  line-height: 1.3;
+}
+
+[data-theme="dark"] .pwa-safari-guide-cap {
+  color: #EAD4BD;
+}
+
+.pwa-safari-bar-mock {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.pwa-sbm-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(34, 24, 18, 0.14);
+  color: #5C4636;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .pwa-sbm-circle {
+  background: rgba(255, 255, 255, 0.12);
+  color: #DFCEBE;
+}
+
+.pwa-sbm-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  border-radius: 999px;
+  background: #231E1B;
+  color: #FAF5ED;
+  padding: 0 10px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.pwa-sbm-menu-highlight {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #007AFF;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.35);
+  animation: pwa-sbm-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pwa-sbm-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.32); transform: scale(1); }
+  50% { box-shadow: 0 0 0 5px rgba(0, 122, 255, 0.55); transform: scale(1.06); }
+}
+
+.pwa-sbm-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.pwa-sbm-reload {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.78);
+  flex-shrink: 0;
+}
+
+.pwa-safari-guide-sub {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(74, 46, 27, 0.78);
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+[data-theme="dark"] .pwa-safari-guide-sub {
+  color: rgba(239, 226, 210, 0.76);
+}
+
+.pwa-install-gate.is-ios-safari .pwa-gate-card {
+  padding: 18px 16px 16px;
+  gap: 11px;
+}
+
+.pwa-install-gate.is-ios-safari .pwa-gate-logo {
+  width: 58px;
+  height: 58px;
+  border-radius: 17px;
+  font-size: 31px;
+}
+
+.pwa-install-gate.is-ios-safari .pwa-gate-title {
+  font-size: 21px;
+}
+
+.pwa-install-gate.is-ios-safari .pwa-gate-step {
+  padding: 10px 12px;
+}
+
+@media (min-width: 760px) {
+  #pwaInstallGate.is-ios-safari .pwa-safari-guide-box {
+    max-width: 265px;
+    justify-content: center;
+  }
+}
+
 .pwa-gate-visual {
   width: 100%;
   display: flex;
@@ -9777,46 +9938,9 @@ html.pwa-gate-active #pwaInstallGate {
   color: #4ADE80;
 }
 
+#pwaGateIosArrow,
 .pwa-gate-ios-arrow {
-  position: fixed;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: rgba(34, 23, 16, 0.86);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #FAF5ED;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  box-shadow: 0 10px 26px rgba(24, 14, 8, 0.24);
-  animation: pwa-ios-bounce 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.pwa-gate-ios-arrow .pwa-ios-share-mini {
-  color: #409CFF;
-}
-
-.pwa-gate-ios-arrow.is-flash {
-  box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.3), 0 12px 28px rgba(24, 14, 8, 0.28);
-}
-
-[data-theme="dark"] .pwa-gate-ios-arrow {
-  background: rgba(44, 34, 28, 0.9);
-  color: #FAF5ED;
-}
-
-@keyframes pwa-ios-bounce {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, 5px); }
+  display: none !important;
 }
 
 /* Màn hình yêu cầu xoay ngang (chỉ hiện ở Mobile PWA khi cầm dọc) */

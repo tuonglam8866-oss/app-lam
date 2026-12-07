@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.710";
+const APP_FRONTEND_VERSION = "8.6.711";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10592,14 +10592,16 @@ function init_pwa_install_gate() {
   const installBtn = document.getElementById("pwaGateInstallBtn");
   const copyBtn = document.getElementById("pwaGateCopyBtn");
   const copyStatus = document.getElementById("pwaGateCopyStatus");
-  const iosArrow = document.getElementById("pwaGateIosArrow");
   if (!stepsEl) return;
 
   const ua = String(navigator.userAgent || "");
   const isInAppBrowser = /Zalo|FBAN|FBAV|Messenger|Line|Instagram/i.test(ua);
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isIosChrome = isIOS && /CriOS|FxiOS|EdgiOS/i.test(ua);
   const isAndroid = /Android/i.test(ua);
 
+  const menuLinesSvg =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
   const shareSvg =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
   const addSquareSvg =
@@ -10608,6 +10610,7 @@ function init_pwa_install_gate() {
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg>';
   const phoneSvg =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg>';
+  const appLogoMiniHtml = '<span class="pwa-ios-mini-logo">L</span>';
 
   // Row kiểu Apple HIG Grouped Table: icon bên trái + tiêu đề/phụ đề gọn + chip thao tác bên phải
   const makeAppleRow = (iconHtml, iconTone, title, subText, trailingHtml = "", extraClass = "") =>
@@ -10626,15 +10629,15 @@ function init_pwa_install_gate() {
       makeAppleRow(
         safariSvg,
         "blue",
-        isIOS ? "Mở bằng Safari" : "Mở bằng Chrome",
-        "Bấm dấu ••• ở góc trên để chuyển trình duyệt",
+        isIOS ? "1. Mở bằng Safari" : "1. Mở bằng Chrome",
+        "Bấm dấu ••• ở góc trên phải rồi chọn Mở bằng trình duyệt",
         "•••"
       ),
       makeAppleRow(
         addSquareSvg,
         "warm",
-        "Thêm vào MH chính",
-        "Mở APPLAM trực tiếp từ biểu tượng L",
+        "2. Thêm vào MH chính",
+        "Trong Safari: bấm ≡ hoặc Chia sẻ → Thêm vào MH chính",
         "Thêm"
       ),
     ].join("");
@@ -10642,31 +10645,91 @@ function init_pwa_install_gate() {
       copyBtn.textContent = "Copy đường link";
       copyBtn.classList.remove("hidden");
     }
-  } else if (isIOS) {
+  } else if (isIosChrome) {
     if (gateEl) gateEl.classList.add("is-ios-safari");
-    if (badgeEl) badgeEl.textContent = "iPhone & iPad • Safari";
+    if (badgeEl) badgeEl.textContent = "iPhone • Trình duyệt khác";
     stepsEl.innerHTML = [
       makeAppleRow(
         shareSvg,
         "blue",
-        "Chạm nút Chia sẻ",
-        "Ở thanh dưới cùng trình duyệt Safari",
+        "1. Bấm Chia sẻ ở góc trên phải",
+        "Hoặc copy link mở lại bằng Safari để cài nhanh nhất",
         `<span class="pwa-ios-chip-blue">${shareSvg}</span>`
       ),
       makeAppleRow(
         addSquareSvg,
         "warm",
-        "Chọn Thêm vào MH chính",
-        "Vuốt nhẹ xuống trong bảng Chia sẻ rồi lưu",
+        "2. Chọn Thêm vào MH chính",
+        "Vuốt xuống tìm dòng Thêm vào Màn hình chính → bấm Thêm",
         `<span class="pwa-ios-chip-text">Thêm</span>`
       ),
+      makeAppleRow(
+        appLogoMiniHtml,
+        "warm",
+        "3. Mở từ icon APPLAM",
+        "Thoát trình duyệt và bấm icon L ngoài màn hình chính",
+        `<span class="pwa-ios-chip-app">L</span>`
+      ),
     ].join("");
-    if (installBtn) {
-      installBtn.textContent = "Xem vị trí nút Chia sẻ ↓";
-      installBtn.classList.add("pwa-gate-btn-tinted");
-      installBtn.classList.remove("hidden");
+    if (installBtn) installBtn.classList.add("hidden");
+    if (copyBtn) {
+      copyBtn.textContent = "Copy link mở bằng Safari";
+      copyBtn.classList.remove("hidden");
     }
-    if (iosArrow) iosArrow.classList.remove("hidden");
+  } else if (isIOS) {
+    if (gateEl) gateEl.classList.add("is-ios-safari");
+    if (badgeEl) badgeEl.textContent = "iPhone & iPad • Safari";
+    const hostShort = escape_html((window.location.host || "applam").slice(0, 22));
+    if (visualEl) {
+      visualEl.innerHTML = `
+        <div class="pwa-safari-guide-box" aria-hidden="true">
+          <div class="pwa-safari-guide-cap">Vị trí nút trên Safari mới (không hiện sẵn nút Chia sẻ):</div>
+          <div class="pwa-safari-bar-mock">
+            <span class="pwa-sbm-circle">‹</span>
+            <div class="pwa-sbm-pill">
+              <span class="pwa-sbm-menu-highlight" title="Chạm nút 3 gạch này">${menuLinesSvg}</span>
+              <span class="pwa-sbm-url">${hostShort}</span>
+              <span class="pwa-sbm-reload">↻</span>
+            </div>
+            <span class="pwa-sbm-circle">❐</span>
+          </div>
+          <div class="pwa-safari-guide-sub">Chạm nút <strong>≡</strong> phát sáng (hoặc <strong>•••</strong>) → chọn <strong>Chia sẻ</strong> • Safari cũ chạm thẳng <strong>Chia sẻ</strong> ở giữa thanh dưới</div>
+        </div>
+      `;
+      visualEl.classList.remove("hidden");
+    }
+    stepsEl.innerHTML = [
+      makeAppleRow(
+        menuLinesSvg,
+        "blue",
+        "1. Bấm nút ≡ (Safari mới)",
+        "Nằm bên trái thanh địa chỉ dưới màn hình (hoặc •••)",
+        `<span class="pwa-ios-chip-blue">${menuLinesSvg}</span>`
+      ),
+      makeAppleRow(
+        shareSvg,
+        "blue",
+        "2. Chọn Chia sẻ (Share)",
+        "Safari cũ có sẵn nút này ở thanh dưới cùng — chạm trực tiếp",
+        `<span class="pwa-ios-chip-blue">${shareSvg}</span>`
+      ),
+      makeAppleRow(
+        addSquareSvg,
+        "warm",
+        "3. Thêm vào Màn hình chính",
+        "Kéo xuống trong bảng Chia sẻ (nếu chưa thấy bấm Xem thêm) → Lưu",
+        `<span class="pwa-ios-chip-text">Thêm</span>`
+      ),
+      makeAppleRow(
+        appLogoMiniHtml,
+        "warm",
+        "4. Mở biểu tượng APPLAM",
+        "Thoát Safari rồi chạm biểu tượng chữ L ngoài màn chính",
+        `<span class="pwa-ios-chip-app">L</span>`
+      ),
+    ].join("");
+    if (installBtn) installBtn.classList.add("hidden");
+    if (copyBtn) copyBtn.classList.add("hidden");
   } else if (isAndroid) {
     if (badgeEl) badgeEl.textContent = "Android • Chrome";
     stepsEl.innerHTML = [
@@ -10747,15 +10810,9 @@ function init_pwa_install_gate() {
       stepsEl.classList.remove("is-pulse");
       void stepsEl.offsetWidth;
       stepsEl.classList.add("is-pulse");
-      if (isIOS && iosArrow) {
-        iosArrow.classList.remove("hidden");
-        iosArrow.classList.remove("is-flash");
-        void iosArrow.offsetWidth;
-        iosArrow.classList.add("is-flash");
-      }
       if (copyStatus) {
         copyStatus.textContent = isIOS
-          ? "Hãy chạm biểu tượng Chia sẻ màu xanh ở ngay dưới mũi tên."
+          ? "Hãy bấm nút ≡ ở thanh địa chỉ bên dưới → chọn Chia sẻ → Thêm vào Màn hình chính."
           : "Hãy bấm dấu ⋮ ở góc trên phải trình duyệt → chọn Cài đặt ứng dụng.";
       }
     });
