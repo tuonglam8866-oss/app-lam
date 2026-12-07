@@ -55,7 +55,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.716" />
+  <link rel="stylesheet" href="styles.css?v=8.6.718" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -320,7 +320,7 @@
 
     <div class="settings-body-list settings-body-horizontal">
       <!-- Hàng 1: Âm thanh | Ngôn ngữ -->
-      <div class="settings-section settings-card-block">
+      <div class="settings-section settings-card-block settings-desktop-only">
         <label class="settings-label" id="lblSettingVoice">Âm thanh (Chuông nhẹ &amp; Giọng đọc):</label>
         <div class="settings-pair-row">
           <button type="button" id="btnToggleVoice" class="rounded-btn btn-green settings-toggle-btn">
@@ -348,7 +348,7 @@
       </div>
 
       <!-- Hàng 2: Popup góc màn hình | Kích thước giao diện -->
-      <div class="settings-section settings-card-block">
+      <div class="settings-section settings-card-block settings-desktop-only">
         <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
         <div class="settings-pair-row">
           <button type="button" id="btnTogglePopup" class="rounded-btn btn-green settings-toggle-btn">
@@ -369,18 +369,18 @@
         </div>
       </div>
 
-      <!-- Thông báo đẩy Web Push (chỉ hiện trên Mobile PWA) -->
+      <!-- Thông báo đơn mới (chỉ hiện trên Mobile PWA) -->
       <div class="settings-section settings-card-block settings-push-card settings-footer-span">
         <div class="settings-jnt-head">
-          <label class="settings-label" id="lblSettingWebPush">Thông báo đẩy (Khi tắt màn hình):</label>
-          <span class="jnt-status-badge" id="webPushStatusBadge">Chưa bật</span>
+          <label class="settings-label" id="lblSettingWebPush">Thông báo đơn mới:</label>
+          <span class="jnt-status-badge" id="webPushStatusBadge">Mặc định bật</span>
         </div>
         <div class="settings-pair-row">
-          <button type="button" id="btnToggleWebPush" class="rounded-btn btn-default settings-toggle-btn">
-            BẬT THÔNG BÁO
+          <button type="button" id="btnToggleWebPush" class="rounded-btn btn-green settings-toggle-btn">
+            ĐANG BẬT
           </button>
           <button type="button" id="btnTestWebPush" class="rounded-btn btn-default settings-sub-btn">
-            🔔 Test đẩy
+            🔔 Test thử
           </button>
         </div>
         <div class="settings-push-worker-row">
@@ -441,7 +441,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.716</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.718</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1285,6 +1285,15 @@
     </div>
   </section>
 
+  <!-- Thanh kích hoạt 1 chạm cho thông báo mặc định BẬT trên Mobile PWA (chỉ hiện khi máy chưa cấp quyền) -->
+  <div id="mobilePushAutoBar" class="mobile-push-autobar hidden" role="region" aria-label="Thông báo đơn mới">
+    <button type="button" id="btnMobilePushAutoAllow" class="mobile-push-autobar-btn">
+      <span class="mobile-push-autobar-icon" aria-hidden="true">🔔</span>
+      <span class="mobile-push-autobar-text">Thông báo đơn mới đang mặc định BẬT — Chạm để Cho phép</span>
+    </button>
+    <button type="button" id="btnMobilePushAutoDismiss" class="mobile-push-autobar-close" title="Tắt thông báo" aria-label="Tắt thông báo">✕</button>
+  </div>
+
   <!-- Màn hình yêu cầu xoay ngang (chỉ hiện khi mở APPLAM từ icon màn hình chính ở chế độ dọc) -->
   <div id="pwaRotateBlocker" class="pwa-rotate-blocker" role="alertdialog" aria-modal="true" aria-label="Xoay ngang điện thoại">
     <div class="pwa-rotate-card">
@@ -1304,6 +1313,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.716" defer></script>
+  <script src="app.js?v=8.6.718" defer></script>
 </body>
 </html>

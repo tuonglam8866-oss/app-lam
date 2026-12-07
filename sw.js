@@ -1,4 +1,4 @@
-const SW_CACHE_NAME = "applam-pwa-v8.6.716";
+const SW_CACHE_NAME = "applam-pwa-v8.6.718";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,14 @@ const CORE_ASSETS = [
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];
+
+self.addEventListener("message", (event) => {
+  try {
+    if (event && event.data && event.data.type === "SKIP_WAITING") {
+      self.skipWaiting();
+    }
+  } catch (e) {}
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
