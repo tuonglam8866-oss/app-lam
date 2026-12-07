@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.730";
+const APP_FRONTEND_VERSION = "8.6.731";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10902,26 +10902,43 @@ function init_pwa_install_gate() {
     }
   } else if (isMacDesktop) {
     if (gateEl) gateEl.classList.add("is-desktop-exe", "is-macos-gate");
-    if (badgeEl) badgeEl.textContent = "macOS Desktop";
+    if (badgeEl) badgeEl.textContent = "macOS • Apple Silicon & Intel";
     if (visualEl) {
       visualEl.innerHTML = "";
       visualEl.classList.add("hidden");
     }
 
+    const shieldSvg =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>';
+
     stepsEl.innerHTML = [
       makeAppleRow(
         downloadSvg,
         "warm",
-        "Tải bộ cài đặt macOS (.pkg)",
-        `<span id="pwaGateMacSub">Phiên bản mới nhất v${escape_html(desktopLatestVer)} • Tự động cài đặt</span>`,
-        "SETUP"
+        "1. Tải bộ cài đặt macOS (.pkg)",
+        `<span id="pwaGateMacSub">Phiên bản mới nhất v${escape_html(desktopLatestVer)} • Bộ cài chuẩn APPLAM_Setup.pkg</span>`,
+        `<span class="pwa-ios-chip-text">Bước 1</span>`
       ),
       makeAppleRow(
         safariSvg,
         "blue",
-        "Tự cài vào Ứng dụng & mở app",
-        "Mở file APPLAM_Setup.pkg vừa tải → Tiếp tục → Cài đặt (nếu Mac hỏi lần đầu: chuột phải → Mở)",
-        "macOS"
+        "2. Mở file APPLAM_Setup.pkg vừa tải",
+        `Nếu Mac báo <strong>"Apple không thể xác minh"</strong> → bấm nút <strong>Xong</strong> (tuyệt đối không bấm Chuyển vào Thùng rác).`,
+        `<span class="pwa-ios-chip-text">Bước 2</span>`
+      ),
+      makeAppleRow(
+        shieldSvg,
+        "warm",
+        "3. Cho phép mở trong Cài đặt máy (1 lần đầu)",
+        `Vào <strong>Cài đặt hệ thống (⚙️) → Quyền riêng tư &amp; Bảo mật</strong> → kéo xuống cuối bấm <strong>"Vẫn mở (Open Anyway)"</strong> → nhập mật khẩu Mac → <strong>Mở</strong>.`,
+        `<span class="pwa-ios-chip-text">Bước 3</span>`
+      ),
+      makeAppleRow(
+        appLogoMiniHtml,
+        "green",
+        "4. Bấm Tiếp tục → Cài đặt & tự mở app",
+        `Trình cài đặt tự đưa <strong>APPLAM</strong> vào <strong>Ứng dụng (Applications)</strong> và tự mở lên. Từ các bản sau app tự cập nhật ngầm!`,
+        `<span class="pwa-ios-chip-app">L</span>`
       ),
     ].join("");
 
@@ -10934,14 +10951,14 @@ function init_pwa_install_gate() {
           if (!meta) return;
           const v = String(meta.version || "").trim();
           const u = String(meta.mac_pkg_url || "").trim();
-          const sz = Number(meta.mac_pkg_size || meta["APPLAM_Setup.pkg_size"] || 0);
+          const sz = Number(meta.mac_pkg_size || meta["APPLAM_Setup.pkg_size"] || meta.mac_size || 0);
           if (v) desktopLatestVer = v;
           if (u) desktopMacHref = new URL(u, window.location.href).href;
           const mbText = sz > 0 ? ` (${(sz / (1024 * 1024)).toFixed(2)} MB)` : "";
           installBtn.textContent = `⬇ Tải bộ cài đặt macOS (v${desktopLatestVer})`;
           const subEl = document.getElementById("pwaGateMacSub");
           if (subEl) {
-            subEl.textContent = `Phiên bản mới nhất v${desktopLatestVer}${mbText} • Tự động cài đặt`;
+            subEl.textContent = `Phiên bản mới nhất v${desktopLatestVer}${mbText} • Bộ cài chuẩn APPLAM_Setup.pkg`;
           }
         })
         .catch(() => {});
@@ -11008,7 +11025,7 @@ function init_pwa_install_gate() {
           aMac.click();
           document.body.removeChild(aMac);
           if (copyStatus) {
-            copyStatus.textContent = `✓ Đang tải bộ cài đặt APPLAM_Setup.pkg (v${desktopLatestVer}) về máy Mac...`;
+            copyStatus.textContent = `✓ Đang tải APPLAM_Setup.pkg (v${desktopLatestVer})! Mở file bị Mac chặn thì bấm Xong → vào Cài đặt hệ thống (⚙️) → Quyền riêng tư & Bảo mật → bấm "Vẫn mở".`;
           }
           return;
         }

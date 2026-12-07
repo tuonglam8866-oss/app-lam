@@ -9374,6 +9374,10 @@ html.pwa-gate-active #pwaInstallGate {
     width: min(540px, 94vw);
   }
 
+  #pwaInstallGate.is-macos-gate .pwa-gate-card {
+    width: min(620px, 94vw);
+  }
+
   #pwaInstallGate .pwa-gate-card {
     width: min(790px, 94vw);
     padding: 24px 28px 22px;
