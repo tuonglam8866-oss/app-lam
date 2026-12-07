@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.718";
+const APP_FRONTEND_VERSION = "8.6.719";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1862,6 +1862,10 @@ function apply_theme_ui() {
     document.documentElement.setAttribute("data-theme", "dark");
   } else {
     document.documentElement.removeAttribute("data-theme");
+  }
+  const tcMeta = document.getElementById("applamThemeColorMeta");
+  if (tcMeta) {
+    tcMeta.setAttribute("content", current_theme === "dark" ? "#1E140E" : "#FAF5ED");
   }
   const btnTheme = document.getElementById("btnToggleTheme");
   if (btnTheme) {

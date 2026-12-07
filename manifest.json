@@ -5,9 +5,10 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
   "orientation": "any",
   "background_color": "#FAF5ED",
-  "theme_color": "#3D2314",
+  "theme_color": "#FAF5ED",
   "icons": [
     {
       "src": "icons/icon-192.png",
