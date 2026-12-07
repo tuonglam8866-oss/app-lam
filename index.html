@@ -57,7 +57,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.695" />
+  <link rel="stylesheet" href="styles.css?v=8.6.696" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -419,7 +419,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.695</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.696</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1230,23 +1230,31 @@
   <!-- Cổng cài đặt PWA bắt buộc (chỉ hiện trên trình duyệt web công khai, không hiện trên APPLAM.exe localhost) -->
   <section id="pwaInstallGate" class="pwa-install-gate" aria-label="Cài đặt ứng dụng APPLAM">
     <div class="pwa-gate-card">
-      <div class="pwa-gate-logo" aria-hidden="true">
-        <span>L</span>
+      <div class="pwa-gate-brand">
+        <div class="pwa-gate-logo" aria-hidden="true">
+          <span>L</span>
+        </div>
+        <div class="pwa-gate-brand-text">
+          <h1 class="pwa-gate-title">APPLAM</h1>
+          <p class="pwa-gate-subtitle">Ứng dụng theo dõi đơn hàng &amp; doanh số nội bộ</p>
+        </div>
+        <div class="pwa-gate-env-badge" id="pwaGateEnvBadge">Thêm ra màn hình chính</div>
       </div>
-      <h1 class="pwa-gate-title">APPLAM</h1>
-      <p class="pwa-gate-subtitle">Ứng dụng theo dõi đơn hàng &amp; doanh số nội bộ</p>
-      <div class="pwa-gate-env-badge" id="pwaGateEnvBadge">Thêm ra màn hình chính</div>
-      <div class="pwa-gate-visual hidden" id="pwaGateVisual"></div>
-      <div class="pwa-gate-steps" id="pwaGateSteps"></div>
-      <div class="pwa-gate-actions" id="pwaGateActions">
-        <button type="button" id="pwaGateInstallBtn" class="pwa-gate-btn pwa-gate-btn-primary hidden">
-          Thêm vào màn hình chính
-        </button>
-        <button type="button" id="pwaGateCopyBtn" class="pwa-gate-btn pwa-gate-btn-secondary hidden">
-          Copy đường link
-        </button>
+      <div class="pwa-gate-body">
+        <div class="pwa-gate-visual hidden" id="pwaGateVisual"></div>
+        <div class="pwa-gate-main">
+          <div class="pwa-gate-steps" id="pwaGateSteps"></div>
+          <div class="pwa-gate-actions" id="pwaGateActions">
+            <button type="button" id="pwaGateInstallBtn" class="pwa-gate-btn pwa-gate-btn-primary hidden">
+              Thêm vào màn hình chính
+            </button>
+            <button type="button" id="pwaGateCopyBtn" class="pwa-gate-btn pwa-gate-btn-secondary hidden">
+              Copy đường link
+            </button>
+          </div>
+          <div class="pwa-gate-copy-status" id="pwaGateCopyStatus" aria-live="polite"></div>
+        </div>
       </div>
-      <div class="pwa-gate-copy-status" id="pwaGateCopyStatus" aria-live="polite"></div>
     </div>
     <div id="pwaGateIosArrow" class="pwa-gate-ios-arrow hidden" aria-hidden="true">
       <span>Bấm nút Chia sẻ ở đây</span>
@@ -1276,6 +1284,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.695" defer></script>
+  <script src="app.js?v=8.6.696" defer></script>
 </body>
 </html>
