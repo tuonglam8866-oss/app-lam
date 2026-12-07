@@ -10133,6 +10133,60 @@ html.is-mobile-pwa .section-header-card {
   border-radius: 11px !important;
 }
 
+/* Màn hình Chi tiết MKT trên Mobile: lấp đầy 100% chiều ngang, bỏ khoảng trống thừa bên phải Quay lại & Xem xx đơn */
+html.is-mobile-pwa #colMkt:not(.is-mkt-detail) .section-header-card,
+html.is-mobile-pwa .sp-header-card {
+  width: 100% !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail .col-sticky-top {
+  padding-bottom: 0 !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail .col-header-row {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail .col-header-left-group {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail .section-header-card {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  justify-content: center !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail #btnBackMkt {
+  flex: 0 0 auto !important;
+  min-width: 108px !important;
+  height: 36px !important;
+  justify-content: center !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail .col-header-right-actions {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+html.is-mobile-pwa .col-mkt.is-mkt-detail .col-header-right-actions > button {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+
 html.is-mobile-pwa .cards-list-frame {
   max-height: none !important;
   gap: 8px !important;
