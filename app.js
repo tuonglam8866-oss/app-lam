@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.715";
+const APP_FRONTEND_VERSION = "8.6.716";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10886,6 +10886,7 @@ function init_mobile_pwa_landscape_guard() {
 // WEB PUSH THÔNG BÁO ĐƠN MỚI KHI TẮT MÀN HÌNH (iOS PWA & ANDROID)
 // ==============================================================
 const APPLAM_VAPID_PUBLIC_KEY = "BObbeUjs7CHJdyENR-0IIRk-NIyNE9F6ispYk-EXmAjH7gS4EG4jSl2k1nOc3xZsn1krXY3tCeRoeg_5y3oq6aQ";
+const DEFAULT_PUSH_WORKER_URL = "https://applam-push.nguyen27004.workers.dev";
 const STORAGE_KEY_PUSH_WORKER = "applam_push_worker_url";
 
 function url_base64_to_uint8_array(base64String) {
@@ -10901,9 +10902,10 @@ function url_base64_to_uint8_array(base64String) {
 
 function get_saved_push_worker_url() {
   try {
-    return String(localStorage.getItem(STORAGE_KEY_PUSH_WORKER) || "").trim();
+    const saved = String(localStorage.getItem(STORAGE_KEY_PUSH_WORKER) || "").trim();
+    return saved || DEFAULT_PUSH_WORKER_URL;
   } catch (e) {
-    return "";
+    return DEFAULT_PUSH_WORKER_URL;
   }
 }
 
