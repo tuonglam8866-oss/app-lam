@@ -10912,12 +10912,22 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
   html.is-mobile-pwa .mkt-camp-card .mc-reconcile-bar {
     padding: 5px 11px !important;
     flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
     overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   html.is-mobile-pwa .mkt-camp-card .mc-reconcile-left {
+    flex: 0 0 auto !important;
+    min-width: max-content !important;
     flex-wrap: nowrap !important;
     white-space: nowrap !important;
+  }
+
+  html.is-mobile-pwa .mkt-camp-card .mc-reconcile-right {
+    margin-left: auto !important;
+    flex: 0 0 auto !important;
   }
 }
 

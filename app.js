@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.708";
+const APP_FRONTEND_VERSION = "8.6.710";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -839,6 +839,30 @@ function la_don_hoan(trang_thai_raw) {
 }
 
 const MIN_COD_THU_VE_FOR_DS = 100000;
+
+function la_don_chuyen_khoan_full_text(txtRaw) {
+  if (!txtRaw) return false;
+  const norm = bo_dau_tieng_viet(String(txtRaw)).toUpperCase().replace(/\s+/g, " ").trim();
+  if (!norm) return false;
+  return (
+    /\bCK\s*FULL\b/.test(norm) ||
+    /\bFULL\s*CK\b/.test(norm) ||
+    /\bCHUYEN\s*KHOAN\s*(FULL|100%|TRUOC|HET|DU)\b/.test(norm) ||
+    /\bDA\s*(CK|CHUYEN\s*KHOAN)\s*(FULL|100%|HET|DU)?\b/.test(norm) ||
+    /\bCK\s*(TRUOC|100%|HET|DU)\b/.test(norm) ||
+    /\bTHANH\s*TOAN\s*(TRUOC|FULL|100%)\b/.test(norm) ||
+    /\bTT\s*(TRUOC|FULL|100%)\b/.test(norm) ||
+    /\bPREPAID\b/.test(norm)
+  );
+}
+
+function la_dong_sheet_ck_full(r) {
+  if (!Array.isArray(r)) return false;
+  for (let c = 14; c < r.length; c++) {
+    if (la_don_chuyen_khoan_full_text(r[c])) return true;
+  }
+  return false;
+}
 
 function get_sheet_cod_thu_col_idx() {
   const hdrRow = Array.isArray(data_hien_tai) && data_hien_tai.length > 0 ? data_hien_tai[0] : null;
@@ -3287,6 +3311,7 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   let lastCustAddr = "";
   let lastCustDate = "";
   let lastCustCodThu = null;
+  let lastCustCkFull = false;
   const codThuColIdx = get_sheet_cod_thu_col_idx();
 
   for (let i = 0; i < data_hien_tai.length; i++) {
@@ -3298,11 +3323,13 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
       const addrCell = String(r[4] || "").trim();
       const hoTenCell = String(r[2] || "").trim();
       const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
+      const rowCkFull = la_dong_sheet_ck_full(r);
       if (sdtCell || addrCell || hoTenCell) {
         lastCustSdt = sdtCell;
         lastCustAddr = addrCell;
         lastCustDate = dateOnly;
         lastCustCodThu = rowCodVal;
+        lastCustCkFull = rowCkFull;
       }
 
       const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
@@ -3310,7 +3337,8 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
       if (is_matched_date) {
         const sameDateCtx = !dateOnly || !lastCustDate || dateOnly === lastCustDate;
         const effCodVal = rowCodVal !== null ? rowCodVal : (sameDateCtx ? lastCustCodThu : null);
-        const lowCodExcluded = effCodVal !== null && effCodVal < MIN_COD_THU_VE_FOR_DS;
+        const effCkFull = rowCkFull || (sameDateCtx && lastCustCkFull);
+        const lowCodExcluded = !effCkFull && effCodVal !== null && effCodVal > 0 && effCodVal < MIN_COD_THU_VE_FOR_DS;
         const isStatusValid = la_don_hop_le_de_dem(r[13]);
         const isValid = !lowCodExcluded && isStatusValid;
         const isHoan = !isStatusValid && la_don_hoan(r[13]);
@@ -3493,6 +3521,7 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
     so_luong: soLuongStr,
     so_luong_num: soLuongNum,
     ghi_chu: ghiChu,
+    is_ck_full: la_dong_sheet_ck_full(r),
   });
 }
 
@@ -3587,6 +3616,7 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
   let lastCustAddr = "";
   let lastCustDate = "";
   let lastCustCodThu = null;
+  let lastCustCkFull = false;
   const codThuColIdx = get_sheet_cod_thu_col_idx();
   for (let i = 0; i < data_hien_tai.length; i++) {
     const r = data_hien_tai[i];
@@ -3598,11 +3628,13 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
     const addrCell = String(r[4] || "").trim();
     const hoTenCell = String(r[2] || "").trim();
     const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
+    const rowCkFull = la_dong_sheet_ck_full(r);
     if (sdtCell || addrCell || hoTenCell) {
       lastCustSdt = sdtCell;
       lastCustAddr = addrCell;
       lastCustDate = dateOnly;
       lastCustCodThu = rowCodVal;
+      lastCustCkFull = rowCkFull;
     }
 
     const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
@@ -3610,7 +3642,8 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
 
     const sameDateCtx = !dateOnly || !lastCustDate || dateOnly === lastCustDate;
     const effCodVal = rowCodVal !== null ? rowCodVal : (sameDateCtx ? lastCustCodThu : null);
-    const lowCodExcluded = effCodVal !== null && effCodVal < MIN_COD_THU_VE_FOR_DS;
+    const effCkFull = rowCkFull || (sameDateCtx && lastCustCkFull);
+    const lowCodExcluded = !effCkFull && effCodVal !== null && effCodVal > 0 && effCodVal < MIN_COD_THU_VE_FOR_DS;
     if (!onlyReturned && lowCodExcluded) continue;
 
     const statusOk = onlyReturned ? la_don_hoan(r[13]) : la_don_hop_le_de_dem(r[13]);
@@ -7382,6 +7415,7 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
     let lastCustDate = "";
     let lastCustMvd = "";
     let lastCustCodThu = null;
+    let lastCustCkFull = false;
     const codThuColIdx = get_sheet_cod_thu_col_idx();
 
     for (let i = 0; i < data_hien_tai.length; i++) {
@@ -7400,6 +7434,7 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
       const addrCell = r.length > 4 ? String(r[4] || "").trim() : "";
       const mvdCell = r.length > 1 ? String(r[1] || "").trim() : "";
       const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
+      const rowCkFull = la_dong_sheet_ck_full(r);
       if (sdtCell || hoTenCell || addrCell) {
         lastCustSdtRaw = sdtCellRaw;
         lastCustSdtNorm = sdtCell;
@@ -7408,6 +7443,7 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
         lastCustDate = ymd;
         lastCustMvd = mvdCell;
         lastCustCodThu = rowCodVal;
+        lastCustCkFull = rowCkFull;
       } else if (mvdCell) {
         if (lastCustMvd && mvdCell.toUpperCase() !== lastCustMvd.toUpperCase()) {
           lastCustSdtRaw = "";
@@ -7416,13 +7452,15 @@ function tinh_ket_qua_camp_tu_tong_don(ten_mkt, campsList, start_str, end_str, s
           lastCustAddr = "";
           lastCustDate = ymd;
           lastCustCodThu = rowCodVal;
+          lastCustCkFull = rowCkFull;
         }
         lastCustMvd = mvdCell;
       }
 
       const sameDateCtx = !ymd || !lastCustDate || ymd === lastCustDate;
       const effCodVal = rowCodVal !== null ? rowCodVal : (sameDateCtx ? lastCustCodThu : null);
-      if (effCodVal !== null && effCodVal < MIN_COD_THU_VE_FOR_DS) continue;
+      const effCkFull = rowCkFull || (sameDateCtx && lastCustCkFull);
+      if (!effCkFull && effCodVal !== null && effCodVal > 0 && effCodVal < MIN_COD_THU_VE_FOR_DS) continue;
       if (r.length <= 13 || !la_don_hop_le_de_dem(r[13])) continue;
       const effSdt = sdtCell || (sameDateCtx ? lastCustSdtNorm : "");
       const effSdtDisplay = sdtCellRaw || (sameDateCtx ? lastCustSdtRaw : "");
@@ -18431,7 +18469,7 @@ function parse_vtp_excel_money(raw) {
   return Number.isNaN(n) ? 0 : Math.max(0, n);
 }
 
-function map_vtp_excel_row_to_sheet_tag(vtpStatusRaw, vtpThu, sheetCod) {
+function map_vtp_excel_row_to_sheet_tag(vtpStatusRaw, vtpThu, sheetCod, isCkFull = false) {
   const stNorm = bo_dau_tieng_viet(String(vtpStatusRaw || ""))
     .toUpperCase()
     .replace(/\s+/g, " ")
@@ -18485,16 +18523,17 @@ function map_vtp_excel_row_to_sheet_tag(vtpStatusRaw, vtpThu, sheetCod) {
     return "ĐÃ HỦY";
   }
   if (stNorm.includes("GIAO 1 PHAN") || stNorm.includes("GIAO MOT PHAN") || stNorm.includes("PHAT 1 PHAN")) {
-    if (vtpThu === sheetCod || vtpThu > 50000) {
+    if (isCkFull || vtpThu === 0 || vtpThu === sheetCod || vtpThu > 50000) {
       return "GIAO 1 PHẦN";
     }
     return "ĐÃ HOÀN";
   }
   if (stNorm.includes("GIAO THANH CONG") || stNorm.includes("PHAT THANH CONG")) {
     // Quy tắc đối soát COD:
-    // - Tiền thu == COD gốc trên Sheet => GIAO THÀNH CÔNG (bao gồm cả đơn 0đ chuyển khoản, đơn 20k khớp)
-    // - Nếu khác COD gốc: Tiền thu > 50.000đ => GIAO THÀNH CÔNG; <= 50.000đ => ĐÃ HOÀN
-    if (vtpThu === sheetCod || vtpThu > 50000) {
+    // - Đơn chuyển khoản trước (ck full) hoặc ĐVVC báo thành công với COD = 0đ => GIAO THÀNH CÔNG
+    // - Tiền thu == COD gốc trên Sheet => GIAO THÀNH CÔNG
+    // - Nếu khác COD gốc & > 0: Tiền thu > 50.000đ => GIAO THÀNH CÔNG; 1đ..50.000đ => ĐÃ HOÀN
+    if (isCkFull || vtpThu === 0 || vtpThu === sheetCod || vtpThu > 50000) {
       return "GIAO THÀNH CÔNG";
     }
     return "ĐÃ HOÀN";
@@ -19304,6 +19343,9 @@ function map_sheet_status_to_hang_hoa(statusStr) {
 
 function accumulate_mvd_sheet_row(entry, o, stNorm) {
   if (!entry.hangHoaStatuses) entry.hangHoaStatuses = new Set();
+  if (o.is_ck_full || la_don_chuyen_khoan_full_text(o.ghi_chu)) {
+    entry.isCkFull = true;
+  }
   const hhNorm = bo_dau_tieng_viet(String(o.hang_hoa || "")).toUpperCase().replace(/\s+/g, " ").trim();
   entry.hangHoaStatuses.add(hhNorm);
   if (hhNorm !== "DA NHAN" && hhNorm !== "DA HOAN") {
@@ -19345,8 +19387,12 @@ function accumulate_mvd_sheet_row(entry, o, stNorm) {
     entry.totalGiaBan > 0 &&
     entry.sheetCodThuVe > 0 &&
     entry.sheetCodThuVe < entry.totalGiaBan - Math.max(200000, Math.round(entry.totalGiaBan * 0.2));
+  if (entry.isCkFull && entry.hasReturnRow) {
+    entry.needStatusRemap = true;
+  }
   entry.needCodFill = Boolean(
-    entry.hasDeliveredRow &&
+    !entry.isCkFull &&
+      entry.hasDeliveredRow &&
       (entry.totalGiaBan > 0 || entry.sheetCod === undefined) &&
       (entry.sheetCodThuVe === 0 || entry.hasBlankActiveCodRow || entry.hasReturnRowWithCod || hasSpreadShort)
   );
@@ -20136,7 +20182,7 @@ async function scan_vtp_status_sync_modal() {
       if (!info) continue;
       matchedExcelMvds.add(info.mvd.toUpperCase());
 
-      const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
+      const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod, Boolean(info.isCkFull));
       processVtpResolvedItem(info, targetTag, rowVtp.thuVal);
     }
 
@@ -20420,7 +20466,7 @@ async function scan_vtp_excel_file_to_modal(file) {
       const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
       if (!info) continue;
 
-      const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod);
+      const targetTag = map_vtp_excel_row_to_sheet_tag(rowVtp.vtpStatus, rowVtp.thuVal, info.sheetCod, Boolean(info.isCkFull));
       if (!targetTag) continue;
       const ev = evaluate_mvd_partial_and_cod_update(info, targetTag, rowVtp.thuVal, PROTECTED_NORM);
       const finalTag = ev.finalTag;
@@ -20473,7 +20519,7 @@ async function scan_vtp_excel_file_to_modal(file) {
       const shRow = mvdMap.get(qUpper) || (qAlt ? mvdNoPkeMap.get(qAlt) : null);
       if (!exRow && !shRow) return "";
       const exText = exRow ? `${exRow.vtpStatus || "(Trống)"} (Thu: ${format_tien_vnd(exRow.thuVal)})` : "KHÔNG CÓ trong file Excel vừa chọn";
-      const mappedTag = exRow ? map_vtp_excel_row_to_sheet_tag(exRow.vtpStatus, exRow.thuVal, shRow ? shRow.sheetCod : 0) : "";
+      const mappedTag = exRow ? map_vtp_excel_row_to_sheet_tag(exRow.vtpStatus, exRow.thuVal, shRow ? shRow.sheetCod : 0, Boolean(shRow && shRow.isCkFull)) : "";
       const shText = shRow ? `${shRow.oldStatus || "(Trống)"} (${shRow.name || ""})` : "KHÔNG TÌM THẤY trên Sheet";
       let reason = "";
       if (!exRow) reason = "Mã vận đơn này không có mặt trong file Excel bạn vừa chọn.";
