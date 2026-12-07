@@ -10187,6 +10187,13 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
 
 /* Chế độ DỌC (Portrait) trên điện thoại */
 @media (orientation: portrait) {
+  /* 3 nút Camp / Hoàn / Đơn tính DS chỉ hiện khi xoay ngang màn hình (v8.6.703) */
+  html.is-mobile-pwa .card-camp-hint,
+  html.is-mobile-pwa .card-return-rate-hint,
+  html.is-mobile-pwa .card-view-orders-hint {
+    display: none !important;
+  }
+
   html.is-mobile-pwa .main-title-card {
     flex: 1 1 100% !important;
     width: 100% !important;

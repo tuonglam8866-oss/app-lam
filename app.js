@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.702";
+const APP_FRONTEND_VERSION = "8.6.703";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4637,7 +4637,7 @@ function build_card_view_orders_pill_html(ten_mkt, ma_str) {
   const scopeDesc = ten_mkt && ma_str
     ? `${ma_str} của ${ten_mkt}`
     : (ten_mkt || ma_str || "Toàn công ty");
-  return `<span class="card-view-orders-hint clickable-hint js-btn-view-all-orders" title="${escape_html(`Xem danh sách chi tiết đơn ${scopeDesc}`)}">Chi tiết đơn</span>`;
+  return `<span class="card-view-orders-hint clickable-hint js-btn-view-all-orders" title="${escape_html(`Xem danh sách đơn tính DS ${scopeDesc}`)}">Đơn tính DS</span>`;
 }
 
 function bind_card_order_detail_buttons(topRow, ten_mkt, ma_str) {
