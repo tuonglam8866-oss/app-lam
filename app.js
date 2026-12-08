@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.740";
+const APP_FRONTEND_VERSION = "8.6.741";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10752,7 +10752,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.740";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.741";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17649,11 +17649,8 @@ function la_mvd_ghi_chu_don_khach(mvdRaw) {
   return !/\d{6,}/.test(s);
 }
 
-function render_ship_ward_choice(w) {
-  if (!w.canPickWard) return "";
-  const allowed = w.preferredWardIds && new Set(w.preferredWardIds.map(String));
-  const options = get_vtp_wards_for_dist(w.vtpDistId).filter(item => !allowed || allowed.has(String(item.id)));
-  return `<div style="flex-basis:100%;text-align:left"><div>${escape_html(w.addr)}</div><label>Phường/xã giao hàng (${escape_html(w.district)}) <select class="export-ship-ward-select" data-order-key="${escape_html(w.orderKey)}" data-dist-id="${escape_html(String(w.vtpDistId))}"><option value="">Chọn theo địa chỉ thực tế</option>${options.map(item => `<option value="${escape_html(String(item.id))}">${escape_html(item.full)}</option>`).join("")}</select></label></div>`;
+function render_ship_ward_choice() {
+  return "";
 }
 
 function refresh_export_ship_preview() {
@@ -17795,18 +17792,12 @@ function refresh_export_ship_preview() {
       }
       warnList.innerHTML = prep.warnings
         .slice(0, 30)
-        .map((w) => {
-          const reasonHtml = w.reason
-            ? `<span class="export-ship-v2-warn-reason" style="font-size:11.5px;color:#b45309;display:block;margin-top:2px;">${escape_html(w.reason)}</span>`
-            : "";
-          return (
-            `<div class="export-ship-warn-item export-ship-v2-warn-item" title="${escape_html(w.addr || "")}">` +
+        .map(
+          (w) =>
+            `<div class="export-ship-warn-item export-ship-v2-warn-item">` +
             `<span class="export-ship-v2-warn-who"><strong>${escape_html(w.name)}</strong><span class="export-ship-v2-warn-phone">${escape_html(w.phone)}</span></span>` +
-            reasonHtml +
-            render_ship_ward_choice(w) +
             `</div>`
-          );
-        })
+        )
         .join("") +
         (prep.warnings.length > 30
           ? `<div class="export-ship-warn-item export-ship-v2-warn-item"><span>...và ${prep.warnings.length - 30} đơn khác</span></div>`
@@ -18169,7 +18160,7 @@ function init_export_ship_modal() {
           "done"
         );
       } else {
-        setStatus("Chưa xác định được mã phường/xã giao hàng. Hãy đối chiếu địa chỉ và chọn phường/xã trong ô chọn của đơn cần kiểm tra.", "error");
+        setStatus("Chưa tự nhận diện được địa chỉ chuẩn. Vui lòng kiểm tra và sửa lại địa chỉ trên Google Sheet.", "error");
       }
     } catch (err) {
       setStatus(`Lỗi tra cứu online: ${(err && err.message) || err}`, "error");
@@ -18178,25 +18169,6 @@ function init_export_ship_modal() {
         btn.disabled = false;
         btn.textContent = origText || "✨ AI sửa địa chỉ chuẩn";
       }
-    }
-  });
-
-  document.getElementById("expShipWarnList")?.addEventListener("change", (e) => {
-    const sel = e.target.closest(".export-ship-ward-select");
-    if (!sel) return;
-    const orderKey = sel.getAttribute("data-order-key") || "";
-    const distId = sel.getAttribute("data-dist-id") || "";
-    const wardId = sel.value || "";
-    if (!orderKey || !distId || !wardId) return;
-    const wList = get_vtp_wards_for_dist(distId);
-    const chosen = wList.find((w) => String(w.id) === String(wardId));
-    if (chosen) {
-      _exp_ship_ward_overrides[orderKey] = {
-        name: chosen.full,
-        id: chosen.id,
-        distId,
-      };
-      refresh_export_ship_preview();
     }
   });
 
