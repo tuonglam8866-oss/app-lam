@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.742";
+const APP_FRONTEND_VERSION = "8.6.743";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4328,16 +4328,26 @@ function render_closing_rate_card(crData) {
   if (rateEl) {
     const pct = last_closing_rate_data.ty_le_chot || 0;
     const dem = last_closing_rate_data.tong_dem || 0;
-    rateEl.textContent = dem > 0 ? `${pct.toFixed(1)}%` : "0%";
     const pillCls = get_closing_rate_pill_cls(pct, dem);
     rateEl.className = `cpds-pill ${pillCls} cr-rate-pill`;
+    if (dem > 0 && pct > 0) {
+      animate_number(rateEl, pct, (v) => `${v.toFixed(1)}%`, 520);
+    } else {
+      _animNumMap.delete(rateEl);
+      rateEl.textContent = "0%";
+    }
   }
   if (callTimeEl) {
     const calledCount = last_closing_rate_data.so_don_da_goi || 0;
     const avgSec = last_closing_rate_data.avg_call_sec || 0;
-    callTimeEl.textContent = calledCount > 0 ? format_call_duration(avgSec) : "--";
     const callPillCls = get_call_time_pill_cls(avgSec, calledCount);
     callTimeEl.className = `cpds-pill ${callPillCls} cr-rate-pill`;
+    if (calledCount > 0 && avgSec > 0) {
+      animate_number(callTimeEl, avgSec, (v) => format_call_duration(Math.round(v)), 520);
+    } else {
+      _animNumMap.delete(callTimeEl);
+      callTimeEl.textContent = "--";
+    }
   }
 
   render_closing_rate_popup_table();
@@ -4645,6 +4655,7 @@ function create_metrics_grid_dom(spend, doanh_so, count, zeroDsLabel) {
   const dsEl = grid.querySelector(".js-ds");
   const cpEl = grid.querySelector(".js-cp");
   const cpoEl = grid.querySelector(".js-cpo");
+  const cpdsPillEl = grid.querySelector(".cpds-pill");
 
   animate_number(dsEl, doanh_so, format_tien_vnd, 520);
   animate_number(cpEl, spend, format_tien_vnd, 520);
@@ -4652,6 +4663,9 @@ function create_metrics_grid_dom(spend, doanh_so, count, zeroDsLabel) {
     animate_number(cpoEl, cpo_val, format_tien_vnd, 520);
   } else {
     cpoEl.textContent = "-";
+  }
+  if (cpdsPillEl && spend > 0 && doanh_so > 0) {
+    animate_number(cpdsPillEl, (spend / doanh_so) * 100, (v) => `${v.toFixed(1)}%`, 520);
   }
 
   return grid;
@@ -9578,7 +9592,14 @@ async function tai_va_cap_nhat_theo_ngay(
       if (mySyncId !== _syncRequestId) return;
       sheetRefreshOk = Boolean(gsResult);
       gsSuccess = Boolean(data_hien_tai && data_hien_tai.length > 0);
-      run_silent_dashboard_rerender();
+      setDashboardReloadBlur(false);
+      ve_noi_dung_dashboard(
+        current_start_date,
+        current_end_date,
+        cached_fb_chi_tiet,
+        cached_fb_tong
+      );
+      trigger_opening_reveal();
     } else {
       const fbPromise = buildFbPromise();
       [gsResult, fbResult] = await Promise.all([
@@ -9595,6 +9616,7 @@ async function tai_va_cap_nhat_theo_ngay(
       if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
         show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
       }
+      setDashboardReloadBlur(false);
       ve_noi_dung_dashboard(
         current_start_date,
         current_end_date,
@@ -10755,7 +10777,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.742";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.743";
   let winSizeMb = "";
   let macSizeMb = "";
 

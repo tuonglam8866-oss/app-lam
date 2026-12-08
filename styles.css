@@ -9306,43 +9306,66 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .is-data-reloading .cpds-pill,
 .is-data-reloading .card-camp-hint,
 .is-data-reloading .card-return-rate-hint,
+.is-data-reloading .sp-cr-pill,
 .is-data-reloading .card-sp-closing-hint,
 .is-data-reloading .export-cp-kpi-val,
 .closing-rate-card.is-data-reloading .cr-rate-pill {
   color: transparent !important;
-  border-color: transparent !important;
-  background: rgba(140, 90, 60, 0.13) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+  border-color: rgba(140, 90, 60, 0.08) !important;
+  background: linear-gradient(90deg, rgba(164, 118, 82, 0.14) 0%, rgba(196, 152, 114, 0.2) 50%, rgba(164, 118, 82, 0.14) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
   border-radius: 999px !important;
-  min-width: 54px;
-  min-height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition: background-color 180ms ease, color 140ms ease;
 }
 
+.is-data-reloading .metric-value {
+  justify-self: center;
+  align-self: center;
+  width: 66%;
+  max-width: 98px;
+  min-width: 56px;
+  height: 20px;
+  min-height: 20px;
+}
+
 .is-data-reloading .metric-value:has(.cpds-pill) {
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
   background: transparent !important;
+  border-color: transparent !important;
   box-shadow: none !important;
-  min-width: 0;
-  min-height: 0;
+}
+
+.is-data-reloading .cpds-pill {
+  min-width: 52px;
+  height: 20px;
+  min-height: 20px;
 }
 
 .is-data-reloading .card-count-val {
-  min-width: 28px;
+  min-width: 34px;
+  height: 20px;
   min-height: 20px;
+  margin-right: 4px;
 }
 
 .is-data-reloading .card-camp-hint,
 .is-data-reloading .card-return-rate-hint,
+.is-data-reloading .sp-cr-pill,
 .is-data-reloading .card-sp-closing-hint {
-  min-width: 48px;
-  min-height: 17px;
+  min-width: 52px;
+  height: 18px;
+  min-height: 18px;
 }
 
 .is-data-reloading .card-share-bar-fill {
-  opacity: 0.22 !important;
+  opacity: 0 !important;
 }
 
 [data-theme="dark"] .is-data-reloading .metric-value,
@@ -9350,15 +9373,18 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 [data-theme="dark"] .is-data-reloading .cpds-pill,
 [data-theme="dark"] .is-data-reloading .card-camp-hint,
 [data-theme="dark"] .is-data-reloading .card-return-rate-hint,
+[data-theme="dark"] .is-data-reloading .sp-cr-pill,
 [data-theme="dark"] .is-data-reloading .card-sp-closing-hint,
 [data-theme="dark"] .is-data-reloading .export-cp-kpi-val,
 [data-theme="dark"] .closing-rate-card.is-data-reloading .cr-rate-pill {
-  background: rgba(232, 181, 126, 0.14) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 236, 210, 0.08) !important;
+  border-color: rgba(232, 181, 126, 0.1) !important;
+  background: linear-gradient(90deg, rgba(232, 181, 126, 0.12) 0%, rgba(255, 214, 168, 0.19) 50%, rgba(232, 181, 126, 0.12) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 210, 0.1) !important;
 }
 
 [data-theme="dark"] .is-data-reloading .metric-value:has(.cpds-pill) {
   background: transparent !important;
+  border-color: transparent !important;
   box-shadow: none !important;
 }
 
@@ -9370,25 +9396,25 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   border-radius: inherit;
   pointer-events: none;
   background: linear-gradient(
-    102deg,
-    rgba(255, 251, 244, 0) 10%,
-    rgba(255, 251, 244, 0.24) 36%,
-    rgba(255, 253, 249, 0.44) 50%,
-    rgba(255, 251, 244, 0.24) 64%,
-    rgba(255, 251, 244, 0) 90%
+    104deg,
+    rgba(255, 253, 249, 0) 14%,
+    rgba(255, 251, 242, 0.34) 38%,
+    rgba(255, 255, 255, 0.68) 50%,
+    rgba(255, 251, 242, 0.34) 62%,
+    rgba(255, 253, 249, 0) 86%
   );
   will-change: transform;
-  animation: applamShimmerSweep 2.2s ease-in-out -0.4s infinite;
+  animation: applamShimmerSweep 1.75s cubic-bezier(0.4, 0, 0.2, 1) -0.3s infinite;
 }
 
 [data-theme="dark"] .is-data-reloading::after {
   background: linear-gradient(
-    102deg,
-    rgba(255, 236, 210, 0) 10%,
-    rgba(255, 236, 210, 0.05) 36%,
-    rgba(255, 244, 226, 0.11) 50%,
-    rgba(255, 236, 210, 0.05) 64%,
-    rgba(255, 236, 210, 0) 90%
+    104deg,
+    rgba(255, 236, 210, 0) 14%,
+    rgba(255, 236, 210, 0.07) 38%,
+    rgba(255, 242, 220, 0.16) 50%,
+    rgba(255, 236, 210, 0.07) 62%,
+    rgba(255, 236, 210, 0) 86%
   );
 }
 
