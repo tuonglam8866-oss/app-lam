@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 
-const APP_VERSION = '8.6.737';
+const APP_VERSION = '8.6.738';
 const APP_ROOT = global.__APPLAM_BUNDLED_DIR__ || __dirname;
 const BUNDLED_VERSION = global.__APPLAM_BUNDLED_VERSION__ || APP_VERSION;
 const APPS_SCRIPT_BASE = 'https://script.google.com/macros/s/AKfycbxCZ-Dv4-ywGIyfoB7Vm5RHmKWlpi4T3S5pdkeyl5iN656CbTj7LHtr1EjXTIYUJGLr/exec';

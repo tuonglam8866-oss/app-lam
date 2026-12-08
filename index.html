@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.737" />
+  <link rel="stylesheet" href="styles.css?v=8.6.738" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -444,7 +444,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.737</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.738</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1257,295 +1257,195 @@
     </div>
   </div>
 
-  <!-- Cổng cài đặt PWA & Trang giới thiệu APPLAM (hiện trên trình duyệt web công khai) -->
-  <section id="pwaInstallGate" class="pwa-install-gate" aria-label="Cài đặt ứng dụng APPLAM">
-    <div class="pwa-gate-shell">
-      <!-- Thanh điều hướng nhanh trên cùng -->
-      <header class="pwa-gate-topbar">
-        <div class="pwa-gate-topbar-brand">
-          <div class="pwa-gate-logo pwa-gate-logo-sm" aria-hidden="true"><span>L</span></div>
-          <div class="pwa-gate-topbar-title-wrap">
-            <span class="pwa-gate-topbar-name">APPLAM</span>
-            <span class="pwa-gate-ver-pill" id="pwaGateTopVer">v8.6.737</span>
-          </div>
+  <!-- Cổng cài đặt PWA & Trang giới thiệu APPLAM (Phong cách tối giản Apple) -->
+  <section id="pwaInstallGate" class="pwa-install-gate pwa-apple-theme" aria-label="Cài đặt ứng dụng APPLAM">
+    <div class="pwa-apple-shell">
+      <!-- Thanh điều hướng mỏng chuẩn Apple -->
+      <header class="pwa-apple-nav">
+        <div class="pwa-apple-nav-brand">
+          <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
+          <span class="pwa-apple-brand-name">APPLAM</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.738</span>
         </div>
-        <nav class="pwa-gate-nav" aria-label="Điều hướng nhanh">
-          <a href="#secGateInstall" class="pwa-gate-nav-link">⬇ Cài đặt</a>
-          <a href="#secGateFeatures" class="pwa-gate-nav-link">✨ Tính năng</a>
-          <a href="#secGateGuide" class="pwa-gate-nav-link">📖 Hướng dẫn</a>
-          <a href="#secGateFaq" class="pwa-gate-nav-link">❓ Sửa lỗi nhanh</a>
-          <a href="#secGateChangelog" class="pwa-gate-nav-link">🆕 Có gì mới</a>
+        <nav class="pwa-apple-nav-links" aria-label="Mục trang">
+          <a href="#secGateInstall">Cài đặt</a>
+          <a href="#secGateFeatures">Tính năng</a>
+          <a href="#secGateGuide">Hướng dẫn</a>
+          <a href="#secGateFaq">Hỗ trợ</a>
         </nav>
-        <button type="button" id="pwaGateShareLinkBtn" class="pwa-gate-share-mini">📋 Copy link gửi nhân viên</button>
+        <button type="button" id="pwaGateShareLinkBtn" class="pwa-apple-copy-pill">Copy link</button>
       </header>
 
-      <!-- HERO: Cài đặt 4 nền tảng + Tổng quan thiết bị -->
-      <div class="pwa-gate-card pwa-gate-hero" id="secGateInstall">
-        <div class="pwa-gate-layout">
-          <div class="pwa-gate-left">
-            <div class="pwa-gate-hero-head">
-              <span class="pwa-gate-eyebrow">✨ Hỗ trợ Windows • macOS • iOS • Android</span>
-              <div class="pwa-gate-env-badge" id="pwaGateEnvBadge">Thêm ra màn hình chính</div>
-            </div>
-            <h1 class="pwa-gate-hero-title">Theo dõi đơn Realtime &amp; Đẩy đơn VTP / J&amp;T siêu tốc</h1>
-            <p class="pwa-gate-hero-sub">Cài đặt 1 lần — tự động cập nhật trên cả 4 hệ điều hành, báo nổ đơn tức thì và quy đổi chuẩn địa chỉ sáp nhập 2025.</p>
+      <!-- HERO TỐI GIẢN CHÍNH GIỮA: Ít chữ, sạch, 4 OS + Nút tải nổi bật -->
+      <div class="pwa-gate-card pwa-apple-hero-card" id="secGateInstall">
+        <div class="pwa-apple-hero-head">
+          <div class="pwa-gate-logo pwa-apple-logo" aria-hidden="true"><span>L</span></div>
+          <h1 class="pwa-apple-h1">APPLAM</h1>
+          <p class="pwa-apple-tagline">Windows • macOS • iOS • Android</p>
+          <div class="pwa-gate-env-badge pwa-apple-device-pill" id="pwaGateEnvBadge">Windows • Thiết bị này</div>
+        </div>
 
-            <div class="pwa-gate-platforms" id="pwaGatePlatformTabs" role="tablist" aria-label="Chọn hệ điều hành">
-              <button type="button" class="pwa-gate-plat-btn" data-platform="windows" role="tab" aria-selected="false">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3v-6zm8.5-1.15L21 3v8.5h-9.5V4.35zM3 12.5h7.5v7L3 18.5v-6zm8.5 0H21V21l-9.5-1.35V12.5z"/></svg>
-                <span>Windows</span>
+        <div class="pwa-gate-platforms pwa-apple-seg" id="pwaGatePlatformTabs" role="tablist" aria-label="Chọn hệ điều hành">
+          <button type="button" class="pwa-gate-plat-btn" data-platform="windows" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3v-6zm8.5-1.15L21 3v8.5h-9.5V4.35zM3 12.5h7.5v7L3 18.5v-6zm8.5 0H21V21l-9.5-1.35V12.5z"/></svg>
+            <span>Windows</span>
+          </button>
+          <button type="button" class="pwa-gate-plat-btn" data-platform="macos" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+            <span>macOS</span>
+          </button>
+          <button type="button" class="pwa-gate-plat-btn" data-platform="ios" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><line x1="10.5" y1="18.2" x2="13.5" y2="18.2"/></svg>
+            <span>iOS</span>
+          </button>
+          <button type="button" class="pwa-gate-plat-btn" data-platform="android" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.64.64 0 0 0-.87-.22c-.3.16-.42.54-.26.85L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+            <span>Android</span>
+          </button>
+        </div>
+
+        <div class="pwa-gate-body pwa-apple-hero-body">
+          <div class="pwa-gate-visual hidden" id="pwaGateVisual"></div>
+          <div class="pwa-gate-main">
+            <div class="pwa-gate-steps pwa-apple-steps" id="pwaGateSteps"></div>
+            <div class="pwa-gate-actions" id="pwaGateActions">
+              <button type="button" id="pwaGateInstallBtn" class="pwa-gate-btn pwa-gate-btn-primary pwa-apple-cta hidden">
+                Thêm vào màn hình chính
               </button>
-              <button type="button" class="pwa-gate-plat-btn" data-platform="macos" role="tab" aria-selected="false">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
-                <span>macOS</span>
-              </button>
-              <button type="button" class="pwa-gate-plat-btn" data-platform="ios" role="tab" aria-selected="false">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><line x1="10.5" y1="18.2" x2="13.5" y2="18.2"/></svg>
-                <span>iOS</span>
-              </button>
-              <button type="button" class="pwa-gate-plat-btn" data-platform="android" role="tab" aria-selected="false">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.64.64 0 0 0-.87-.22c-.3.16-.42.54-.26.85L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
-                <span>Android</span>
+              <button type="button" id="pwaGateCopyBtn" class="pwa-gate-btn pwa-gate-btn-secondary hidden">
+                Copy đường link
               </button>
             </div>
-
-            <div class="pwa-gate-body">
-              <div class="pwa-gate-visual hidden" id="pwaGateVisual"></div>
-              <div class="pwa-gate-main">
-                <div class="pwa-gate-steps" id="pwaGateSteps"></div>
-                <div class="pwa-gate-actions" id="pwaGateActions">
-                  <button type="button" id="pwaGateInstallBtn" class="pwa-gate-btn pwa-gate-btn-primary pwa-gate-cta-hero hidden">
-                    Thêm vào màn hình chính
-                  </button>
-                  <button type="button" id="pwaGateCopyBtn" class="pwa-gate-btn pwa-gate-btn-secondary hidden">
-                    Copy đường link
-                  </button>
-                </div>
-                <div class="pwa-gate-copy-status" id="pwaGateCopyStatus" aria-live="polite"></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="pwa-gate-hero-right">
-            <div class="pwa-gate-stat-strip">
-              <div class="pwa-gate-stat-box">
-                <span class="pwa-gate-stat-val">3 giây</span>
-                <span class="pwa-gate-stat-lbl">Quét đơn Realtime</span>
-              </div>
-              <div class="pwa-gate-stat-box">
-                <span class="pwa-gate-stat-val">4 OS</span>
-                <span class="pwa-gate-stat-lbl">Win • Mac • iOS • Android</span>
-              </div>
-              <div class="pwa-gate-stat-box">
-                <span class="pwa-gate-stat-val">34 ↔ 63</span>
-                <span class="pwa-gate-stat-lbl">AI đổi địa chỉ 2025</span>
-              </div>
-              <div class="pwa-gate-stat-box">
-                <span class="pwa-gate-stat-val">OTA</span>
-                <span class="pwa-gate-stat-lbl">Tự cập nhật ngầm</span>
-              </div>
-            </div>
-
-            <div class="pwa-gate-device-matrix pwa-gate-device-matrix-hero">
-              <div class="pwa-gate-matrix-card is-desktop">
-                <div class="pwa-gate-matrix-head">
-                  <span class="pwa-gate-matrix-badge">ĐỦ 100% TÍNH NĂNG</span>
-                  <div class="pwa-gate-matrix-title">💻 Windows &amp; macOS</div>
-                </div>
-                <div class="pwa-gate-matrix-desc">Xem Realtime • Báo cáo Camp &amp; Chi phí Ads • Lọc đơn A→P &amp; Xuất Excel • <strong>Lên đơn hàng loạt &amp; Quét trạng thái VTP / J&amp;T</strong> • Giọng nói TTS, Popup góc màn &amp; Pháo hoa.</div>
-              </div>
-              <div class="pwa-gate-matrix-card is-mobile">
-                <div class="pwa-gate-matrix-head">
-                  <span class="pwa-gate-matrix-badge is-blue">THEO DÕI 24/7</span>
-                  <div class="pwa-gate-matrix-title">📱 iPhone (iOS) &amp; Android</div>
-                </div>
-                <div class="pwa-gate-matrix-desc">Xem đơn &amp; doanh số Realtime • Tỉ lệ chốt Landing &amp; Thời gian gọi TB • Xem Camp &amp; Lọc đơn • <strong>Nhận thông báo đẩy (Web Push) nổ đơn ngay cả khi khóa màn hình</strong>.</div>
-              </div>
-            </div>
-
-            <div class="pwa-gate-foot-bar">
-              <span class="pwa-gate-foot-note">🔒 Ứng dụng lưu hành nội bộ • Dữ liệu bảo vệ bằng mật khẩu truy cập &amp; đồng bộ Cloud</span>
-            </div>
+            <div class="pwa-gate-copy-status" id="pwaGateCopyStatus" aria-live="polite"></div>
           </div>
         </div>
+
+        <a href="#secGateFeatures" class="pwa-apple-scroll-cue">Xem tính năng &amp; hướng dẫn ↓</a>
       </div>
 
-      <!-- MỤC 1: TẤT CẢ TÍNH NĂNG (HIỂN THỊ TRỰC TIẾP, KHÔNG ẨN TRONG TAB) -->
-      <section class="pwa-gate-section" id="secGateFeatures" aria-label="Tất cả tính năng của APPLAM">
-        <div class="pwa-gate-sec-head">
-          <span class="pwa-gate-sec-pill">✨ TÍNH NĂNG NỔI BẬT</span>
-          <h2 class="pwa-gate-sec-title">Đầy đủ công cụ vận hành bán hàng trong 1 ứng dụng</h2>
-          <p class="pwa-gate-sec-sub">Từ theo dõi đơn Realtime, đánh giá hiệu quả Marketing/Sale đến đẩy đơn &amp; đối soát Viettel Post / J&amp;T tự động.</p>
+      <!-- TÍNH NĂNG (Bento tối giản, ngắn gọn) -->
+      <section class="pwa-apple-sec" id="secGateFeatures" aria-label="Tính năng">
+        <div class="pwa-apple-sec-head">
+          <h2>Mọi thứ bạn cần.</h2>
+          <p>Gọn gàng, nhanh chóng, đồng bộ mọi thiết bị.</p>
         </div>
-        <div class="pwa-gate-feat-grid pwa-gate-feat-grid-wide">
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-warm">📊</span><strong>Đơn &amp; Doanh số Realtime (3s)</strong></div>
-            <p>Tự quét đơn mới mỗi 3 giây, nhảy số Tổng công ty, từng MKT, Sale, Sản phẩm &amp; tỉ lệ hoàn ngay lập tức.</p>
+        <div class="pwa-apple-bento">
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">📊</span>
+            <h3>Số liệu Realtime</h3>
+            <p>Quét đơn mới mỗi 3 giây theo MKT, Sale &amp; Sản phẩm.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-blue">🎯</span><strong>Tỉ lệ chốt &amp; Thời gian gọi TB</strong></div>
-            <p>Lọc trùng Form/Capture, tính % chốt Landing từng MKT/Sale và thời gian xử lý TB (tự trừ khung giờ nghỉ).</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">🔔</span>
+            <h3>Báo nổ đơn tức thì</h3>
+            <p>Giọng nói, popup &amp; pháo hoa trên PC; Push trên điện thoại.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-green">📣</span><strong>Camp Ads &amp; Xuất Bản Chi Phí</strong></div>
-            <p>Xem danh sách Camp đang chạy, khách hàng theo từng Camp &amp; xuất bảng chi tiêu Ads – doanh thu theo ngày.</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">🚚</span>
+            <h3>Đẩy đơn VTP &amp; J&amp;T</h3>
+            <p>Lên đơn hàng loạt &amp; tự ghi MVĐ, phí ship về Sheet.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-warm">🔔</span><strong>Báo nổ đơn đa thiết bị</strong></div>
-            <p>Windows/macOS đọc giọng nói TTS, popup góc màn hình &amp; pháo hoa; iPhone/Android nhận Web Push khi tắt màn.</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">🗺️</span>
+            <h3>AI sửa địa chỉ 2025</h3>
+            <p>Tự đổi địa chỉ mới 2 cấp (34 tỉnh) về 3 cấp cũ chuẩn VTP.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-blue">🚚</span><strong>Lên đơn VTP &amp; J&amp;T hàng loạt</strong></div>
-            <p>Gom đơn theo SĐT/ngày, chống đẩy trùng 2 phút, chọn dịch vụ, thu hộ/xem hàng &amp; tự ghi MVĐ + Phí Ship về Sheet.</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">🔄</span>
+            <h3>Update trạng thái &amp; COD</h3>
+            <p>Quét trạng thái giao, hoàn và tiền COD từ hãng về bảng.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-green">🗺️</span><strong>AI sửa địa chỉ sáp nhập 2025</strong></div>
-            <p>Tự quy đổi địa chỉ mới 2 cấp (34 tỉnh) → 3 cấp cũ (63 tỉnh) qua bản đồ trực tuyến, chặn đơn lệch tỉnh &amp; cache nhớ lâu.</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">🎯</span>
+            <h3>Tỉ lệ chốt &amp; Chi phí</h3>
+            <p>Thống kê tỉ lệ chốt Landing, Camp Ads &amp; xuất Excel 1 chạm.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-warm">🔄</span><strong>Update trạng thái &amp; COD</strong></div>
-            <p>Quét trạng thái thực tế từ Viettel Post / J&amp;T (Đã giao, Đang giao, Chờ hoàn, Hoàn) &amp; tự điền tiền COD về bảng.</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">🔐</span>
+            <h3>Đồng bộ &amp; Bảo mật</h3>
+            <p>Khóa mật khẩu nội bộ, đồng bộ tài khoản VTP/J&amp;T đa máy.</p>
           </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-blue">🔎</span><strong>Lọc đơn A → P &amp; Xuất Excel</strong></div>
-            <p>Tra cứu toàn bảng, lọc nhanh đơn chưa MVĐ, trùng MKT, lỗi Landing, đơn hoàn; chuẩn hóa mã SKU &amp; xuất Excel.</p>
-          </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-green">🔐</span><strong>Đồng bộ Cloud &amp; Khóa bảo mật</strong></div>
-            <p>Chia sẻ Token VTP/J&amp;T qua Cloud cho máy nhân viên dùng chung, khóa màn hình mật khẩu bảo vệ số liệu doanh thu.</p>
-          </div>
-          <div class="pwa-gate-feat-item">
-            <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico tone-warm">⚡</span><strong>Tự cập nhật OTA &amp; Sáng/Tối</strong></div>
-            <p>Cả Windows, macOS, iOS và Android đều tự động nhận bản cập nhật mới mà không cần cài lại, hỗ trợ Sáng/Tối.</p>
+          <div class="pwa-apple-tile">
+            <span class="pwa-apple-tile-ico">⚡</span>
+            <h3>Tự cập nhật OTA</h3>
+            <p>Win, Mac, iOS, Android tự lên bản mới, hỗ trợ Sáng/Tối.</p>
           </div>
         </div>
       </section>
 
-      <!-- MỤC 2: HƯỚNG DẪN SỬ DỤNG -->
-      <section class="pwa-gate-section" id="secGateGuide" aria-label="Hướng dẫn sử dụng APPLAM">
-        <div class="pwa-gate-sec-head">
-          <span class="pwa-gate-sec-pill is-blue">📖 HƯỚNG DẪN SỬ DỤNG</span>
-          <h2 class="pwa-gate-sec-title">5 bước làm quen &amp; sử dụng APPLAM từ A–Z</h2>
+      <!-- HƯỚNG DẪN SỬ DỤNG (4 bước ngắn) -->
+      <section class="pwa-apple-sec" id="secGateGuide" aria-label="Hướng dẫn sử dụng">
+        <div class="pwa-apple-sec-head">
+          <h2>Bắt đầu trong 1 phút.</h2>
+          <p>Windows &amp; macOS đủ 100% tính năng • iPhone &amp; Android theo dõi &amp; nhận thông báo 24/7.</p>
         </div>
-        <div class="pwa-gate-guide-cards">
-          <div class="pwa-gate-guide-card">
-            <span class="pwa-gate-guide-num">01</span>
-            <h3>Cài đặt &amp; mở khóa ứng dụng</h3>
-            <p>Chọn đúng hệ điều hành <strong>Windows / macOS / iOS / Android</strong> ở phần trên để cài. Lần đầu mở nhập mật khẩu nội bộ của công ty (chỉ cần nhập 1 lần).</p>
+        <div class="pwa-apple-steps-grid">
+          <div class="pwa-apple-step-card">
+            <span class="pwa-apple-step-n">1</span>
+            <h3>Cài &amp; mở khóa</h3>
+            <p>Chọn hệ điều hành ở trên để cài. Mở app và nhập mật khẩu nội bộ.</p>
           </div>
-          <div class="pwa-gate-guide-card">
-            <span class="pwa-gate-guide-num is-blue">02</span>
-            <h3>Xem báo cáo, Camp &amp; Lọc đơn</h3>
-            <p>Chọn khoảng ngày ở góc trên (<em>Hôm nay / Hôm qua / Tháng này</em>). Bấm vào thẻ <strong>MKT / Sản phẩm / Tỉ lệ chốt / Lọc đơn</strong> để xem chi tiết &amp; xuất Excel.</p>
+          <div class="pwa-apple-step-card">
+            <span class="pwa-apple-step-n">2</span>
+            <h3>Xem báo cáo &amp; lọc đơn</h3>
+            <p>Chọn ngày ở góc trên, bấm vào thẻ MKT/Sản phẩm hoặc Lọc đơn để xuất Excel.</p>
           </div>
-          <div class="pwa-gate-guide-card">
-            <span class="pwa-gate-guide-num is-green">03</span>
-            <h3>Đăng nhập VTP / J&amp;T (Win/Mac)</h3>
-            <p>Vào <strong>⚙ Cài đặt → Đăng nhập VTP / Đăng nhập J&amp;T</strong> 1 lần đầu (hoặc tự nhận từ Cloud nếu máy chính đã đồng bộ phiên).</p>
+          <div class="pwa-apple-step-card">
+            <span class="pwa-apple-step-n">3</span>
+            <h3>Lên đơn VTP / J&amp;T</h3>
+            <p>Đăng nhập hãng trong Cài đặt → Lên đơn → bấm ✨ AI sửa địa chỉ nếu cần.</p>
           </div>
-          <div class="pwa-gate-guide-card">
-            <span class="pwa-gate-guide-num">04</span>
-            <h3>Lên đơn &amp; AI sửa địa chỉ 2025</h3>
-            <p>Bấm <strong>Lên đơn</strong> → nếu có đơn ở mục <em>Cần kiểm tra</em> (địa chỉ mới 2 cấp), bấm <strong>✨ AI sửa địa chỉ chuẩn</strong> rồi bấm <strong>Đẩy đơn</strong>.</p>
-          </div>
-          <div class="pwa-gate-guide-card">
-            <span class="pwa-gate-guide-num is-blue">05</span>
-            <h3>Quét trạng thái &amp; Bật thông báo</h3>
-            <p>Bấm <strong>Update trạng thái đơn</strong> để kéo giao/hoàn/COD về Sheet. Bật <strong>Thông báo đẩy</strong> (điện thoại) hoặc <strong>Giọng nói / Popup</strong> (PC) trong Cài đặt.</p>
+          <div class="pwa-apple-step-card">
+            <span class="pwa-apple-step-n">4</span>
+            <h3>Quét đơn &amp; thông báo</h3>
+            <p>Bấm Update trạng thái đơn để đồng bộ COD; bật thông báo trong Cài đặt.</p>
           </div>
         </div>
       </section>
 
-      <!-- MỤC 3 + 4: SỬA LỖI NHANH (FAQ) & CÓ GÌ MỚI (CHANGELOG) -->
-      <div class="pwa-gate-bottom-grid">
-        <section class="pwa-gate-section" id="secGateFaq" aria-label="Hỏi đáp và Sửa lỗi nhanh">
-          <div class="pwa-gate-sec-head">
-            <span class="pwa-gate-sec-pill is-amber">❓ HỎI ĐÁP &amp; SỬA LỖI NHANH</span>
-            <h2 class="pwa-gate-sec-title">Xử lý nhanh 5 tình huống thường gặp</h2>
+      <!-- HỖ TRỢ & NHẬT KÝ (Accordion tối giản, ít chữ) -->
+      <section class="pwa-apple-sec pwa-apple-sec-dual" id="secGateFaq" aria-label="Hỗ trợ và Phiên bản">
+        <div class="pwa-apple-panel">
+          <h2 class="pwa-apple-panel-title">Sửa lỗi nhanh</h2>
+          <div class="pwa-apple-faq-list">
+            <details class="pwa-apple-faq-item">
+              <summary>Mac báo “Apple không thể xác minh”</summary>
+              <p>Bấm <strong>Xong</strong> → mở <strong>Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật → Vẫn mở</strong> → nhập mật khẩu Mac.</p>
+            </details>
+            <details class="pwa-apple-faq-item">
+              <summary>iPhone không thấy nút Chia sẻ trên Safari</summary>
+              <p>Chạm nút <strong>≡</strong> bên trái thanh địa chỉ dưới màn hình → chọn <strong>Chia sẻ → Thêm vào Màn hình chính</strong>.</p>
+            </details>
+            <details class="pwa-apple-faq-item">
+              <summary>Điện thoại chưa nhảy thông báo đơn mới</summary>
+              <p>Mở app từ <strong>icon chữ L ngoài màn hình chính</strong> → vào <strong>⚙ Cài đặt → Bật Thông báo đẩy → Test thử</strong>.</p>
+            </details>
+            <details class="pwa-apple-faq-item">
+              <summary>Lên đơn báo “Địa chỉ mới 2 cấp”</summary>
+              <p>Bấm <strong>✨ AI sửa địa chỉ chuẩn</strong> (hoặc chọn phường gợi ý) trước khi đẩy đơn VTP.</p>
+            </details>
+            <details class="pwa-apple-faq-item">
+              <summary>Cài đè bản mới có mất tài khoản không?</summary>
+              <p><strong>Không.</strong> Phiên đăng nhập VTP/J&amp;T và cài đặt được giữ nguyên.</p>
+            </details>
           </div>
-          <div class="pwa-gate-steps pwa-gate-guide-list">
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-warm" aria-hidden="true">?</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">macOS báo “Apple không thể xác minh phần mềm”</div>
-                <div class="pwa-gate-step-sub">Bấm <strong>Xong</strong> (tuyệt đối không bấm Chuyển vào Thùng rác) → mở <strong>Cài đặt hệ thống (⚙️) → Quyền riêng tư &amp; Bảo mật → Vẫn mở (Open Anyway)</strong> → nhập mật khẩu Mac là cài xong.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-blue" aria-hidden="true">?</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">iPhone không thấy nút Chia sẻ trên Safari mới</div>
-                <div class="pwa-gate-step-sub">Chạm vào nút <strong>≡ (3 gạch)</strong> nằm bên trái thanh địa chỉ ở đáy màn hình → chọn <strong>Chia sẻ → Thêm vào Màn hình chính</strong>.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-green" aria-hidden="true">?</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">iPhone / Android chưa nhận thông báo nổ đơn khi khóa màn</div>
-                <div class="pwa-gate-step-sub">Bắt buộc mở app từ <strong>biểu tượng chữ L ngoài màn hình chính</strong> (không mở trong Safari/Chrome) → vào <strong>⚙ Cài đặt → Bật Thông báo đẩy → Test thử</strong>.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-warm" aria-hidden="true">?</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">Đẩy đơn báo “Địa chỉ mới 2 cấp / Cần kiểm tra”</div>
-                <div class="pwa-gate-step-sub">Do địa chỉ sáp nhập từ 07/2025 bỏ cấp Huyện. Bấm <strong>✨ AI sửa địa chỉ chuẩn</strong> (hoặc chọn phường gợi ý) là app quy đổi chuẩn 3 cấp VTP và nhớ cho lần sau.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-blue" aria-hidden="true">?</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">Cài đè bản mới có mất tài khoản VTP/J&amp;T không?</div>
-                <div class="pwa-gate-step-sub"><strong>Không mất.</strong> Mọi phiên đăng nhập VTP/J&amp;T, mật khẩu và cài đặt đều được giữ nguyên trên cả Windows và macOS.</div>
-              </div>
-            </div>
-          </div>
-        </section>
+        </div>
 
-        <section class="pwa-gate-section" id="secGateChangelog" aria-label="Nhật ký phiên bản">
-          <div class="pwa-gate-sec-head">
-            <span class="pwa-gate-sec-pill is-green">🆕 CÓ GÌ MỚI</span>
-            <h2 class="pwa-gate-sec-title">Nhật ký cập nhật phiên bản</h2>
-          </div>
-          <div class="pwa-gate-steps pwa-gate-guide-list">
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-green" aria-hidden="true">737</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">v8.6.737 • Sửa rớt thông báo khi restart &amp; Web Landing mới</div>
-                <p class="pwa-gate-step-sub">Lưu lịch sử đơn đã báo qua lần restart auto-update (Windows), hiện popup ngay lập tức trên macOS, tự đồng bộ lại Push 12h/lần và thiết kế lại toàn bộ trang tải app trực quan.</p>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-warm" aria-hidden="true">734</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">v8.6.734–736 • Bộ chọn cài đặt 4 nền tảng trực quan</div>
-                <div class="pwa-gate-step-sub">Hiển thị rõ Windows, macOS, iOS và Android ngay trên trang cài đặt kèm nút copy link gửi nhân viên mới.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-blue" aria-hidden="true">733</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">v8.6.733 • Quy đổi chuẩn địa chỉ sáp nhập 07/2025 (34 ↔ 63 tỉnh)</div>
-                <div class="pwa-gate-step-sub">Chặn đoán bừa sai tỉnh/huyện cũ, nâng cấp ✨ AI sửa địa chỉ bằng bản đồ trực tuyến, lưu cache &amp; kiểm tra chéo cha-con trước khi đẩy VTP / J&amp;T.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-warm" aria-hidden="true">732</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">v8.6.732 • Bộ cài macOS .pkg &amp; Tự cập nhật ngầm cả lõi Mac</div>
-                <div class="pwa-gate-step-sub">Đóng gói bộ cài APPLAM_Setup.pkg 1 bước cho macOS (Silicon &amp; Intel) và nâng cấp OTA tự cập nhật cả giao diện lẫn lõi native Mac.</div>
-              </div>
-            </div>
-            <div class="pwa-gate-step">
-              <span class="pwa-gate-step-icon tone-blue" aria-hidden="true">719</span>
-              <div class="pwa-gate-step-body">
-                <div class="pwa-gate-step-title">v8.6.719–726 • Push iOS ổn định &amp; Sửa giải mã COD VTP</div>
-                <div class="pwa-gate-step-sub">Tối ưu Web Push nổ đơn tức thì trên iPhone/Android, tự giải mã COD khi quét trạng thái VTP &amp; hoàn thiện giao diện Mobile Cozy.</div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+        <div class="pwa-apple-panel" id="secGateChangelog">
+          <h2 class="pwa-apple-panel-title">Có gì mới</h2>
+          <ul class="pwa-apple-log-list">
+            <li><span class="pwa-apple-log-ver">v8.6.738</span><span>Giao diện tối giản chuẩn Apple, gọn &amp; dễ dùng hơn</span></li>
+            <li><span class="pwa-apple-log-ver">v8.6.738</span><span>Sửa rớt thông báo khi tự cập nhật, bật popup tức thì trên Mac</span></li>
+            <li><span class="pwa-apple-log-ver">v8.6.733</span><span>Quy đổi chuẩn địa chỉ 2 cấp 07/2025 (34 ↔ 63 tỉnh) + AI Map</span></li>
+            <li><span class="pwa-apple-log-ver">v8.6.732</span><span>Bộ cài macOS .pkg 1 bước &amp; tự cập nhật ngầm cả lõi Mac</span></li>
+            <li><span class="pwa-apple-log-ver">v8.6.719</span><span>Push thông báo iOS/Android &amp; tự giải mã COD VTP</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <footer class="pwa-apple-footer">
+        <span>APPLAM Nội bộ • Tự động cập nhật trên mọi thiết bị</span>
+      </footer>
     </div>
   </section>
 
@@ -1577,6 +1477,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.737" defer></script>
+  <script src="app.js?v=8.6.738" defer></script>
 </body>
 </html>
