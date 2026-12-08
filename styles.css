@@ -9396,25 +9396,27 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   border-radius: inherit;
   pointer-events: none;
   background: linear-gradient(
-    104deg,
-    rgba(255, 253, 249, 0) 14%,
-    rgba(255, 252, 246, 0.16) 36%,
-    rgba(255, 255, 255, 0.34) 50%,
-    rgba(255, 252, 246, 0.16) 64%,
-    rgba(255, 253, 249, 0) 86%
+    112deg,
+    rgba(255, 206, 134, 0) 10%,
+    rgba(255, 214, 146, 0.13) 28%,
+    rgba(255, 232, 178, 0.25) 42%,
+    rgba(255, 245, 218, 0.4) 50%,
+    rgba(255, 228, 170, 0.24) 58%,
+    rgba(255, 208, 138, 0.12) 72%,
+    rgba(255, 196, 120, 0) 90%
   );
   will-change: transform;
-  animation: applamShimmerSweep 2.9s cubic-bezier(0.37, 0, 0.63, 1) -0.4s infinite;
+  animation: applamShimmerSweep 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.4s infinite;
 }
 
 [data-theme="dark"] .is-data-reloading::after {
   background: linear-gradient(
-    104deg,
-    rgba(255, 236, 210, 0) 14%,
-    rgba(255, 236, 210, 0.04) 36%,
-    rgba(255, 244, 226, 0.1) 50%,
-    rgba(255, 236, 210, 0.04) 64%,
-    rgba(255, 236, 210, 0) 86%
+    112deg,
+    rgba(255, 190, 112, 0) 10%,
+    rgba(255, 198, 124, 0.05) 30%,
+    rgba(255, 220, 160, 0.13) 50%,
+    rgba(255, 198, 124, 0.05) 70%,
+    rgba(255, 190, 112, 0) 90%
   );
 }
 
@@ -9444,25 +9446,27 @@ html.is-mobile-pwa .is-data-reloading .cozy-card::after {
   border-radius: inherit;
   pointer-events: none;
   background: linear-gradient(
-    106deg,
-    rgba(255, 253, 249, 0) 14%,
-    rgba(255, 252, 246, 0.16) 36%,
-    rgba(255, 255, 255, 0.34) 50%,
-    rgba(255, 252, 246, 0.16) 64%,
-    rgba(255, 253, 249, 0) 86%
+    112deg,
+    rgba(255, 206, 134, 0) 10%,
+    rgba(255, 214, 146, 0.13) 28%,
+    rgba(255, 232, 178, 0.25) 42%,
+    rgba(255, 245, 218, 0.4) 50%,
+    rgba(255, 228, 170, 0.24) 58%,
+    rgba(255, 208, 138, 0.12) 72%,
+    rgba(255, 196, 120, 0) 90%
   );
   will-change: transform;
-  animation: applamShimmerSweep 2.9s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation: applamShimmerSweep 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 html.is-mobile-pwa[data-theme="dark"] .is-data-reloading .cozy-card::after {
   background: linear-gradient(
-    106deg,
-    rgba(255, 236, 210, 0) 14%,
-    rgba(255, 236, 210, 0.04) 36%,
-    rgba(255, 244, 226, 0.1) 50%,
-    rgba(255, 236, 210, 0.04) 64%,
-    rgba(255, 236, 210, 0) 86%
+    112deg,
+    rgba(255, 190, 112, 0) 10%,
+    rgba(255, 198, 124, 0.05) 30%,
+    rgba(255, 220, 160, 0.13) 50%,
+    rgba(255, 198, 124, 0.05) 70%,
+    rgba(255, 190, 112, 0) 90%
   );
 }
 
