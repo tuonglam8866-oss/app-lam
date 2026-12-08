@@ -9269,106 +9269,291 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   color: #FFFDF9;
 }
 
-/* Hiệu ứng nắng sớm chiếu qua rèm: 2 tia nắng song song (1 chính + 1 phụ mảnh) trên 1 lớp GPU duy nhất (60fps, 0 lag) */
-@keyframes applamShimmerSweep {
+/* Hiệu ứng Khói sương ấm bao trùm toàn bộ vùng số liệu khi tải lại (60fps thuần GPU, 0 lag) */
+@keyframes applamSmokeDriftA {
   0% {
-    transform: translate3d(-86%, 0, 0);
+    opacity: 0.5;
+    transform: translate3d(-7%, 3%, 0) scale(1.03);
   }
-  88%,
+  50% {
+    opacity: 0.82;
+    transform: translate3d(7%, -3%, 0) scale(1.09);
+  }
   100% {
-    transform: translate3d(96%, 0, 0);
+    opacity: 0.5;
+    transform: translate3d(-7%, 3%, 0) scale(1.03);
   }
 }
 
-.morning-sun-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 340ms;
-}
-
-.morning-sun-overlay.is-active {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
-}
-
-.morning-sun-beam {
-  position: absolute;
-  top: -18vh;
-  left: -25vw;
-  width: 150vw;
-  height: 136vh;
-  pointer-events: none;
-  background: linear-gradient(
-    114deg,
-    rgba(255, 198, 128, 0) 16%,
-    rgba(255, 202, 134, 0.14) 24%,
-    rgba(255, 224, 162, 0.3) 34%,
-    rgba(255, 250, 232, 0.54) 41%,
-    rgba(255, 222, 158, 0.28) 48%,
-    rgba(255, 198, 128, 0.04) 55%,
-    rgba(255, 208, 144, 0.16) 60%,
-    rgba(255, 248, 226, 0.4) 65%,
-    rgba(255, 214, 152, 0.16) 70%,
-    rgba(255, 196, 126, 0) 79%
-  );
-  will-change: transform;
-  animation: applamShimmerSweep 4.1s cubic-bezier(0.37, 0, 0.63, 1) -0.5s infinite;
-  animation-play-state: paused;
-}
-
-.morning-sun-overlay.is-active .morning-sun-beam {
-  animation-play-state: running;
-}
-
-[data-theme="dark"] .morning-sun-beam {
-  background: linear-gradient(
-    114deg,
-    rgba(255, 188, 112, 0) 16%,
-    rgba(255, 198, 126, 0.08) 26%,
-    rgba(255, 226, 168, 0.16) 35%,
-    rgba(255, 244, 212, 0.24) 41%,
-    rgba(255, 218, 156, 0.14) 48%,
-    rgba(255, 192, 118, 0.02) 55%,
-    rgba(255, 206, 138, 0.09) 60%,
-    rgba(255, 240, 204, 0.17) 65%,
-    rgba(255, 202, 132, 0.07) 71%,
-    rgba(255, 184, 108, 0) 79%
-  );
+@keyframes applamSmokeDriftB {
+  0% {
+    opacity: 0.78;
+    transform: translate3d(6%, -2%, 0) scale(1.07);
+  }
+  50% {
+    opacity: 0.46;
+    transform: translate3d(-6%, 3%, 0) scale(1.02);
+  }
+  100% {
+    opacity: 0.78;
+    transform: translate3d(6%, -2%, 0) scale(1.07);
+  }
 }
 
 .badge-holder,
 .dashboard-columns,
 .od-table-wrapper,
+#mcTableWrapper,
 .export-ship-v2-body,
 .vtp-sync-hgrid,
 .closing-rate-card {
   position: relative;
-  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .is-data-reloading {
-  opacity: 0.96 !important;
+  opacity: 0.98 !important;
   pointer-events: none;
   user-select: none;
-}
-
-.od-table-wrapper.is-data-reloading,
-.export-ship-v2-body.is-data-reloading,
-.vtp-sync-hgrid.is-data-reloading {
   overflow: hidden !important;
 }
 
-.export-ship-v2-body.is-data-reloading {
+.is-smoke-fading {
+  overflow: hidden !important;
+}
+
+.badge-holder.is-data-reloading,
+.badge-holder.is-smoke-fading,
+.dashboard-columns.is-data-reloading,
+.dashboard-columns.is-smoke-fading {
+  border-radius: 18px;
+}
+
+.export-ship-v2-body.is-data-reloading,
+.export-ship-v2-body.is-smoke-fading {
   clip-path: inset(0 round 0 0 18px 18px);
 }
 
-/* Ẩn toàn bộ số liệu cũ & thay bằng thanh loading bo tròn (thuần GPU, 0 lag) */
+/* Chuyển động khói thuần GPU (tách transform và opacity để hiện ra và tan biến cực mượt) */
+@keyframes applamSmokeDriftTransformA {
+  0% {
+    transform: translate3d(-7%, 3%, 0) scale(1.03);
+  }
+  50% {
+    transform: translate3d(7%, -3%, 0) scale(1.09);
+  }
+  100% {
+    transform: translate3d(-7%, 3%, 0) scale(1.03);
+  }
+}
+
+@keyframes applamSmokeDriftTransformB {
+  0% {
+    transform: translate3d(6%, -2%, 0) scale(1.07);
+  }
+  50% {
+    transform: translate3d(-6%, 3%, 0) scale(1.02);
+  }
+  100% {
+    transform: translate3d(6%, -2%, 0) scale(1.07);
+  }
+}
+
+@keyframes applamSmokeLayerFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.78;
+  }
+}
+
+@keyframes applamSmokeLayerFadeOut {
+  0% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 2 tầng khói sương kem ấm cuộn nhẹ chéo pha bao trùm vùng số liệu */
+.is-data-reloading::before,
+.is-data-reloading::after,
+.is-smoke-fading::before,
+.is-smoke-fading::after {
+  content: "";
+  position: absolute;
+  inset: -8%;
+  border-radius: inherit;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Khói mỏng nhẹ: 2 lớp, mỗi lớp 2 đốm mờ, trôi nhanh ~2.6s, hiện/tan mượt qua keyframes */
+.is-data-reloading::before,
+.is-smoke-fading::before {
+  z-index: 24;
+  background:
+    radial-gradient(ellipse 46% 60% at 24% 40%, rgba(250, 242, 230, 0.5) 0%, rgba(236, 222, 204, 0.26) 52%, rgba(236, 222, 204, 0) 80%),
+    radial-gradient(ellipse 44% 58% at 72% 64%, rgba(246, 236, 222, 0.44) 0%, rgba(228, 210, 188, 0.22) 54%, rgba(228, 210, 188, 0) 80%);
+}
+
+.is-data-reloading::before {
+  animation:
+    applamSmokeDriftTransformA 2.6s ease-in-out infinite,
+    applamSmokeLayerFadeIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.is-smoke-fading::before {
+  animation:
+    applamSmokeDriftTransformA 2.6s ease-in-out infinite,
+    applamSmokeLayerFadeOut 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.is-data-reloading::after,
+.is-smoke-fading::after {
+  z-index: 25;
+  background:
+    radial-gradient(ellipse 42% 56% at 66% 30%, rgba(252, 246, 236, 0.46) 0%, rgba(232, 216, 196, 0.22) 54%, rgba(232, 216, 196, 0) 80%),
+    radial-gradient(ellipse 44% 58% at 30% 74%, rgba(248, 238, 224, 0.4) 0%, rgba(226, 208, 186, 0.2) 54%, rgba(226, 208, 186, 0) 80%);
+}
+
+.is-data-reloading::after {
+  animation:
+    applamSmokeDriftTransformB 3.1s ease-in-out infinite,
+    applamSmokeLayerFadeIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.is-smoke-fading::after {
+  animation:
+    applamSmokeDriftTransformB 3.1s ease-in-out infinite,
+    applamSmokeLayerFadeOut 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+[data-theme="dark"] .is-data-reloading::before,
+[data-theme="dark"] .is-smoke-fading::before {
+  background:
+    radial-gradient(ellipse 46% 60% at 24% 40%, rgba(206, 180, 152, 0.18) 0%, rgba(150, 122, 96, 0.09) 52%, rgba(150, 122, 96, 0) 80%),
+    radial-gradient(ellipse 44% 58% at 72% 64%, rgba(214, 188, 160, 0.16) 0%, rgba(146, 118, 92, 0.08) 54%, rgba(146, 118, 92, 0) 80%);
+}
+
+[data-theme="dark"] .is-data-reloading::after,
+[data-theme="dark"] .is-smoke-fading::after {
+  background:
+    radial-gradient(ellipse 42% 56% at 66% 30%, rgba(226, 202, 176, 0.15) 0%, rgba(150, 122, 96, 0.08) 54%, rgba(150, 122, 96, 0) 80%),
+    radial-gradient(ellipse 44% 58% at 30% 74%, rgba(214, 188, 160, 0.13) 0%, rgba(142, 116, 90, 0.07) 54%, rgba(142, 116, 90, 0) 80%);
+}
+
+/* Màn khói bao chùm toàn app kể cả modal & các nút: 3 lớp trôi nhanh, hiện & tan mượt bằng GPU */
+@keyframes applamSmokeDriftC {
+  0% {
+    opacity: 0.62;
+    transform: translate3d(-12%, 5%, 0) scale(1.05);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate3d(12%, -5%, 0) scale(1.12);
+  }
+  100% {
+    opacity: 0.62;
+    transform: translate3d(-12%, 5%, 0) scale(1.05);
+  }
+}
+
+.smoke-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 10035;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.015);
+  transition:
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 480ms;
+}
+
+.smoke-veil.is-active,
+.smoke-veil.is-fading {
+  will-change: opacity, transform;
+}
+
+.smoke-veil.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition:
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+.smoke-veil.is-fading {
+  opacity: 0;
+  visibility: visible;
+  transform: scale(1.035);
+  transition:
+    opacity 680ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 700ms;
+}
+
+.smoke-veil .sv {
+  position: absolute;
+  inset: -10%;
+  pointer-events: none;
+  animation-play-state: paused;
+}
+
+.smoke-veil.is-active .sv,
+.smoke-veil.is-fading .sv {
+  will-change: transform, opacity;
+  animation-play-state: running;
+}
+
+.smoke-veil .sv-1 {
+  background:
+    radial-gradient(ellipse 44% 54% at 18% 30%, rgba(252, 244, 232, 0.66) 0%, rgba(232, 214, 192, 0.36) 54%, rgba(232, 214, 192, 0) 82%),
+    radial-gradient(ellipse 42% 52% at 70% 70%, rgba(248, 238, 224, 0.6) 0%, rgba(226, 206, 182, 0.32) 54%, rgba(226, 206, 182, 0) 82%);
+  animation: applamSmokeDriftA 1.9s ease-in-out infinite;
+}
+
+.smoke-veil .sv-2 {
+  background:
+    radial-gradient(ellipse 46% 56% at 62% 22%, rgba(254, 248, 238, 0.62) 0%, rgba(234, 218, 196, 0.34) 54%, rgba(234, 218, 196, 0) 82%),
+    radial-gradient(ellipse 44% 54% at 26% 78%, rgba(250, 240, 226, 0.58) 0%, rgba(228, 208, 184, 0.3) 54%, rgba(228, 208, 184, 0) 82%);
+  animation: applamSmokeDriftB 2.3s ease-in-out infinite;
+}
+
+.smoke-veil .sv-3 {
+  background:
+    radial-gradient(ellipse 50% 46% at 44% 48%, rgba(250, 242, 230, 0.56) 0%, rgba(230, 212, 188, 0.3) 56%, rgba(230, 212, 188, 0) 84%),
+    radial-gradient(ellipse 40% 50% at 88% 36%, rgba(252, 244, 232, 0.5) 0%, rgba(228, 208, 184, 0.26) 54%, rgba(228, 208, 184, 0) 82%);
+  animation: applamSmokeDriftC 1.6s ease-in-out infinite;
+}
+
+[data-theme="dark"] .smoke-veil .sv-1 {
+  background:
+    radial-gradient(ellipse 44% 54% at 18% 30%, rgba(206, 180, 152, 0.26) 0%, rgba(150, 122, 96, 0.13) 54%, rgba(150, 122, 96, 0) 82%),
+    radial-gradient(ellipse 42% 52% at 70% 70%, rgba(214, 188, 160, 0.22) 0%, rgba(146, 118, 92, 0.12) 54%, rgba(146, 118, 92, 0) 82%);
+}
+
+[data-theme="dark"] .smoke-veil .sv-2 {
+  background:
+    radial-gradient(ellipse 46% 56% at 62% 22%, rgba(226, 202, 176, 0.22) 0%, rgba(150, 122, 96, 0.12) 54%, rgba(150, 122, 96, 0) 82%),
+    radial-gradient(ellipse 44% 54% at 26% 78%, rgba(214, 188, 160, 0.2) 0%, rgba(142, 116, 90, 0.11) 54%, rgba(142, 116, 90, 0) 82%);
+}
+
+[data-theme="dark"] .smoke-veil .sv-3 {
+  background:
+    radial-gradient(ellipse 50% 46% at 44% 48%, rgba(220, 194, 166, 0.2) 0%, rgba(146, 118, 92, 0.11) 56%, rgba(146, 118, 92, 0) 84%),
+    radial-gradient(ellipse 40% 50% at 88% 36%, rgba(226, 202, 176, 0.18) 0%, rgba(142, 116, 90, 0.1) 54%, rgba(142, 116, 90, 0) 82%);
+}
+
+/* Ẩn toàn bộ số liệu cũ thành làn khói mờ mềm mại (không cạnh cứng) */
 .is-data-reloading .metric-value,
 .is-data-reloading .card-count-val,
 .is-data-reloading .cpds-pill,
@@ -9379,14 +9564,15 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .is-data-reloading .export-cp-kpi-val,
 .closing-rate-card.is-data-reloading .cr-rate-pill {
   color: transparent !important;
-  border-color: rgba(140, 90, 60, 0.08) !important;
-  background: linear-gradient(90deg, rgba(164, 118, 82, 0.14) 0%, rgba(196, 152, 114, 0.2) 50%, rgba(164, 118, 82, 0.14) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  border-color: transparent !important;
+  background: radial-gradient(ellipse 72% 86% at 50% 50%, rgba(214, 194, 170, 0.42) 0%, rgba(224, 208, 188, 0.22) 60%, rgba(224, 208, 188, 0) 100%) !important;
+  box-shadow: none !important;
   border-radius: 999px !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition: background-color 180ms ease, color 140ms ease;
+  animation: none !important;
 }
 
 .is-data-reloading .metric-value {
@@ -9408,6 +9594,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
+  animation: none !important;
 }
 
 .is-data-reloading .cpds-pill {
@@ -9445,56 +9632,14 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 [data-theme="dark"] .is-data-reloading .card-sp-closing-hint,
 [data-theme="dark"] .is-data-reloading .export-cp-kpi-val,
 [data-theme="dark"] .closing-rate-card.is-data-reloading .cr-rate-pill {
-  border-color: rgba(232, 181, 126, 0.1) !important;
-  background: linear-gradient(90deg, rgba(232, 181, 126, 0.12) 0%, rgba(255, 214, 168, 0.19) 50%, rgba(232, 181, 126, 0.12) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 236, 210, 0.1) !important;
+  background: radial-gradient(ellipse 72% 86% at 50% 50%, rgba(206, 178, 148, 0.2) 0%, rgba(164, 136, 110, 0.1) 60%, rgba(164, 136, 110, 0) 100%) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] .is-data-reloading .metric-value:has(.cpds-pill) {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
-}
-
-/* Riêng các modal (Lọc đơn / Lên đơn / Update trạng thái) giữ dải nắng nhẹ cục bộ bên trong modal */
-.od-table-wrapper.is-data-reloading::after,
-.export-ship-v2-body.is-data-reloading::after,
-.vtp-sync-hgrid.is-data-reloading::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 25;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(
-    114deg,
-    rgba(255, 198, 128, 0) 16%,
-    rgba(255, 202, 134, 0.12) 24%,
-    rgba(255, 224, 162, 0.26) 34%,
-    rgba(255, 250, 232, 0.46) 41%,
-    rgba(255, 222, 158, 0.24) 48%,
-    rgba(255, 198, 128, 0.03) 55%,
-    rgba(255, 208, 144, 0.14) 60%,
-    rgba(255, 248, 226, 0.34) 65%,
-    rgba(255, 214, 152, 0.14) 70%,
-    rgba(255, 196, 126, 0) 79%
-  );
-  will-change: transform;
-  animation: applamShimmerSweep 4.1s cubic-bezier(0.37, 0, 0.63, 1) -0.5s infinite;
-}
-
-[data-theme="dark"] .od-table-wrapper.is-data-reloading::after,
-[data-theme="dark"] .export-ship-v2-body.is-data-reloading::after,
-[data-theme="dark"] .vtp-sync-hgrid.is-data-reloading::after {
-  background: linear-gradient(
-    114deg,
-    rgba(255, 188, 112, 0) 16%,
-    rgba(255, 198, 126, 0.07) 26%,
-    rgba(255, 244, 212, 0.2) 41%,
-    rgba(255, 192, 118, 0.02) 55%,
-    rgba(255, 240, 204, 0.15) 65%,
-    rgba(255, 184, 108, 0) 79%
-  );
 }
 
 .export-cp-test-toggle-row {

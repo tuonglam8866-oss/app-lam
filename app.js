@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.757";
+const APP_FRONTEND_VERSION = "8.6.769";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6396,6 +6396,86 @@ function open_od_excel_filter(colKey, anchorEl) {
   }, 40);
 }
 
+const _smokeActiveSources = new Set();
+let _smokeVeilFadeTimer = null;
+const _smokeContainerFadeTimers = new WeakMap();
+
+function sync_global_smoke_veil(immediateOff = false) {
+  const overlay = document.getElementById("morningSunOverlay");
+  if (!overlay) return;
+  if (_smokeActiveSources.size > 0) {
+    if (_smokeVeilFadeTimer) {
+      clearTimeout(_smokeVeilFadeTimer);
+      _smokeVeilFadeTimer = null;
+    }
+    overlay.classList.remove("is-fading");
+    if (!overlay.classList.contains("is-active")) {
+      overlay.classList.add("is-active");
+    }
+    return;
+  }
+  if (immediateOff) {
+    if (_smokeVeilFadeTimer) {
+      clearTimeout(_smokeVeilFadeTimer);
+      _smokeVeilFadeTimer = null;
+    }
+    overlay.classList.remove("is-active", "is-fading");
+    return;
+  }
+  if (overlay.classList.contains("is-active")) {
+    overlay.classList.remove("is-active");
+    overlay.classList.add("is-fading");
+    if (_smokeVeilFadeTimer) clearTimeout(_smokeVeilFadeTimer);
+    _smokeVeilFadeTimer = setTimeout(() => {
+      _smokeVeilFadeTimer = null;
+      overlay.classList.remove("is-fading");
+    }, 720);
+  }
+}
+
+function set_global_smoke_source(sourceKey, isActive, immediateOff = false) {
+  const key = String(sourceKey || "").trim();
+  if (!key) return;
+  if (isActive) {
+    _smokeActiveSources.add(key);
+  } else {
+    _smokeActiveSources.delete(key);
+  }
+  sync_global_smoke_veil(Boolean(immediateOff && !isActive));
+}
+
+function toggle_reloading_smoke_class(el, isActive, immediateOff = false) {
+  if (!el) return;
+  const prevTimer = _smokeContainerFadeTimers.get(el);
+  if (isActive) {
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      _smokeContainerFadeTimers.delete(el);
+    }
+    el.classList.remove("is-smoke-fading");
+    el.classList.add("is-data-reloading");
+    return;
+  }
+  if (immediateOff) {
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      _smokeContainerFadeTimers.delete(el);
+    }
+    el.classList.remove("is-data-reloading", "is-smoke-fading");
+    return;
+  }
+  if (el.classList.contains("is-data-reloading")) {
+    el.classList.remove("is-data-reloading");
+    el.classList.add("is-smoke-fading");
+    if (prevTimer) clearTimeout(prevTimer);
+    const t = setTimeout(() => {
+      _smokeContainerFadeTimers.delete(el);
+      el.classList.remove("is-smoke-fading");
+    }, 720);
+    _smokeContainerFadeTimers.set(el, t);
+  }
+}
+
 let _od_loading_depth = 0;
 
 function set_od_table_reloading(on) {
@@ -6406,9 +6486,8 @@ function set_od_table_reloading(on) {
   }
   const active = _od_loading_depth > 0;
   const wrap = document.getElementById("odTableWrapper");
-  if (wrap) {
-    wrap.classList.toggle("is-data-reloading", active);
-  }
+  toggle_reloading_smoke_class(wrap, active);
+  set_global_smoke_source("odTable", active);
   const reloadBtn = document.getElementById("btnOdReloadData");
   if (reloadBtn) {
     reloadBtn.disabled = active;
@@ -6790,6 +6869,9 @@ function khoi_phuc_du_lieu_dashboard_neu_lech_ngay() {
 
 function dong_bang_don_hang_chi_tiet() {
   close_od_excel_filter();
+  _od_loading_depth = 0;
+  toggle_reloading_smoke_class(document.getElementById("odTableWrapper"), false, true);
+  set_global_smoke_source("odTable", false, true);
   if (current_cal_target === "od_filter") {
     const calPopup = document.getElementById("calendarPopup");
     calPopup?.classList.add("hidden");
@@ -6810,6 +6892,9 @@ function dong_bang_don_hang_chi_tiet() {
 
 function dong_bang_camp_mkt() {
   dong_bang_khach_hang_camp();
+  mc_is_loading_fb = false;
+  toggle_reloading_smoke_class(document.getElementById("mcTableWrapper"), false, true);
+  set_global_smoke_source("mcCamp", false, true);
   if (current_cal_target === "mc_filter") {
     const calPopup = document.getElementById("calendarPopup");
     calPopup?.classList.add("hidden");
@@ -7756,6 +7841,13 @@ function is_fb_camp_paused(camp) {
 function render_mc_table_rows() {
   const ten_mkt = current_mc_mkt;
   if (!ten_mkt) return;
+  const mcModalEl = document.getElementById("mktCampModal");
+  const mcWrapEl = document.getElementById("mcTableWrapper");
+  const mcBodyEl = document.getElementById("mcTableBody");
+  const mcHasRows = Boolean(mcBodyEl && mcBodyEl.children && mcBodyEl.children.length > 0);
+  const mcLoadingNow = Boolean(mc_is_loading_fb && mcModalEl && !mcModalEl.classList.contains("hidden"));
+  toggle_reloading_smoke_class(mcWrapEl, mcLoadingNow, false, mcHasRows ? "refresh" : "redacted");
+  set_global_smoke_source("mcCamp", mcLoadingNow);
 
   const activeStart = mc_date_start || current_start_date;
   const activeEnd = mc_date_end || current_end_date;
@@ -9499,14 +9591,14 @@ async function tai_va_cap_nhat_theo_ngay(
 
   const setDashboardReloadBlur = (on) => {
     const active = Boolean(on);
-    document.getElementById("badgeHolder")?.classList.toggle("is-data-reloading", active);
-    document.getElementById("contentBox")?.classList.toggle("is-data-reloading", active);
-    document.getElementById("closingRateCard")?.classList.toggle("is-data-reloading", active);
-    document.getElementById("avgCallTimeCard")?.classList.toggle("is-data-reloading", active);
-    document.getElementById("morningSunOverlay")?.classList.toggle("is-active", active);
+    toggle_reloading_smoke_class(document.getElementById("badgeHolder"), active);
+    toggle_reloading_smoke_class(document.getElementById("contentBox"), active);
+    toggle_reloading_smoke_class(document.getElementById("closingRateCard"), active);
+    toggle_reloading_smoke_class(document.getElementById("avgCallTimeCard"), active);
+    set_global_smoke_source("dashboard", active);
   };
 
-  // Dùng hiệu ứng dải sáng nhẹ thay cho bảng overlay che toàn màn hình
+  // Dùng hiệu ứng màn khói mượt (v8.6.763) thay cho bảng overlay che toàn màn hình
   if (loadingOverlay) loadingOverlay.classList.add("hidden");
   if (!canReuseFb) setDashboardReloadBlur(true);
   if (btnRefresh) btnRefresh.disabled = true;
@@ -10778,7 +10870,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.757";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.769";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17951,6 +18043,8 @@ function open_export_ship_modal() {
 }
 
 function close_export_ship_modal() {
+  toggle_reloading_smoke_class(document.querySelector("#exportShipModal .export-ship-v2-body"), false, true);
+  set_global_smoke_source("expShip", false, true);
   if (current_cal_target === "exp_ship") {
     const calPopup = document.getElementById("calendarPopup");
     calPopup?.classList.add("hidden");
@@ -18204,11 +18298,14 @@ function init_export_ship_modal() {
     const odModalEl = document.getElementById("orderDetailModal");
     const expModalEl = document.getElementById("exportShipModal");
     const odModalOpen = Boolean(odModalEl && !odModalEl.classList.contains("hidden"));
+    const expModalOpen = Boolean(expModalEl && !expModalEl.classList.contains("hidden"));
     if (odModalOpen) {
       set_od_table_reloading(true);
     }
-    if (expModalEl && !expModalEl.classList.contains("hidden") && expBody) {
-      expBody.classList.add("is-data-reloading");
+    if (expModalOpen) {
+      const expHasContent = Boolean(document.getElementById("expShipPreviewBody")?.children?.length > 0 || (expShipLastPreviewRows && expShipLastPreviewRows.length > 0));
+      toggle_reloading_smoke_class(expBody, true, false, expHasContent ? "refresh" : "redacted");
+      set_global_smoke_source("expShip", true);
     }
     if (btnEl) {
       btnEl.disabled = true;
@@ -18241,7 +18338,8 @@ function init_export_ship_modal() {
       if (odModalOpen) {
         set_od_table_reloading(false);
       }
-      expBody?.classList.remove("is-data-reloading");
+      toggle_reloading_smoke_class(expBody, false);
+      set_global_smoke_source("expShip", false);
       if (btnEl) {
         btnEl.disabled = false;
         btnEl.textContent = origHtml || "↻ Tải lại";
@@ -20507,7 +20605,12 @@ function render_vtp_sync_modal() {
   const isJt = _sync_carrier === "jt";
   document.getElementById("btnSyncCarrierVtp")?.classList.toggle("active", isVtp);
   document.getElementById("btnSyncCarrierJt")?.classList.toggle("active", isJt);
-  document.querySelector("#vtpStatusSyncModal .vtp-sync-hgrid")?.classList.toggle("is-data-reloading", Boolean(_vtp_sync_busy));
+  const vtpSyncModalEl = document.getElementById("vtpStatusSyncModal");
+  const vtpSyncGridEl = document.querySelector("#vtpStatusSyncModal .vtp-sync-hgrid");
+  const vtpBusyNow = Boolean(_vtp_sync_busy && vtpSyncModalEl && !vtpSyncModalEl.classList.contains("hidden"));
+  const vtpHasItems = Boolean(_vtp_sync_state && Array.isArray(_vtp_sync_state.changedItems) && _vtp_sync_state.changedItems.length > 0);
+  toggle_reloading_smoke_class(vtpSyncGridEl, vtpBusyNow, false, vtpHasItems ? "refresh" : "redacted");
+  set_global_smoke_source("vtpSync", vtpBusyNow);
 
   const items = _vtp_sync_state.changedItems || [];
   const counts = _vtp_sync_state.counts || {};
@@ -22173,6 +22276,8 @@ function open_vtp_status_sync_modal() {
 }
 
 function close_vtp_status_sync_modal() {
+  toggle_reloading_smoke_class(document.querySelector("#vtpStatusSyncModal .vtp-sync-hgrid"), false, true);
+  set_global_smoke_source("vtpSync", false, true);
   document.getElementById("vtpStatusSyncModal")?.classList.add("hidden");
 }
 
