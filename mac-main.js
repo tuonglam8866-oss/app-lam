@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 
-const APP_VERSION = '8.6.732';
+const APP_VERSION = '8.6.737';
 const APP_ROOT = global.__APPLAM_BUNDLED_DIR__ || __dirname;
 const BUNDLED_VERSION = global.__APPLAM_BUNDLED_VERSION__ || APP_VERSION;
 const APPS_SCRIPT_BASE = 'https://script.google.com/macros/s/AKfycbxCZ-Dv4-ywGIyfoB7Vm5RHmKWlpi4T3S5pdkeyl5iN656CbTj7LHtr1EjXTIYUJGLr/exec';
@@ -751,6 +751,12 @@ async function thongBaoDonMoi(title, message, voiceText, force, onAfterFadeOut, 
   let called = false;
   const after = () => { if (!called) { called = true; try { onAfterFadeOut && onAfterFadeOut(); } catch {} } };
   if (!(showPopup || playVoice || playFw)) { after(); return; }
+  // Bật popup góc màn hình ngay lập tức, không bị giữ bởi AudioLock hay mạng TTS
+  let popupShownEarly = false;
+  if (skipFireworks && showPopup) {
+    showCornerPopupVisualOnly(title, message, force, skipFireworks);
+    popupShownEarly = true;
+  }
   await withAudioLock(async () => {
     let restore = [];
     try {
@@ -761,7 +767,7 @@ async function thongBaoDonMoi(title, message, voiceText, force, onAfterFadeOut, 
           if (playFw || playVoice) { try { restore = await fadeOutOthers(); } catch {} }
         })(),
       ]);
-      if (showPopup || playFw) showCornerPopupVisualOnly(title, message, force, skipFireworks);
+      if (!popupShownEarly && (showPopup || playFw)) showCornerPopupVisualOnly(title, message, force, skipFireworks);
       after();
       if (playFw) { playChime(force); if (tts || playVoice) await sleep(320); }
       if (tts) await playVoiceMp3(tts, voiceText);
@@ -1119,7 +1125,7 @@ async function quetDonLoop() {
         const tg = cell(r, iT), ten = cell(r, iN), sdt = cell(r, iP), mkt = cell(r, iM), sp = cell(r, iS);
         if (!sdt && !ten && !mkt && !sp) continue;
         const dt = parseOrderTimeVn(tg);
-        if (dt !== null) { const min = (nowVn - dt) / 60000; if (min > 10 || min < -5) continue; }
+        if (dt !== null) { const min = (nowVn - dt) / 60000; if (min > 30 || min < -15) continue; }
         const key = buildRowKey(tg, sdt, ten);
         if (seen.has(key)) continue;
         seen.add(key); queue.push(key);

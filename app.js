@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.736";
+const APP_FRONTEND_VERSION = "8.6.737";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10306,6 +10306,13 @@ async function quet_don_dinh_ky() {
               window.location.reload();
               return;
             }
+            if (ev.newOrder) {
+              try {
+                if (typeof tai_va_cap_nhat_theo_ngay === "function") {
+                  tai_va_cap_nhat_theo_ngay(true, false, true);
+                }
+              } catch (eRef) {}
+            }
             if (ev.silentUpdate || ev.newVersionReady) {
               const cleanVer = String(ev.version || "").replace(/^v/i, "");
               const headerVerEl = document.getElementById("headerVersionBadge");
@@ -10743,7 +10750,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.736";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.737";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -10988,6 +10995,8 @@ function init_pwa_install_gate() {
       if (uMac) desktopMacHref = new URL(uMac, window.location.href).href;
       if (szWin > 0) winSizeMb = (szWin / (1024 * 1024)).toFixed(2);
       if (szMac > 0) macSizeMb = (szMac / (1024 * 1024)).toFixed(2);
+      const topVerEl = document.getElementById("pwaGateTopVer");
+      if (topVerEl && desktopLatestVer) topVerEl.textContent = `v${desktopLatestVer}`;
       if (activePlatform === "windows" || activePlatform === "macos") {
         renderPlatformView(activePlatform);
       }
@@ -11243,7 +11252,10 @@ async function complete_mobile_web_push_subscribe(showFeedbackToast = false, for
   const sig = `${sub.endpoint}|${workerUrl}|${apiKey.slice(0, 12)}`;
   let alreadySynced = false;
   try {
-    alreadySynced = localStorage.getItem(STORAGE_KEY_PUSH_SYNCED_SIG) === sig;
+    const savedSig = localStorage.getItem(STORAGE_KEY_PUSH_SYNCED_SIG);
+    const savedAt = Number(localStorage.getItem("applam_push_synced_at_v1") || "0");
+    const isFresh = savedAt > 0 && Date.now() - savedAt < 12 * 60 * 60 * 1000;
+    alreadySynced = savedSig === sig && isFresh;
   } catch (e) {}
 
   if (!alreadySynced || forceSync) {
@@ -11253,7 +11265,10 @@ async function complete_mobile_web_push_subscribe(showFeedbackToast = false, for
       ua: navigator.userAgent || "",
     });
     if (res && res.ok) {
-      try { localStorage.setItem(STORAGE_KEY_PUSH_SYNCED_SIG, sig); } catch (e) {}
+      try {
+        localStorage.setItem(STORAGE_KEY_PUSH_SYNCED_SIG, sig);
+        localStorage.setItem("applam_push_synced_at_v1", String(Date.now()));
+      } catch (e) {}
       if (showFeedbackToast) {
         show_update_toast_notification(
           res.hasWorker
