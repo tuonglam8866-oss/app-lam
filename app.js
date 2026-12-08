@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.772";
+const APP_FRONTEND_VERSION = "8.6.783";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1201,6 +1201,9 @@ function trigger_opening_reveal() {
   document.body.classList.remove("app-opening-ready");
   void document.body.offsetWidth;
   document.body.classList.add("app-opening-ready");
+  setTimeout(() => {
+    document.body.classList.add("app-opening-settled");
+  }, 950);
   requestAnimationFrame(() => requestAnimationFrame(() => notify_native_ui_ready()));
 }
 
@@ -1808,7 +1811,13 @@ function apply_scale_ui() {
     }
     .main-title-card h1 { font-size: ${(20 * tf).toFixed(1)}px !important; }
     .live-badge-pill { font-size: ${(10 * tf).toFixed(1)}px !important; }
-    .last-sync-text { font-size: ${(11 * tf).toFixed(1)}px !important; }
+    .last-sync-text {
+      font-size: ${(11 * tf).toFixed(1)}px !important;
+      min-width: ${Math.round(124 * Math.max(u, tf))}px !important;
+    }
+    .cr-rate-pill {
+      min-width: ${Math.round(78 * Math.max(u, tf))}px !important;
+    }
     .entry-sp {
       width: ${Math.round(122 * u)}px !important;
       height: ${Math.round(37 * u)}px !important;
@@ -1821,6 +1830,15 @@ function apply_scale_ui() {
       padding: 0 ${Math.round(14 * u)}px !important;
       font-size: ${(13 * tf).toFixed(1)}px !important;
       border-radius: ${Math.round(10 * u)}px !important;
+    }
+    html:not(.is-mobile-pwa) #btnRefresh {
+      width: ${Math.round(112 * Math.max(u, tf))}px !important;
+      min-width: ${Math.round(112 * Math.max(u, tf))}px !important;
+      max-width: ${Math.round(112 * Math.max(u, tf))}px !important;
+      padding: 0 ${Math.round(10 * u)}px !important;
+    }
+    html:not(.is-mobile-pwa) #btnStartDate {
+      min-width: ${Math.round(132 * Math.max(u, tf))}px !important;
     }
     .btn-back,
     .col-mkt.is-mkt-detail .section-header-card,
@@ -1845,6 +1863,8 @@ function apply_scale_ui() {
       padding: ${Math.round(11 * u)}px ${Math.round(20 * u)}px ${Math.round(10 * u)}px ${Math.round(20 * u)}px !important;
       border-radius: ${Math.round(16 * u)}px !important;
     }
+    .card-top-row { min-height: ${Math.round(30 * Math.max(u, tf))}px !important; }
+    .metric-value { min-height: ${Math.round(24 * Math.max(u, tf))}px !important; }
     .card-name { font-size: ${(15.5 * tf).toFixed(1)}px !important; }
     .rank-pill, .card-sub-label, .cpds-pill { font-size: ${(13.5 * tf).toFixed(1)}px !important; }
     .card-click-hint, .metric-label { font-size: ${(11 * tf).toFixed(1)}px !important; }
@@ -2587,7 +2607,7 @@ async function doc_cache_thong_ke_async() {
   return doc_cache_thong_ke();
 }
 
-const CACHE_KEY_FB_LAST = "applam_cache_fb_last_v3";
+const CACHE_KEY_FB_LAST = "applam_cache_fb_last_v4";
 
 function luu_cache_fb_last(start_str, end_str, fbRes) {
   try {
@@ -2881,6 +2901,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
     if (batchRes && batchRes.accounts && typeof batchRes.accounts === "object") {
       batchSucceeded = true;
+      window._lastFbGsVer = String(batchRes.gs_ver || "").trim();
       for (const actId of uniqueAccounts) {
         const accRes = batchRes.accounts[actId];
         if (!accRes) continue;
@@ -2972,7 +2993,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
         if (!existing.daily_budget && daily_budget > 0) existing.daily_budget = daily_budget;
         if (!existing.lifetime_budget && lifetime_budget > 0) existing.lifetime_budget = lifetime_budget;
         if (!existing.budget_type && budget_type) existing.budget_type = budget_type;
-        if (!existing.effective_status && effective_status) existing.effective_status = effective_status;
+        if (effective_status && (!existing.effective_status || existing.effective_status === "ACTIVE")) existing.effective_status = effective_status;
       } else {
         listCamps.push({
           campaign_id: camp_id,
@@ -6401,10 +6422,7 @@ function set_last_sync_status(text, isLoading = false) {
   const textEl = document.getElementById("lastSyncText");
   if (textEl && text != null) {
     textEl.textContent = text;
-  }
-  const spinEl = document.getElementById("lastSyncSpinner");
-  if (spinEl) {
-    spinEl.classList.toggle("is-visible", Boolean(isLoading));
+    textEl.title = String(text);
   }
 }
 
@@ -6449,9 +6467,41 @@ function build_skeleton_list_html(count = 4) {
   return out;
 }
 
-function set_skeleton_loading_state(el, isLoading = false) {
+const _skeletonPhaseTimers = new WeakMap();
+
+function set_skeleton_loading_state(el, isLoading = false, immediateOff = false) {
   if (!el || !el.classList) return;
-  el.classList.toggle("is-skeleton-loading", Boolean(isLoading));
+  const prevTimer = _skeletonPhaseTimers.get(el);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    _skeletonPhaseTimers.delete(el);
+  }
+  if (isLoading) {
+    el.classList.remove("is-skeleton-leaving", "is-skeleton-revealed");
+    el.classList.add("is-skeleton-loading");
+    return;
+  }
+  if (immediateOff) {
+    el.classList.remove("is-skeleton-loading", "is-skeleton-leaving", "is-skeleton-revealed");
+    return;
+  }
+  if (el.classList.contains("is-skeleton-loading")) {
+    el.classList.remove("is-skeleton-loading", "is-skeleton-revealed");
+    el.classList.add("is-skeleton-leaving");
+    const t = setTimeout(() => {
+      _skeletonPhaseTimers.delete(el);
+      el.classList.remove("is-skeleton-leaving");
+      el.classList.add("is-skeleton-revealed");
+      const t2 = setTimeout(() => {
+        _skeletonPhaseTimers.delete(el);
+        el.classList.remove("is-skeleton-revealed");
+      }, 260);
+      _skeletonPhaseTimers.set(el, t2);
+    }, 220);
+    _skeletonPhaseTimers.set(el, t);
+  } else {
+    el.classList.remove("is-skeleton-leaving");
+  }
 }
 
 function set_global_smoke_source() {
@@ -6459,7 +6509,7 @@ function set_global_smoke_source() {
 }
 
 function toggle_reloading_smoke_class(el, isActive, immediateOff = false) {
-  set_skeleton_loading_state(el, Boolean(isActive && !immediateOff));
+  set_skeleton_loading_state(el, Boolean(isActive), Boolean(immediateOff));
 }
 
 let _od_loading_depth = 0;
@@ -8057,8 +8107,12 @@ function render_mc_table_rows() {
       `;
     }
 
+    const effStatusUpper = String((c && c.effective_status) || "").trim().toUpperCase();
+    const pausedReasonTitle = effStatusUpper === "ADSET_PAUSED"
+      ? ' title="Nhóm quảng cáo trong Camp đang tắt"'
+      : (effStatusUpper === "AD_PAUSED" ? ' title="Tất cả bài quảng cáo trong Camp đang tắt"' : "");
     const statusBadgeHtml = isPaused
-      ? `<span class="mc-status-pill is-paused"><span class="mc-status-dot"></span>Đang tắt</span>`
+      ? `<span class="mc-status-pill is-paused"${pausedReasonTitle}><span class="mc-status-dot"></span>Đang tắt</span>`
       : `<span class="mc-status-pill is-active"><span class="mc-status-dot"></span>Đang bật</span>`;
 
     const subTagsHtml = [
@@ -8160,6 +8214,9 @@ function render_mc_table_rows() {
 
   if (mcFooterBar && mcFooterSummary) {
     const statusNotes = [];
+    if (window._lastFbGsVer && compare_semver(window._lastFbGsVer, "7.3") < 0) {
+      statusNotes.push(`⚠️ Apps Script đang chạy v${window._lastFbGsVer} (cũ) — cần cập nhật & Deploy file applam_v8.6.783.gs`);
+    }
     if (Array.isArray(data_tong_don_upyo) && data_tong_don_upyo.length > 1 && !hasAnyCampColData) {
       statusNotes.push("Chưa thấy dữ liệu Campaign ID");
     }
@@ -9530,18 +9587,25 @@ async function tai_va_cap_nhat_theo_ngay(
   const loadingSubText = document.getElementById("loadingSubText");
   const _skStartedAt = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
 
-  const setDashboardReloadBlur = (on) => {
+  const mktElInit = document.getElementById("containerMkt");
+  const spElInit = document.getElementById("listSp");
+  const _hadRealCardsAtStart = Boolean(
+    (mktElInit && mktElInit.querySelector(".cozy-card:not(.sk-sample-card)")) ||
+    (spElInit && spElInit.querySelector(".cozy-card:not(.sk-sample-card)"))
+  );
+
+  const setDashboardReloadBlur = (on, immediateOff = false) => {
     const active = Boolean(on);
     const appContainerEl = document.getElementById("appContainer");
     if (appContainerEl) {
-      appContainerEl.classList.toggle("is-skeleton-loading", active);
+      set_skeleton_loading_state(appContainerEl, active, immediateOff);
     }
     if (active) {
       const mktEl = document.getElementById("containerMkt");
       const spEl = document.getElementById("listSp");
       const skHtml = build_skeleton_list_html(4);
-      if (mktEl) mktEl.innerHTML = skHtml;
-      if (spEl) spEl.innerHTML = skHtml;
+      if (mktEl && !mktEl.querySelector(".cozy-card:not(.sk-sample-card)")) mktEl.innerHTML = skHtml;
+      if (spEl && !spEl.querySelector(".cozy-card:not(.sk-sample-card)")) spEl.innerHTML = skHtml;
     }
   };
 
@@ -9551,6 +9615,30 @@ async function tai_va_cap_nhat_theo_ngay(
     if (remain > 0) {
       await new Promise((r) => setTimeout(r, remain));
     }
+  };
+
+  const finishDashboardSkeletonAndRender = async () => {
+    await ensure_min_skeleton_ms();
+    if (mySyncId !== _syncRequestId) return;
+    const appContainerEl = document.getElementById("appContainer");
+    if (appContainerEl && appContainerEl.classList.contains("is-skeleton-loading")) {
+      set_skeleton_loading_state(appContainerEl, false, false);
+      await new Promise((r) => setTimeout(r, 225));
+      if (mySyncId !== _syncRequestId) return;
+    } else {
+      setDashboardReloadBlur(false, true);
+    }
+    if (_openingRevealDone || _hadRealCardsAtStart) {
+      document.body.classList.add("app-opening-settled");
+    }
+    window._silentDashboardRerender = false;
+    ve_noi_dung_dashboard(
+      current_start_date,
+      current_end_date,
+      cached_fb_chi_tiet,
+      cached_fb_tong
+    );
+    trigger_opening_reveal();
   };
 
   hide_all_popups();
@@ -9669,16 +9757,8 @@ async function tai_va_cap_nhat_theo_ngay(
       if (mySyncId !== _syncRequestId) return;
       sheetRefreshOk = Boolean(gsResult);
       gsSuccess = Boolean(data_hien_tai && data_hien_tai.length > 0);
-      await ensure_min_skeleton_ms();
+      await finishDashboardSkeletonAndRender();
       if (mySyncId !== _syncRequestId) return;
-      setDashboardReloadBlur(false);
-      ve_noi_dung_dashboard(
-        current_start_date,
-        current_end_date,
-        cached_fb_chi_tiet,
-        cached_fb_tong
-      );
-      trigger_opening_reveal();
     } else {
       const fbPromise = buildFbPromise();
       [gsResult, fbResult] = await Promise.all([
@@ -9695,16 +9775,8 @@ async function tai_va_cap_nhat_theo_ngay(
       if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
         show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
       }
-      await ensure_min_skeleton_ms();
+      await finishDashboardSkeletonAndRender();
       if (mySyncId !== _syncRequestId) return;
-      setDashboardReloadBlur(false);
-      ve_noi_dung_dashboard(
-        current_start_date,
-        current_end_date,
-        cached_fb_chi_tiet,
-        cached_fb_tong
-      );
-      trigger_opening_reveal();
     }
 
     if (!canReuseSheets && sheetRefreshOk) {
@@ -10848,7 +10920,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.772";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.783";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -11696,7 +11768,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   doc_cau_hinh_tu_storage();
-  await dong_bo_cau_hinh_tu_server_neu_co();
   apply_language_ui(false);
 
   const today = new Date();
@@ -11712,6 +11783,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     current_end_date = todayStr;
   }
   update_date_buttons_text();
+
+  await dong_bo_cau_hinh_tu_server_neu_co();
+  apply_language_ui(false);
 
   const confettiCv = document.getElementById("confettiCanvas");
   if (confettiCv) {

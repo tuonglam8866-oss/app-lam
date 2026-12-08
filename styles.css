@@ -348,6 +348,13 @@ button, input, select, textarea, optgroup {
 }
 
 .last-sync-text {
+  display: inline-block;
+  min-width: 124px;
+  max-width: 176px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
   font-size: 11px;
   font-weight: 600;
   color: var(--choco-muted);
@@ -547,7 +554,8 @@ button, input, select, textarea, optgroup {
   font-weight: 800;
   padding: 5px 12px;
   border-radius: 10px;
-  min-width: 66px;
+  min-width: 78px;
+  box-sizing: border-box;
   text-align: center;
   justify-content: center;
   white-space: nowrap;
@@ -929,7 +937,8 @@ button, input, select, textarea, optgroup {
 .btn-date-picker {
   background-color: var(--card-fill);
   color: var(--choco-dark);
-  min-width: 120px;
+  min-width: 132px;
+  box-sizing: border-box;
 }
 
 .btn-date-picker:hover:not(:disabled) {
@@ -1266,7 +1275,7 @@ button, input, select, textarea, optgroup {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 28px;
+  min-height: 30px;
 }
 
 .card-title-group {
@@ -1419,6 +1428,7 @@ button, input, select, textarea, optgroup {
 .card-count-val {
   font-size: 20px;
   font-weight: 800;
+  line-height: 1.25;
   letter-spacing: -0.3px;
 }
 
@@ -1460,6 +1470,11 @@ button, input, select, textarea, optgroup {
 }
 
 .metric-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  min-width: 0;
   font-size: 15px;
   font-weight: 800;
   color: var(--choco-dark);
@@ -1482,6 +1497,7 @@ button, input, select, textarea, optgroup {
   border-radius: 999px;
   font-size: 13.5px;
   font-weight: 800;
+  line-height: 1.25;
 }
 
 .cpds-pill.val-green {
@@ -1761,6 +1777,7 @@ button, input, select, textarea, optgroup {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -7221,6 +7238,10 @@ body.app-opening-ready .cozy-card {
   backface-visibility: hidden;
 }
 
+body.app-opening-settled .cozy-card {
+  animation: none !important;
+}
+
 body.app-opening-ready .skeleton-company-card {
   animation: apple-card-in 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
 }
@@ -7250,22 +7271,22 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 @keyframes apple-glide-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.98);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes apple-card-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.96);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -9260,67 +9281,112 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
    SOFT-PULSE SKELETON LOADING (Apple / Notion / Linear + Kem Cozy)
    ========================================================= */
 
-/* 1. Vòng xoay nét mảnh tối giản (.cozy-ring-spinner) - dùng trên nút Tải Lại & dòng trạng thái */
-.cozy-ring-spinner {
-  display: inline-block;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  border: 1.8px solid rgba(140, 83, 39, 0.22);
-  border-top-color: currentColor;
+#btnRefresh {
+  width: 112px;
+  min-width: 112px;
+  max-width: 112px;
+  padding: 0 10px;
+  justify-content: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  animation: spin-continuous 0.75s linear infinite;
-  animation-play-state: paused;
 }
 
-[data-theme="dark"] .cozy-ring-spinner {
-  border-color: rgba(255, 230, 194, 0.22);
-  border-top-color: currentColor;
+#btnOdReloadData,
+#btnExpShipReloadData {
+  width: 104px !important;
+  min-width: 104px !important;
+  max-width: 104px !important;
+  padding: 0 10px !important;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.last-sync-wrap {
-  display: inline-flex;
-  align-items: center;
-  color: var(--choco-muted);
+#btnOdDupMktCheck {
+  width: 128px;
+  min-width: 128px;
+  max-width: 128px;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.cozy-ring-inline {
-  width: 0;
-  border-width: 0;
-  opacity: 0;
-  margin-right: 0;
-  transform: scale(0.75);
-  transition: opacity 200ms ease, transform 200ms ease, width 200ms ease, margin-right 200ms ease;
-}
-
-.cozy-ring-inline.is-visible {
-  width: 13px;
-  border-width: 1.8px;
-  opacity: 1;
-  margin-right: 5px;
-  transform: scale(1);
-  animation-play-state: running;
-}
-
-#btnRefresh {
+#btnOdLandingMktCheck {
+  width: 108px;
   min-width: 108px;
+  max-width: 108px;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.btn-refresh-ring {
-  display: none;
+#btnVtpSyncScan {
+  width: 162px !important;
+  min-width: 162px !important;
+  max-width: 162px !important;
+  padding: 0 12px !important;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#btnOdCopySelection,
+#btnOdExportExcel {
+  min-width: 146px;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#btnExpShipResolveOnline {
+  min-width: 174px;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#btnReconnectJnt,
+#btnReconnectVtp {
+  min-width: 126px;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#btnHeaderUpdate {
+  min-width: 102px;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#btnLogoutHeader,
+#btnFilterAllOrders,
+#btnOdExportShip,
+#btnVtpStatusModal,
+#btnSettings {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#btnRefresh.is-loading {
+  opacity: 0.92;
 }
 
 #btnRefresh.is-loading .refresh-icon {
   display: none;
 }
 
-#btnRefresh.is-loading .btn-refresh-ring {
-  display: inline-block;
-  animation-play-state: running;
+/* 2. Soft-Pulse đồng bộ + Xuất hiện/Biến mất mờ dần êm ái (chỉ animate opacity) */
+@keyframes softPulseIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
 }
 
-/* 2. Soft-Pulse đồng bộ (chỉ animate opacity, không shimmer, không bóng đổ, không viền) */
 @keyframes softPulse {
   0%, 100% {
     opacity: 1;
@@ -9330,11 +9396,29 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   }
 }
 
+@keyframes softPulseOut {
+  0% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes cozyNumReveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 .sk-pill {
   display: inline-block;
   border-radius: 999px;
   background: #E5D9C7;
-  animation: softPulse 1.6s ease-in-out infinite;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
   vertical-align: middle;
 }
 
@@ -9343,33 +9427,33 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .sk-pill.sk-rank {
-  width: 30px;
-  height: 16px;
+  width: 28px;
+  height: 13px;
 }
 
 .sk-pill.sk-name {
-  width: 118px;
-  height: 15px;
+  width: 120px;
+  height: 13px;
 }
 
 .sk-pill.sk-badge {
   width: 52px;
-  height: 15px;
+  height: 13px;
 }
 
 .sk-pill.sk-count {
-  width: 40px;
-  height: 16px;
+  width: 42px;
+  height: 13px;
 }
 
 .sk-pill.sk-val {
   width: 72px;
-  height: 14px;
+  height: 12px;
 }
 
 .sk-pill.sk-val-sm {
   width: 46px;
-  height: 14px;
+  height: 12px;
 }
 
 .sk-dim-label {
@@ -9383,159 +9467,238 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   animation: none !important;
 }
 
-/* 3. Trạng thái .is-skeleton-loading (ẩn hoàn toàn số liệu/badge cũ, CLS = 0) */
-.is-skeleton-loading {
+/* 3. Trạng thái .is-skeleton-loading (xuất hiện mờ dần) & .is-skeleton-leaving (biến mất mờ dần) */
+.is-skeleton-loading,
+.is-skeleton-leaving {
   pointer-events: none;
   user-select: none;
 }
 
+.is-skeleton-loading #contentBox .cozy-card,
+.is-skeleton-leaving #contentBox .cozy-card,
+.is-skeleton-loading #badgeHolder .cozy-card,
+.is-skeleton-leaving #badgeHolder .cozy-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF9 100%) !important;
+  border-color: var(--border-soft) !important;
+  box-shadow: 0 3px 10px rgba(61, 35, 20, 0.04) !important;
+  transition: background-color 220ms ease, border-color 220ms ease;
+}
+
 .is-skeleton-loading .company-summary-card .card-name,
-.is-skeleton-loading .metric-label {
+.is-skeleton-leaving .company-summary-card .card-name,
+.is-skeleton-loading .metric-label,
+.is-skeleton-leaving .metric-label {
   opacity: 0.55;
+  transition: opacity 220ms ease;
 }
 
-.is-skeleton-loading .card-count-unit,
-.is-skeleton-loading .card-view-orders-hint,
-.is-skeleton-loading .card-export-cp-hint {
-  opacity: 0 !important;
-}
-
-.is-skeleton-loading .metric-value,
 .is-skeleton-loading .card-count-val,
-.is-skeleton-loading .cpds-pill,
+.is-skeleton-leaving .card-count-val,
+.is-skeleton-loading .card-count-unit,
+.is-skeleton-leaving .card-count-unit,
 .is-skeleton-loading .card-camp-hint,
+.is-skeleton-leaving .card-camp-hint,
 .is-skeleton-loading .card-return-rate-hint,
+.is-skeleton-leaving .card-return-rate-hint,
 .is-skeleton-loading .sp-cr-pill,
+.is-skeleton-leaving .sp-cr-pill,
 .is-skeleton-loading .card-sp-closing-hint,
-.is-skeleton-loading .export-cp-kpi-val,
-.is-skeleton-loading .cr-rate-pill,
+.is-skeleton-leaving .card-sp-closing-hint,
+.is-skeleton-loading .card-view-orders-hint,
+.is-skeleton-leaving .card-view-orders-hint,
+.is-skeleton-loading .card-export-cp-hint,
+.is-skeleton-leaving .card-export-cp-hint,
+.is-skeleton-loading #contentBox .rank-pill,
+.is-skeleton-leaving #contentBox .rank-pill,
+.is-skeleton-loading #contentBox .card-share-bar-track,
+.is-skeleton-leaving #contentBox .card-share-bar-track,
+.is-skeleton-loading #contentBox .card-share-bar-fill,
+.is-skeleton-leaving #contentBox .card-share-bar-fill {
+  visibility: hidden !important;
+}
+
+.is-skeleton-loading .card-count-group,
+.is-skeleton-leaving .card-count-group {
+  position: relative;
+}
+
+.is-skeleton-loading .card-count-group::after,
+.is-skeleton-leaving .card-count-group::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 13px;
+  border-radius: 999px;
+  background: #E5D9C7;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
+}
+
+.is-skeleton-loading .sk-sample-card .card-count-group::after,
+.is-skeleton-leaving .sk-sample-card .card-count-group::after {
+  display: none !important;
+}
+
+/* Hàng tên gọn 1 thanh mảnh bên trái thẻ MKT/SP */
+.is-skeleton-loading #contentBox .card-title-group,
+.is-skeleton-leaving #contentBox .card-title-group {
+  position: relative;
+}
+
 .is-skeleton-loading #contentBox .card-name,
-.is-skeleton-loading #contentBox .rank-pill {
+.is-skeleton-leaving #contentBox .card-name {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.is-skeleton-loading #contentBox .card-title-group::after,
+.is-skeleton-leaving #contentBox .card-title-group::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 132px;
+  max-width: 75%;
+  height: 13px;
+  border-radius: 999px;
+  background: #E5D9C7;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
+}
+
+.is-skeleton-loading #contentBox .sk-sample-card .card-title-group::after,
+.is-skeleton-leaving #contentBox .sk-sample-card .card-title-group::after {
+  display: none !important;
+}
+
+/* 4 cột DS, CP, CP/ĐƠN, CP/DS: thanh mảnh căn giữa từng cột, khoảng cách thoáng sạch */
+.is-skeleton-loading .metric-value,
+.is-skeleton-leaving .metric-value,
+.is-skeleton-loading .cpds-pill,
+.is-skeleton-leaving .cpds-pill,
+.is-skeleton-loading .export-cp-kpi-val,
+.is-skeleton-leaving .export-cp-kpi-val,
+.is-skeleton-loading .cr-rate-pill,
+.is-skeleton-leaving .cr-rate-pill {
+  position: relative !important;
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   border-color: transparent !important;
-  background: #E5D9C7 !important;
-  box-shadow: none !important;
-  border-radius: 999px !important;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  animation: softPulse 1.6s ease-in-out infinite !important;
-}
-
-.is-skeleton-loading .sk-sample-card .metric-value {
   background: transparent !important;
-  border-color: transparent !important;
   box-shadow: none !important;
-  animation: none !important;
 }
 
-.is-skeleton-loading .metric-value {
-  justify-self: center;
-  align-self: center;
-  width: 66%;
-  max-width: 82px;
-  min-width: 52px;
-  height: 14px;
-  min-height: 14px;
+.is-skeleton-loading .metric-value:not(:has(.cpds-pill))::after,
+.is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(62%, 86px);
+  height: 12px;
+  border-radius: 999px;
+  background: #E5D9C7;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
 }
 
-.is-skeleton-loading .metric-value:has(.cpds-pill) {
-  width: auto !important;
-  max-width: none !important;
-  min-width: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  animation: none !important;
+.is-skeleton-loading .sk-sample-card .metric-value::after,
+.is-skeleton-leaving .sk-sample-card .metric-value::after {
+  display: none !important;
 }
 
-.is-skeleton-loading .cpds-pill {
-  min-width: 48px;
-  height: 16px;
-  min-height: 16px;
+.is-skeleton-loading .cpds-pill::after,
+.is-skeleton-leaving .cpds-pill::after,
+.is-skeleton-loading .cr-rate-pill::after,
+.is-skeleton-leaving .cr-rate-pill::after,
+.is-skeleton-loading .export-cp-kpi-val::after,
+.is-skeleton-leaving .export-cp-kpi-val::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 13px;
+  border-radius: 999px;
+  background: #E5D9C7;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
 }
 
-.is-skeleton-loading .cr-rate-pill {
-  min-width: 52px;
-  height: 18px;
-  min-height: 18px;
+/* Pha biến mất mờ dần (.is-skeleton-leaving) & Pha hiện số mới (.is-skeleton-revealed) */
+.is-skeleton-leaving .sk-pill,
+.is-skeleton-leaving .card-count-group::after,
+.is-skeleton-leaving #contentBox .card-title-group::after,
+.is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after,
+.is-skeleton-leaving .cpds-pill::after,
+.is-skeleton-leaving .cr-rate-pill::after,
+.is-skeleton-leaving .export-cp-kpi-val::after,
+.od-table-wrapper.is-skeleton-leaving .od-table tbody td::after,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody td::after,
+#orderDetailCard:has(#odTableWrapper.is-skeleton-leaving) #odFooterSummary::after,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary::after,
+.export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
+  animation: softPulseOut 220ms ease-out forwards !important;
 }
 
-.is-skeleton-loading .card-count-val {
-  min-width: 38px;
-  height: 16px;
-  min-height: 16px;
-  margin-right: 4px;
+.is-skeleton-revealed .metric-value,
+.is-skeleton-revealed .card-count-group,
+.is-skeleton-revealed .cr-rate-pill,
+.is-skeleton-revealed .export-cp-kpi-val,
+.is-skeleton-revealed #contentBox .card-title-group,
+.od-table-wrapper.is-skeleton-revealed .od-table tbody td,
+#mcTableWrapper.is-skeleton-revealed #mcTableBody td {
+  animation: cozyNumReveal 240ms ease-out both;
 }
 
-.is-skeleton-loading .card-camp-hint,
-.is-skeleton-loading .card-return-rate-hint,
-.is-skeleton-loading .sp-cr-pill,
-.is-skeleton-loading .card-sp-closing-hint {
-  min-width: 50px;
-  height: 15px;
-  min-height: 15px;
+[data-theme="dark"] .is-skeleton-loading #contentBox .cozy-card,
+[data-theme="dark"] .is-skeleton-leaving #contentBox .cozy-card,
+[data-theme="dark"] .is-skeleton-loading #badgeHolder .cozy-card,
+[data-theme="dark"] .is-skeleton-leaving #badgeHolder .cozy-card {
+  background: linear-gradient(180deg, #2C201A 0%, #241A15 100%) !important;
+  border-color: var(--border-soft) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24) !important;
 }
 
-.is-skeleton-loading #contentBox .rank-pill {
-  min-width: 30px;
-  height: 16px;
-  min-height: 16px;
+[data-theme="dark"] .is-skeleton-loading .card-count-group::after,
+[data-theme="dark"] .is-skeleton-leaving .card-count-group::after,
+[data-theme="dark"] .is-skeleton-loading #contentBox .card-title-group::after,
+[data-theme="dark"] .is-skeleton-leaving #contentBox .card-title-group::after,
+[data-theme="dark"] .is-skeleton-loading .metric-value:not(:has(.cpds-pill))::after,
+[data-theme="dark"] .is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after,
+[data-theme="dark"] .is-skeleton-loading .cpds-pill::after,
+[data-theme="dark"] .is-skeleton-leaving .cpds-pill::after,
+[data-theme="dark"] .is-skeleton-loading .cr-rate-pill::after,
+[data-theme="dark"] .is-skeleton-leaving .cr-rate-pill::after,
+[data-theme="dark"] .is-skeleton-loading .export-cp-kpi-val::after,
+[data-theme="dark"] .is-skeleton-leaving .export-cp-kpi-val::after {
+  background: #3A312B;
 }
 
-.is-skeleton-loading #contentBox .card-name {
-  min-width: 112px;
-  max-width: 150px;
-  height: 15px;
-  min-height: 15px;
-}
-
-.is-skeleton-loading #contentBox .card-share-bar-track,
-.is-skeleton-loading #contentBox .card-share-bar-fill {
-  opacity: 0 !important;
-}
-
-/* Modal tables / containers khi .is-skeleton-loading: giữ hàng gọn đều 38px, thanh mảnh 10px sạch sẽ */
-.od-table-wrapper.is-skeleton-loading,
-#mcTableWrapper.is-skeleton-loading {
-  overflow: hidden !important;
-}
-
-.od-table-wrapper.is-skeleton-loading tbody tr:nth-child(n+11),
-#mcTableWrapper.is-skeleton-loading tbody tr:nth-child(n+11) {
-  display: none;
-}
-
-.od-table-wrapper.is-skeleton-loading .od-table tbody tr,
-#mcTableWrapper.is-skeleton-loading #mcTableBody tr {
-  height: 38px !important;
-}
-
+/* Modal tables / containers khi .is-skeleton-loading & .is-skeleton-leaving */
 .od-table-wrapper.is-skeleton-loading .od-table tbody td,
-#mcTableWrapper.is-skeleton-loading #mcTableBody td {
-  height: 38px !important;
-  min-height: 38px !important;
-  max-height: 38px !important;
-  padding: 0 10px !important;
-  font-size: 0 !important;
-  line-height: 0 !important;
+.od-table-wrapper.is-skeleton-leaving .od-table tbody td,
+#mcTableWrapper.is-skeleton-loading #mcTableBody td,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody td {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   position: relative;
-  vertical-align: middle !important;
-  overflow: hidden !important;
 }
 
 .od-table-wrapper.is-skeleton-loading .od-table tbody td *,
-#mcTableWrapper.is-skeleton-loading #mcTableBody td * {
-  opacity: 0 !important;
+.od-table-wrapper.is-skeleton-leaving .od-table tbody td *,
+#mcTableWrapper.is-skeleton-loading #mcTableBody td *,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody td * {
+  visibility: hidden !important;
 }
 
 .od-table-wrapper.is-skeleton-loading .od-table tbody td::after,
-#mcTableWrapper.is-skeleton-loading #mcTableBody td::after {
+.od-table-wrapper.is-skeleton-leaving .od-table tbody td::after,
+#mcTableWrapper.is-skeleton-loading #mcTableBody td::after,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody td::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -9546,57 +9709,83 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   border-radius: 999px;
   pointer-events: none;
   background: #E5D9C7;
-  animation: softPulse 1.6s ease-in-out infinite;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
 }
 
 .od-table-wrapper.is-skeleton-loading .od-table tbody tr:nth-child(even) td::after,
-#mcTableWrapper.is-skeleton-loading #mcTableBody tr:nth-child(even) td::after {
+.od-table-wrapper.is-skeleton-leaving .od-table tbody tr:nth-child(even) td::after,
+#mcTableWrapper.is-skeleton-loading #mcTableBody tr:nth-child(even) td::after,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody tr:nth-child(even) td::after {
   right: 24%;
 }
 
 .od-table-wrapper.is-skeleton-loading .od-table tbody tr:nth-child(3n) td::after,
-#mcTableWrapper.is-skeleton-loading #mcTableBody tr:nth-child(3n) td::after {
+.od-table-wrapper.is-skeleton-leaving .od-table tbody tr:nth-child(3n) td::after,
+#mcTableWrapper.is-skeleton-loading #mcTableBody tr:nth-child(3n) td::after,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody tr:nth-child(3n) td::after {
   right: 16%;
 }
 
 .od-table-wrapper.is-skeleton-loading .od-table tbody td:first-child::after,
-#mcTableWrapper.is-skeleton-loading #mcTableBody td:first-child::after {
+.od-table-wrapper.is-skeleton-leaving .od-table tbody td:first-child::after,
+#mcTableWrapper.is-skeleton-loading #mcTableBody td:first-child::after,
+#mcTableWrapper.is-skeleton-leaving #mcTableBody td:first-child::after {
   left: 8px;
   right: 8px;
 }
 
-/* Ẩn tổng doanh số/số đơn ở chân modal khi bảng đang tải Skeleton */
+/* Ẩn tổng doanh số/số đơn ở chân modal giữ nguyên hộp gốc, không đổi layout */
 #orderDetailCard:has(#odTableWrapper.is-skeleton-loading) #odFooterSummary,
-#mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary {
-  display: inline-block;
-  width: 210px;
-  height: 13px;
-  border-radius: 999px;
+#orderDetailCard:has(#odTableWrapper.is-skeleton-leaving) #odFooterSummary,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary {
+  position: relative;
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
-  background: #E5D9C7;
-  animation: softPulse 1.6s ease-in-out infinite;
 }
 
-[data-theme="dark"] #orderDetailCard:has(#odTableWrapper.is-skeleton-loading) #odFooterSummary,
-[data-theme="dark"] #mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary {
+#orderDetailCard:has(#odTableWrapper.is-skeleton-loading) #odFooterSummary::after,
+#orderDetailCard:has(#odTableWrapper.is-skeleton-leaving) #odFooterSummary::after,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary::after,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 200px;
+  height: 12px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #E5D9C7;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
+}
+
+[data-theme="dark"] #orderDetailCard:has(#odTableWrapper.is-skeleton-loading) #odFooterSummary::after,
+[data-theme="dark"] #orderDetailCard:has(#odTableWrapper.is-skeleton-leaving) #odFooterSummary::after,
+[data-theme="dark"] #mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary::after,
+[data-theme="dark"] #mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary::after {
   background: #3A312B;
 }
 
 /* Modal Lên đơn & Update trạng thái đơn khi đang tải Skeleton */
 .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row > *,
-.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item > * {
-  opacity: 0 !important;
+.export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row > *,
+.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item > *,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item > * {
+  visibility: hidden !important;
 }
 
 .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row,
-.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item {
+.export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row,
+.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item {
   position: relative;
-  min-height: 36px;
 }
 
 .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row::after,
-.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after {
+.export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
+.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -9607,68 +9796,58 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   border-radius: 999px;
   pointer-events: none;
   background: #E5D9C7;
-  animation: softPulse 1.6s ease-in-out infinite;
+  animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
 }
 
 [data-theme="dark"] .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row::after,
-[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after {
+[data-theme="dark"] .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
+[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after,
+[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
   background: #3A312B;
 }
 
-[data-theme="dark"] .is-skeleton-loading .metric-value,
-[data-theme="dark"] .is-skeleton-loading .card-count-val,
-[data-theme="dark"] .is-skeleton-loading .cpds-pill,
-[data-theme="dark"] .is-skeleton-loading .card-camp-hint,
-[data-theme="dark"] .is-skeleton-loading .card-return-rate-hint,
-[data-theme="dark"] .is-skeleton-loading .sp-cr-pill,
-[data-theme="dark"] .is-skeleton-loading .card-sp-closing-hint,
-[data-theme="dark"] .is-skeleton-loading .export-cp-kpi-val,
-[data-theme="dark"] .is-skeleton-loading .cr-rate-pill,
-[data-theme="dark"] .is-skeleton-loading #contentBox .card-name,
-[data-theme="dark"] .is-skeleton-loading #contentBox .rank-pill {
-  background: #3A312B !important;
-  box-shadow: none !important;
-}
-
-[data-theme="dark"] .is-skeleton-loading .sk-sample-card .metric-value,
-[data-theme="dark"] .is-skeleton-loading .metric-value:has(.cpds-pill) {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  animation: none !important;
-}
-
 [data-theme="dark"] .od-table-wrapper.is-skeleton-loading .od-table tbody td::after,
-[data-theme="dark"] #mcTableWrapper.is-skeleton-loading #mcTableBody td::after {
+[data-theme="dark"] .od-table-wrapper.is-skeleton-leaving .od-table tbody td::after,
+[data-theme="dark"] #mcTableWrapper.is-skeleton-loading #mcTableBody td::after,
+[data-theme="dark"] #mcTableWrapper.is-skeleton-leaving #mcTableBody td::after {
   background: #3A312B;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cozy-ring-spinner,
   .sk-pill,
-  .is-skeleton-loading .metric-value,
-  .is-skeleton-loading .card-count-val,
-  .is-skeleton-loading .cpds-pill,
-  .is-skeleton-loading .card-camp-hint,
-  .is-skeleton-loading .card-return-rate-hint,
-  .is-skeleton-loading .sp-cr-pill,
-  .is-skeleton-loading .card-sp-closing-hint,
-  .is-skeleton-loading .export-cp-kpi-val,
-  .is-skeleton-loading .cr-rate-pill,
-  .is-skeleton-loading #contentBox .card-name,
-  .is-skeleton-loading #contentBox .rank-pill,
+  .is-skeleton-loading .card-count-group::after,
+  .is-skeleton-leaving .card-count-group::after,
+  .is-skeleton-loading #contentBox .card-title-group::after,
+  .is-skeleton-leaving #contentBox .card-title-group::after,
+  .is-skeleton-loading .metric-value:not(:has(.cpds-pill))::after,
+  .is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after,
+  .is-skeleton-loading .cpds-pill::after,
+  .is-skeleton-leaving .cpds-pill::after,
+  .is-skeleton-loading .cr-rate-pill::after,
+  .is-skeleton-leaving .cr-rate-pill::after,
+  .is-skeleton-loading .export-cp-kpi-val::after,
+  .is-skeleton-leaving .export-cp-kpi-val::after,
   .od-table-wrapper.is-skeleton-loading .od-table tbody td::after,
+  .od-table-wrapper.is-skeleton-leaving .od-table tbody td::after,
   #mcTableWrapper.is-skeleton-loading #mcTableBody td::after,
-  #orderDetailCard:has(#odTableWrapper.is-skeleton-loading) #odFooterSummary,
-  #mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary,
+  #mcTableWrapper.is-skeleton-leaving #mcTableBody td::after,
+  #orderDetailCard:has(#odTableWrapper.is-skeleton-loading) #odFooterSummary::after,
+  #orderDetailCard:has(#odTableWrapper.is-skeleton-leaving) #odFooterSummary::after,
+  #mktCampCard:has(#mcTableWrapper.is-skeleton-loading) #mcFooterSummary::after,
+  #mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary::after,
   .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row::after,
+  .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
   .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after,
+  .vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after,
+  .is-skeleton-revealed .metric-value,
+  .is-skeleton-revealed .card-count-group,
+  .is-skeleton-revealed .cr-rate-pill,
+  .is-skeleton-revealed .export-cp-kpi-val,
+  .is-skeleton-revealed #contentBox .card-title-group,
+  .od-table-wrapper.is-skeleton-revealed .od-table tbody td,
+  #mcTableWrapper.is-skeleton-revealed #mcTableBody td,
   .spinning {
     animation: none !important;
-  }
-
-  .cozy-ring-inline {
-    transition: none !important;
   }
 }
 
@@ -11689,6 +11868,13 @@ html.is-mobile-pwa .date-control-frame .rounded-btn {
   font-size: 12px !important;
   border-radius: 10px !important;
   white-space: nowrap !important;
+}
+
+html.is-mobile-pwa #btnRefresh {
+  width: 98px !important;
+  min-width: 98px !important;
+  max-width: 98px !important;
+  padding: 0 8px !important;
 }
 
 html.is-mobile-pwa .col-header-right-actions:not(:has(button:not(.hidden))) {
