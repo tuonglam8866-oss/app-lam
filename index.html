@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.734" />
+  <link rel="stylesheet" href="styles.css?v=8.6.735" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -444,7 +444,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.734</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.735</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1303,6 +1303,82 @@
           <div class="pwa-gate-copy-status" id="pwaGateCopyStatus" aria-live="polite"></div>
         </div>
       </div>
+
+      <div class="pwa-gate-Showcase" id="pwaGateShowcase">
+        <div class="pwa-gate-info-tabs" id="pwaGateInfoTabs" role="tablist" aria-label="Thông tin ứng dụng">
+          <button type="button" class="pwa-gate-info-tab active" data-info-tab="features" role="tab" aria-selected="true">✨ Tính năng nổi bật</button>
+          <button type="button" class="pwa-gate-info-tab" data-info-tab="guide" role="tab" aria-selected="false">📖 Hướng dẫn sử dụng</button>
+        </div>
+
+        <div class="pwa-gate-info-panel" id="pwaGatePanelFeatures" data-info-panel="features">
+          <div class="pwa-gate-feat-grid">
+            <div class="pwa-gate-feat-item">
+              <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico">📊</span><strong>Đơn &amp; Doanh số Realtime</strong></div>
+              <p>Tự quét đơn mới mỗi 3 giây, thống kê theo MKT, Sale, Sản phẩm, Tỉ lệ chốt Landing &amp; Thời gian gọi TB.</p>
+            </div>
+            <div class="pwa-gate-feat-item">
+              <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico">🔔</span><strong>Báo nổ đơn đa thiết bị</strong></div>
+              <p>Win/Mac đọc giọng nói, hiện popup góc màn hình &amp; pháo hoa; iPhone/Android nhận Web Push khi tắt màn hình.</p>
+            </div>
+            <div class="pwa-gate-feat-item">
+              <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico">🚚</span><strong>Lên đơn VTP &amp; J&amp;T hàng loạt</strong></div>
+              <p>Gom đơn theo SĐT/ngày, tự quy đổi địa chỉ sáp nhập 2025 (2 cấp → 3 cấp) bằng AI bản đồ &amp; tự ghi MVĐ về Sheet.</p>
+            </div>
+            <div class="pwa-gate-feat-item">
+              <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico">🔄</span><strong>Update trạng thái &amp; COD</strong></div>
+              <p>Quét trạng thái thực tế từ Viettel Post / J&amp;T (Đã giao, Đang giao, Chờ hoàn, Hoàn) và tự điền tiền COD về bảng.</p>
+            </div>
+            <div class="pwa-gate-feat-item">
+              <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico">🔎</span><strong>Lọc đơn &amp; Xuất Excel 1 chạm</strong></div>
+              <p>Tra cứu toàn bộ đơn từ Cột A → P, lọc nhanh đơn chưa MVĐ, trùng MKT, lỗi Landing, đơn hoàn &amp; xuất file Excel.</p>
+            </div>
+            <div class="pwa-gate-feat-item">
+              <div class="pwa-gate-feat-head"><span class="pwa-gate-feat-ico">⚡</span><strong>Tự động cập nhật (OTA)</strong></div>
+              <p>Chỉ cần mở app trên Windows, macOS, iOS hoặc Android là tự đồng bộ phiên bản mới nhất, hỗ trợ Sáng/Tối.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pwa-gate-info-panel hidden" id="pwaGatePanelGuide" data-info-panel="guide">
+          <div class="pwa-gate-steps pwa-gate-guide-list">
+            <div class="pwa-gate-step">
+              <span class="pwa-gate-step-icon tone-warm" aria-hidden="true">1</span>
+              <div class="pwa-gate-step-body">
+                <div class="pwa-gate-step-title">Cài đặt &amp; mở khóa ứng dụng</div>
+                <div class="pwa-gate-step-sub">Chọn đúng tab <strong>Windows / macOS / iOS / Android</strong> ở trên để cài. Lần đầu mở app nhập mật khẩu nội bộ để vào bảng điều khiển.</div>
+              </div>
+            </div>
+            <div class="pwa-gate-step">
+              <span class="pwa-gate-step-icon tone-blue" aria-hidden="true">2</span>
+              <div class="pwa-gate-step-body">
+                <div class="pwa-gate-step-title">Xem báo cáo, lọc đơn &amp; xuất Excel</div>
+                <div class="pwa-gate-step-sub">Chọn khoảng ngày ở góc trên (<em>Hôm nay / Hôm qua / Tháng này</em>). Bấm trực tiếp vào thẻ <strong>MKT / Sản phẩm</strong> hoặc nút <strong>Lọc đơn</strong> để xem chi tiết &amp; xuất Excel.</div>
+              </div>
+            </div>
+            <div class="pwa-gate-step">
+              <span class="pwa-gate-step-icon tone-green" aria-hidden="true">3</span>
+              <div class="pwa-gate-step-body">
+                <div class="pwa-gate-step-title">Đăng nhập VTP / J&amp;T trong ⚙ Cài đặt (Win/Mac)</div>
+                <div class="pwa-gate-step-sub">Vào <strong>⚙ Cài đặt → Đăng nhập VTP / Đăng nhập J&amp;T</strong> 1 lần đầu, app tự lưu phiên kết nối an toàn để lên đơn và quét trạng thái.</div>
+              </div>
+            </div>
+            <div class="pwa-gate-step">
+              <span class="pwa-gate-step-icon tone-warm" aria-hidden="true">4</span>
+              <div class="pwa-gate-step-body">
+                <div class="pwa-gate-step-title">Lên đơn hàng loạt &amp; Sửa địa chỉ 2025</div>
+                <div class="pwa-gate-step-sub">Bấm <strong>Lên đơn</strong> → nếu có đơn ở mục <em>Cần kiểm tra</em> (địa chỉ sáp nhập 2 cấp), bấm <strong>✨ AI sửa địa chỉ chuẩn</strong> rồi bấm <strong>Đẩy đơn</strong>.</div>
+              </div>
+            </div>
+            <div class="pwa-gate-step">
+              <span class="pwa-gate-step-icon tone-blue" aria-hidden="true">5</span>
+              <div class="pwa-gate-step-body">
+                <div class="pwa-gate-step-title">Đồng bộ trạng thái &amp; Bật thông báo nổ đơn</div>
+                <div class="pwa-gate-step-sub">Bấm <strong>Update trạng thái đơn</strong> để kéo trạng thái giao/hoàn/COD về Sheet. Bật <strong>Thông báo đẩy</strong> (điện thoại) hoặc <strong>Giọng nói / Popup</strong> (PC) trong Cài đặt.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1334,6 +1410,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.734" defer></script>
+  <script src="app.js?v=8.6.735" defer></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.734";
+const APP_FRONTEND_VERSION = "8.6.735";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10743,7 +10743,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.734";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.735";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -11002,6 +11002,24 @@ function init_pwa_install_gate() {
       if (targetPlat && targetPlat !== activePlatform) {
         renderPlatformView(targetPlat);
       }
+    });
+  }
+
+  const infoTabsEl = document.getElementById("pwaGateInfoTabs");
+  if (infoTabsEl) {
+    infoTabsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".pwa-gate-info-tab[data-info-tab]");
+      if (!btn) return;
+      const targetTab = btn.getAttribute("data-info-tab");
+      infoTabsEl.querySelectorAll(".pwa-gate-info-tab").forEach((el) => {
+        const isAct = el.getAttribute("data-info-tab") === targetTab;
+        el.classList.toggle("active", isAct);
+        el.setAttribute("aria-selected", isAct ? "true" : "false");
+      });
+      const featPanel = document.getElementById("pwaGatePanelFeatures");
+      const guidePanel = document.getElementById("pwaGatePanelGuide");
+      if (featPanel) featPanel.classList.toggle("hidden", targetTab !== "features");
+      if (guidePanel) guidePanel.classList.toggle("hidden", targetTab !== "guide");
     });
   }
 
