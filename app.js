@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.745";
+const APP_FRONTEND_VERSION = "8.6.752";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9503,6 +9503,7 @@ async function tai_va_cap_nhat_theo_ngay(
     document.getElementById("contentBox")?.classList.toggle("is-data-reloading", active);
     document.getElementById("closingRateCard")?.classList.toggle("is-data-reloading", active);
     document.getElementById("avgCallTimeCard")?.classList.toggle("is-data-reloading", active);
+    document.getElementById("morningSunOverlay")?.classList.toggle("is-active", active);
   };
 
   // Dùng hiệu ứng dải sáng nhẹ thay cho bảng overlay che toàn màn hình
@@ -10777,7 +10778,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.745";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.752";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -20104,8 +20105,12 @@ function map_vtp_status_to_sheet_tag(vtpRec, sheetTotalQty) {
   if (noteNorm.includes("den bu")) return "XỬ LÝ ĐỀN BÙ";
   if (st < 0) return "ĐƠN NHÁP";
   if (st === 501) {
+    const codVal = Math.max(0, Math.round(Number(vtpRec.moneyCollection) || 0));
     if (isPartialOrReturnNote) {
-      return effQty <= 1 ? "ĐÃ HOÀN" : "GIAO 1 PHẦN";
+      if (effQty <= 1) {
+        return codVal > 50000 ? "GIAO THÀNH CÔNG" : "ĐÃ HOÀN";
+      }
+      return "GIAO 1 PHẦN";
     }
     return "GIAO THÀNH CÔNG";
   }
@@ -20350,7 +20355,7 @@ function get_vtp_sync_category(tag) {
   return "shipping";
 }
 
-const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v7";
+const STORAGE_KEY_CARRIER_VERIFIED = "applam_carrier_verified_v8";
 const FINAL_CARRIER_SYNC_NORM = new Set([
   "GIAO THANH CONG",
   "DA HOAN",
@@ -20436,13 +20441,15 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     );
 
     const expectedGia = Number(entry.activeGiaBan > 0 ? entry.activeGiaBan : entry.totalGiaBan) || 0;
+    const allReturnOrCancel = statuses.length > 0 && statuses.every((st) => CARRIER_RETURN_CANCEL_NORM.has(st));
     const codLooksValidOnSheet = Boolean(
       allFinalOnSheet &&
         !mustFixIssue &&
         sheetCodThu > 0 &&
-        (statuses.every((st) => st === "DA HOAN") ||
-          expectedGia <= 0 ||
-          sheetCodThu >= expectedGia - Math.max(200000, Math.round(expectedGia * 0.2)))
+        ((allReturnOrCancel && sheetCodThu <= 50000 && !entry.hasIncompleteHangHoa) ||
+          (!allReturnOrCancel &&
+            (expectedGia <= 0 ||
+              sheetCodThu >= expectedGia - Math.max(200000, Math.round(expectedGia * 0.2)))))
     );
 
     let verifiedClean = hangHoaDoneOnSheet || codLooksValidOnSheet;
@@ -21057,6 +21064,9 @@ function accumulate_mvd_sheet_row(entry, o, stNorm) {
   if (isRetRow) {
     entry.hasReturnRow = true;
     if (rowCodThu > 0) entry.hasReturnRowWithCod = true;
+    if (rowCodThu > 50000 || ((stNorm === "DA HOAN" || stNorm === "KY NHAN CHUYEN HOAN") && hhNorm !== "DA HOAN")) {
+      entry.needStatusRemap = true;
+    }
   } else {
     entry.hasNonReturnRow = true;
     entry.activeRowCount = (entry.activeRowCount || 0) + 1;
@@ -21204,7 +21214,16 @@ async function scan_combined_status_sync_modal() {
     const mvdMap = new Map();
     for (const o of allOrders) {
       const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
-      if (ymd && ymd < cutoffYmd) continue;
+      const stNormPre = normSt(o.trang_thai);
+      const rowGiaPre = Math.max(0, Math.round(Number(o.gia_ban) || 0));
+      const rowCodPre = Math.max(0, Math.round(Number(o.cod_thu_ve) || 0));
+      const isCkPre = Boolean(o.is_ck_full || la_don_chuyen_khoan_full_text(o.ghi_chu));
+      const isDeliveredMissingCod =
+        (stNormPre === "GIAO THANH CONG" || stNormPre === "GIAO 1 PHAN") &&
+        !isCkPre &&
+        rowGiaPre > 0 &&
+        rowCodPre <= 0;
+      if (ymd && ymd < effCutoffYmd && !isDeliveredMissingCod) continue;
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
       const mvdKey = rawMvd.toUpperCase();
@@ -21457,7 +21476,16 @@ async function scan_jnt_status_sync_modal() {
     const mvdMap = new Map();
     for (const o of allOrders) {
       const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
-      if (ymd && ymd < cutoffYmd) continue;
+      const stNormPre = normSt(o.trang_thai);
+      const rowGiaPre = Math.max(0, Math.round(Number(o.gia_ban) || 0));
+      const rowCodPre = Math.max(0, Math.round(Number(o.cod_thu_ve) || 0));
+      const isCkPre = Boolean(o.is_ck_full || la_don_chuyen_khoan_full_text(o.ghi_chu));
+      const isDeliveredMissingCod =
+        (stNormPre === "GIAO THANH CONG" || stNormPre === "GIAO 1 PHAN") &&
+        !isCkPre &&
+        rowGiaPre > 0 &&
+        rowCodPre <= 0;
+      if (ymd && ymd < effCutoffYmd && !isDeliveredMissingCod) continue;
 
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!is_jnt_mvd(rawMvd)) continue;

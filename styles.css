@@ -9269,7 +9269,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   color: #FFFDF9;
 }
 
-/* Hiệu ứng Ánh sáng lướt dịu nhẹ (Chill Cozy Shimmer - 60fps thuần GPU) khi tải lại / quét lại */
+/* Hiệu ứng 1 dải ánh nắng ban mai duy nhất lướt toàn app (60fps thuần GPU, 0 lag) */
 @keyframes applamShimmerSweep {
   0% {
     transform: translate3d(-120%, 0, 0);
@@ -9277,6 +9277,61 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   100% {
     transform: translate3d(120%, 0, 0);
   }
+}
+
+.morning-sun-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 280ms;
+}
+
+.morning-sun-overlay.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+
+.morning-sun-beam {
+  position: absolute;
+  top: -15vh;
+  left: -20vw;
+  width: 140vw;
+  height: 130vh;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    112deg,
+    rgba(255, 210, 178, 0) 14%,
+    rgba(255, 216, 178, 0.16) 30%,
+    rgba(255, 234, 176, 0.28) 42%,
+    rgba(255, 250, 228, 0.48) 50%,
+    rgba(255, 228, 188, 0.26) 58%,
+    rgba(255, 208, 180, 0.14) 70%,
+    rgba(255, 206, 176, 0) 86%
+  );
+  will-change: transform;
+  animation: applamShimmerSweep 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation-play-state: paused;
+}
+
+.morning-sun-overlay.is-active .morning-sun-beam {
+  animation-play-state: running;
+}
+
+[data-theme="dark"] .morning-sun-beam {
+  background: linear-gradient(
+    112deg,
+    rgba(255, 198, 152, 0) 14%,
+    rgba(255, 206, 158, 0.06) 32%,
+    rgba(255, 232, 186, 0.15) 50%,
+    rgba(255, 202, 162, 0.06) 68%,
+    rgba(255, 196, 152, 0) 86%
+  );
 }
 
 .badge-holder,
@@ -9290,9 +9345,14 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .is-data-reloading {
-  opacity: 0.94 !important;
+  opacity: 0.96 !important;
   pointer-events: none;
   user-select: none;
+}
+
+.od-table-wrapper.is-data-reloading,
+.export-ship-v2-body.is-data-reloading,
+.vtp-sync-hgrid.is-data-reloading {
   overflow: hidden !important;
 }
 
@@ -9300,7 +9360,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   clip-path: inset(0 round 0 0 18px 18px);
 }
 
-/* Ẩn toàn bộ số liệu cũ & thay bằng thanh loading bo tròn đồng bộ dải sáng (thuần GPU, 0 lag) */
+/* Ẩn toàn bộ số liệu cũ & thay bằng thanh loading bo tròn (thuần GPU, 0 lag) */
 .is-data-reloading .metric-value,
 .is-data-reloading .card-count-val,
 .is-data-reloading .cpds-pill,
@@ -9388,7 +9448,10 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   box-shadow: none !important;
 }
 
-.is-data-reloading::after {
+/* Riêng các modal (Lọc đơn / Lên đơn / Update trạng thái) giữ dải nắng nhẹ cục bộ bên trong modal */
+.od-table-wrapper.is-data-reloading::after,
+.export-ship-v2-body.is-data-reloading::after,
+.vtp-sync-hgrid.is-data-reloading::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -9397,76 +9460,26 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   pointer-events: none;
   background: linear-gradient(
     112deg,
-    rgba(255, 206, 134, 0) 10%,
-    rgba(255, 214, 146, 0.13) 28%,
-    rgba(255, 232, 178, 0.25) 42%,
-    rgba(255, 245, 218, 0.4) 50%,
-    rgba(255, 228, 170, 0.24) 58%,
-    rgba(255, 208, 138, 0.12) 72%,
-    rgba(255, 196, 120, 0) 90%
+    rgba(255, 210, 178, 0) 14%,
+    rgba(255, 216, 178, 0.14) 32%,
+    rgba(255, 250, 228, 0.36) 50%,
+    rgba(255, 208, 180, 0.14) 68%,
+    rgba(255, 206, 176, 0) 86%
   );
   will-change: transform;
-  animation: applamShimmerSweep 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.4s infinite;
+  animation: applamShimmerSweep 3.4s cubic-bezier(0.37, 0, 0.63, 1) -0.4s infinite;
 }
 
-[data-theme="dark"] .is-data-reloading::after {
+[data-theme="dark"] .od-table-wrapper.is-data-reloading::after,
+[data-theme="dark"] .export-ship-v2-body.is-data-reloading::after,
+[data-theme="dark"] .vtp-sync-hgrid.is-data-reloading::after {
   background: linear-gradient(
     112deg,
-    rgba(255, 190, 112, 0) 10%,
-    rgba(255, 198, 124, 0.05) 30%,
-    rgba(255, 220, 160, 0.13) 50%,
-    rgba(255, 198, 124, 0.05) 70%,
-    rgba(255, 190, 112, 0) 90%
-  );
-}
-
-/* Trên Mobile PWA: không phủ 1 dải dài đè cắt ngang cột, mà lướt mượt trên từng thẻ .cozy-card giống hệt máy tính & không lỗi cắt GPU trên iPhone */
-html.is-mobile-pwa .badge-holder.is-data-reloading,
-html.is-mobile-pwa #contentBox.is-data-reloading {
-  opacity: 0.84 !important;
-  overflow: visible !important;
-}
-
-html.is-mobile-pwa .badge-holder.is-data-reloading::after,
-html.is-mobile-pwa #contentBox.is-data-reloading::after {
-  display: none !important;
-  animation: none !important;
-}
-
-html.is-mobile-pwa .is-data-reloading .cozy-card {
-  position: relative;
-  overflow: hidden !important;
-}
-
-html.is-mobile-pwa .is-data-reloading .cozy-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(
-    112deg,
-    rgba(255, 206, 134, 0) 10%,
-    rgba(255, 214, 146, 0.13) 28%,
-    rgba(255, 232, 178, 0.25) 42%,
-    rgba(255, 245, 218, 0.4) 50%,
-    rgba(255, 228, 170, 0.24) 58%,
-    rgba(255, 208, 138, 0.12) 72%,
-    rgba(255, 196, 120, 0) 90%
-  );
-  will-change: transform;
-  animation: applamShimmerSweep 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-html.is-mobile-pwa[data-theme="dark"] .is-data-reloading .cozy-card::after {
-  background: linear-gradient(
-    112deg,
-    rgba(255, 190, 112, 0) 10%,
-    rgba(255, 198, 124, 0.05) 30%,
-    rgba(255, 220, 160, 0.13) 50%,
-    rgba(255, 198, 124, 0.05) 70%,
-    rgba(255, 190, 112, 0) 90%
+    rgba(255, 198, 152, 0) 14%,
+    rgba(255, 206, 158, 0.05) 32%,
+    rgba(255, 232, 186, 0.13) 50%,
+    rgba(255, 202, 162, 0.05) 68%,
+    rgba(255, 196, 152, 0) 86%
   );
 }
 
