@@ -9146,6 +9146,129 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   color: #F5E6D3 !important;
 }
 
+/* ==================== BỘ LỌC SALE TRONG MODAL LÊN ĐƠN (v8.6.740) ==================== */
+.exp-ship-sale-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 13px;
+  background: #FAF4EC;
+  border: 1px solid #E4D3C0;
+  flex-wrap: wrap;
+}
+
+.exp-ship-sale-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--choco-muted, #7A5E4C);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.exp-ship-sale-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.exp-ship-sale-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #D9C4AE;
+  background: #FFFDF9;
+  color: #4E2F1D;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.exp-ship-sale-chip:hover {
+  background: #F4E9DA;
+  border-color: #B48D6D;
+}
+
+.exp-ship-sale-chip.is-active {
+  background: linear-gradient(135deg, #6E4730 0%, #4A2B18 100%);
+  color: #FFFDF9;
+  border-color: #3D2314;
+  box-shadow: 0 2px 6px rgba(74, 43, 24, 0.22);
+}
+
+.exp-ship-sale-chip-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(110, 71, 48, 0.11);
+  color: #6B442C;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.exp-ship-sale-chip.is-active .exp-ship-sale-chip-cnt {
+  background: rgba(255, 253, 249, 0.22);
+  color: #FFFDF9;
+}
+
+.exp-ship-sale-empty {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--choco-muted, #7A5E4C);
+}
+
+[data-theme="dark"] .exp-ship-sale-bar {
+  background: #231A14;
+  border-color: #4B382C;
+}
+
+[data-theme="dark"] .exp-ship-sale-label,
+[data-theme="dark"] .exp-ship-sale-empty {
+  color: #B8A08C;
+}
+
+[data-theme="dark"] .exp-ship-sale-chip {
+  background: #1B130E;
+  border-color: #4E3B2E;
+  color: #F3E9DC;
+}
+
+[data-theme="dark"] .exp-ship-sale-chip:hover {
+  background: #3B2B21;
+  border-color: #7D5D47;
+}
+
+[data-theme="dark"] .exp-ship-sale-chip.is-active {
+  background: linear-gradient(135deg, #B5835E 0%, #855A3B 100%);
+  color: #FFFDF9;
+  border-color: #CFA07C;
+}
+
+[data-theme="dark"] .exp-ship-sale-chip-cnt {
+  background: rgba(232, 181, 126, 0.16);
+  color: #E8B17E;
+}
+
+[data-theme="dark"] .exp-ship-sale-chip.is-active .exp-ship-sale-chip-cnt {
+  background: rgba(255, 253, 249, 0.22);
+  color: #FFFDF9;
+}
+
 /* Hiệu ứng Ánh sáng lướt dịu nhẹ (Chill Cozy Shimmer - 60fps thuần GPU) khi tải lại / quét lại */
 @keyframes applamShimmerSweep {
   0% {

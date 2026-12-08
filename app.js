@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.739";
+const APP_FRONTEND_VERSION = "8.6.740";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3599,6 +3599,7 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
         group_id: groupCounter,
         ngay_only: mapped.ngay_only,
         mkt: mapped.mkt,
+        sale: mapped.sale,
         ma_van_don: mapped.ma_van_don,
         ho_ten: mapped.ho_ten,
         sdt: mapped.sdt,
@@ -3614,6 +3615,7 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
         mapped.parent_ho_ten = lastCustomerCtx.ho_ten;
         mapped.parent_sdt = lastCustomerCtx.sdt;
         mapped.parent_dia_chi = lastCustomerCtx.dia_chi;
+        mapped.parent_sale = lastCustomerCtx.sale;
         build_od_search_index(mapped);
       } else {
         groupCounter += 1;
@@ -10750,7 +10752,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.739";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.740";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -14083,10 +14085,120 @@ let _exp_ship_last_prepared = null;
 let exp_ship_date_start = "";
 let exp_ship_date_end = "";
 let exp_ship_tag_codes = new Set();
+let exp_ship_sale_keys = new Set();
+const _exp_ship_sale_labels = new Map();
 
 function get_exp_ship_order_tag(o) {
   const t = String((o && o.trang_thai) || "").trim().toUpperCase();
   return t || "(CHƯA CÓ TAG)";
+}
+
+function get_exp_ship_order_sale_info(o) {
+  const raw = String((o && (o.sale || o.parent_sale)) || "").replace(/\s+/g, " ").trim();
+  return {
+    key: raw ? raw.toLocaleUpperCase("vi") : "__EMPTY__",
+    label: raw || "(Chưa có Sale)",
+  };
+}
+
+function build_exp_ship_sale_summary(carrierOrders) {
+  const seenPackages = new Map(); // pkgKey -> saleInfo
+  const list = Array.isArray(carrierOrders) ? carrierOrders : [];
+  const sorted = list.slice().sort((a, b) => (a.row_num || 0) - (b.row_num || 0));
+  for (const row of sorted) {
+    const ownMvd = String(row.ma_van_don || "").trim();
+    const parentMvd = String(row.parent_ma_van_don || "").trim();
+    const effMvd = ownMvd && ownMvd !== "-" && ownMvd !== "—" ? ownMvd : parentMvd;
+    if (la_mvd_ghi_chu_don_khach(effMvd)) continue;
+    if (effMvd && effMvd !== "-" && effMvd !== "—") continue;
+
+    const saleInfo = get_exp_ship_order_sale_info(row);
+    const rawSdt = String(row.sdt || row.parent_sdt || "").trim();
+    const { phone: normPh, valid: phOk } = normalize_vn_phone_for_ship(rawSdt);
+    const dateKey = String(row.ngay_only || "").trim();
+    const basePkg =
+      phOk && normPh
+        ? `P:${normPh}|${dateKey}`
+        : row.group_id
+        ? `G:${row.group_id}`
+        : `R:${row.row_num || Math.random()}`;
+    const pkgKey = `${basePkg}|S:${saleInfo.key}`;
+    if (!seenPackages.has(pkgKey)) {
+      seenPackages.set(pkgKey, saleInfo);
+    }
+  }
+
+  const byKey = new Map();
+  for (const sInfo of seenPackages.values()) {
+    const prev = byKey.get(sInfo.key);
+    if (!prev) {
+      const remembered = _exp_ship_sale_labels.get(sInfo.key);
+      const label = remembered && remembered !== remembered.toUpperCase() ? remembered : sInfo.label;
+      byKey.set(sInfo.key, { key: sInfo.key, label, count: 1 });
+      _exp_ship_sale_labels.set(sInfo.key, label);
+    } else {
+      prev.count += 1;
+      if (prev.label === prev.label.toUpperCase() && sInfo.label !== sInfo.label.toUpperCase()) {
+        prev.label = sInfo.label;
+        _exp_ship_sale_labels.set(sInfo.key, sInfo.label);
+      }
+    }
+  }
+
+  for (const selKey of exp_ship_sale_keys) {
+    if (!byKey.has(selKey)) {
+      byKey.set(selKey, {
+        key: selKey,
+        label: _exp_ship_sale_labels.get(selKey) || (selKey === "__EMPTY__" ? "(Chưa có Sale)" : selKey),
+        count: 0,
+      });
+    }
+  }
+
+  const items = Array.from(byKey.values()).sort((a, b) => {
+    if (a.key === "__EMPTY__" && b.key !== "__EMPTY__") return 1;
+    if (b.key === "__EMPTY__" && a.key !== "__EMPTY__") return -1;
+    if (b.count !== a.count) return b.count - a.count;
+    return a.label.localeCompare(b.label, "vi");
+  });
+
+  return {
+    totalPackages: seenPackages.size,
+    items,
+  };
+}
+
+function render_exp_ship_sale_chips(saleSummary) {
+  const bar = document.getElementById("expShipSaleBar");
+  const wrap = document.getElementById("expShipSaleChips");
+  if (!wrap) return;
+
+  const summary = saleSummary || { totalPackages: 0, items: [] };
+  if (bar) bar.classList.remove("hidden");
+
+  const isAll = exp_ship_sale_keys.size === 0;
+  const parts = [
+    `<button type="button" class="exp-ship-sale-chip${isAll ? " is-active" : ""}" data-sale="__ALL__" aria-pressed="${isAll ? "true" : "false"}">` +
+      `<span>Tất cả</span>` +
+      `<span class="exp-ship-sale-chip-cnt">${summary.totalPackages}</span>` +
+      `</button>`,
+  ];
+
+  for (const it of summary.items) {
+    const active = exp_ship_sale_keys.has(it.key);
+    parts.push(
+      `<button type="button" class="exp-ship-sale-chip${active ? " is-active" : ""}" data-sale="${escape_html(it.key)}" aria-pressed="${active ? "true" : "false"}" title="Lọc đơn của Sale ${escape_html(it.label)} (${it.count} đơn)">` +
+        `<span>${escape_html(it.label)}</span>` +
+        `<span class="exp-ship-sale-chip-cnt">${it.count}</span>` +
+        `</button>`
+    );
+  }
+
+  if (summary.items.length === 0 && summary.totalPackages === 0) {
+    parts.push(`<span class="exp-ship-sale-empty">Không có đơn chờ lên theo ngày đã chọn</span>`);
+  }
+
+  wrap.innerHTML = parts.join("");
 }
 
 function update_exp_ship_date_btn_ui() {
@@ -17574,8 +17686,17 @@ function refresh_export_ship_preview() {
   document.getElementById("btnCarrierTabVtp")?.classList.toggle("active", !isJt);
   document.getElementById("btnCarrierTabJt")?.classList.toggle("active", isJt);
 
+  const carrierOrders = isJt ? jtOrders : vtpOrders;
+  const saleSummary = build_exp_ship_sale_summary(carrierOrders);
+  render_exp_ship_sale_chips(saleSummary);
+
+  const hasSaleFilter = exp_ship_sale_keys.size > 0;
+  const filteredCarrierOrders = hasSaleFilter
+    ? carrierOrders.filter((o) => exp_ship_sale_keys.has(get_exp_ship_order_sale_info(o).key))
+    : carrierOrders;
+
   const prepCur = isJt
-    ? prepare_ship_export_rows(jtOrders, {
+    ? prepare_ship_export_rows(filteredCarrierOrders, {
         onlyNoMvd,
         skipErrors,
         weightGram: 2000,
@@ -17585,7 +17706,7 @@ function refresh_export_ship_preview() {
         vtpXmg: false,
         defaultNote,
       })
-    : prepare_ship_export_rows(vtpOrders, {
+    : prepare_ship_export_rows(filteredCarrierOrders, {
         onlyNoMvd,
         skipErrors,
         weightGram: 1000,
@@ -17611,15 +17732,30 @@ function refresh_export_ship_preview() {
   };
   _exp_ship_last_prepared = prep;
 
+  const selectedSaleLabels = hasSaleFilter
+    ? Array.from(exp_ship_sale_keys).map((k) => {
+        const hit = saleSummary.items.find((x) => x.key === k);
+        return hit ? hit.label : _exp_ship_sale_labels.get(k) || (k === "__EMPTY__" ? "(Chưa có Sale)" : k);
+      })
+    : [];
+  const matchedPkgCount = prep.rows.length + prep.warnings.length;
+
   const srcBadge = document.getElementById("expShipSourceBadge");
-  if (srcBadge) srcBadge.textContent = isJt ? `${prep.totalSource} đơn J&T` : `${prep.totalSource} đơn VTP`;
+  if (srcBadge) {
+    srcBadge.textContent = hasSaleFilter
+      ? `${matchedPkgCount}/${saleSummary.totalPackages} đơn ${isJt ? "J&T" : "VTP"}`
+      : isJt
+      ? `${prep.totalSource} đơn J&T`
+      : `${prep.totalSource} đơn VTP`;
+  }
   const titleEl = document.getElementById("expShipModalTitle");
   if (titleEl) titleEl.textContent = isJt ? "LÊN ĐƠN J&T EXPRESS" : "LÊN ĐƠN VIETTEL POST";
   const subEl = document.getElementById("expShipModalSubtitle");
   if (subEl) {
-    subEl.textContent = isJt
-      ? "Chỉ lọc đơn tag LÊN APP JT • Tự ghi MVĐ & Phí Ship"
-      : "Chỉ lọc đơn tag LÊN APP VTP • Tự ghi MVĐ & Phí Ship";
+    const tagTxt = isJt ? "LÊN APP JT" : "LÊN APP VTP";
+    subEl.textContent = hasSaleFilter
+      ? `Sale: ${selectedSaleLabels.join(", ")} • Tag ${tagTxt} • Tự ghi MVĐ & Phí Ship`
+      : `Chỉ lọc đơn tag ${tagTxt} • Tự ghi MVĐ & Phí Ship`;
   }
   const readyBadge = document.getElementById("expShipReadyBadge");
   if (readyBadge) readyBadge.textContent = `${prep.rows.length} đơn xuất`;
@@ -17783,6 +17919,7 @@ function open_export_ship_modal() {
 
   exp_ship_date_start = od_date_start || "";
   exp_ship_date_end = od_date_end || "";
+  exp_ship_sale_keys = new Set();
   exp_ship_tag_codes = new Set(
     Array.isArray(prefs.tags) ? prefs.tags.map((t) => String(t || "").trim().toUpperCase()).filter(Boolean) : []
   );
@@ -17927,6 +18064,21 @@ function init_export_ship_modal() {
     else exp_ship_tag_codes.add(tag);
     save_exp_ship_prefs();
     render_exp_ship_tag_chips();
+    refresh_export_ship_preview();
+  });
+
+  document.getElementById("expShipSaleChips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest(".exp-ship-sale-chip[data-sale]");
+    if (!chip) return;
+    const saleKey = chip.getAttribute("data-sale") || "";
+    if (!saleKey) return;
+    if (saleKey === "__ALL__") {
+      exp_ship_sale_keys.clear();
+    } else if (exp_ship_sale_keys.has(saleKey)) {
+      exp_ship_sale_keys.delete(saleKey);
+    } else {
+      exp_ship_sale_keys.add(saleKey);
+    }
     refresh_export_ship_preview();
   });
 
