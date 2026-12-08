@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.741";
+const APP_FRONTEND_VERSION = "8.6.742";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9484,8 +9484,11 @@ async function tai_va_cap_nhat_theo_ngay(
   let sheetRefreshOk = true;
 
   const setDashboardReloadBlur = (on) => {
-    document.getElementById("badgeHolder")?.classList.toggle("is-data-reloading", Boolean(on));
-    document.getElementById("contentBox")?.classList.toggle("is-data-reloading", Boolean(on));
+    const active = Boolean(on);
+    document.getElementById("badgeHolder")?.classList.toggle("is-data-reloading", active);
+    document.getElementById("contentBox")?.classList.toggle("is-data-reloading", active);
+    document.getElementById("closingRateCard")?.classList.toggle("is-data-reloading", active);
+    document.getElementById("avgCallTimeCard")?.classList.toggle("is-data-reloading", active);
   };
 
   // Dùng hiệu ứng dải sáng nhẹ thay cho bảng overlay che toàn màn hình
@@ -10752,7 +10755,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.741";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.742";
   let winSizeMb = "";
   let macSizeMb = "";
 
