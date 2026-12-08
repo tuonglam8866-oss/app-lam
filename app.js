@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.769";
+const APP_FRONTEND_VERSION = "8.6.772";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6396,84 +6396,70 @@ function open_od_excel_filter(colKey, anchorEl) {
   }, 40);
 }
 
-const _smokeActiveSources = new Set();
-let _smokeVeilFadeTimer = null;
-const _smokeContainerFadeTimers = new WeakMap();
-
-function sync_global_smoke_veil(immediateOff = false) {
-  const overlay = document.getElementById("morningSunOverlay");
-  if (!overlay) return;
-  if (_smokeActiveSources.size > 0) {
-    if (_smokeVeilFadeTimer) {
-      clearTimeout(_smokeVeilFadeTimer);
-      _smokeVeilFadeTimer = null;
-    }
-    overlay.classList.remove("is-fading");
-    if (!overlay.classList.contains("is-active")) {
-      overlay.classList.add("is-active");
-    }
-    return;
+function set_last_sync_status(text, isLoading = false) {
+  if (typeof document === "undefined") return;
+  const textEl = document.getElementById("lastSyncText");
+  if (textEl && text != null) {
+    textEl.textContent = text;
   }
-  if (immediateOff) {
-    if (_smokeVeilFadeTimer) {
-      clearTimeout(_smokeVeilFadeTimer);
-      _smokeVeilFadeTimer = null;
-    }
-    overlay.classList.remove("is-active", "is-fading");
-    return;
-  }
-  if (overlay.classList.contains("is-active")) {
-    overlay.classList.remove("is-active");
-    overlay.classList.add("is-fading");
-    if (_smokeVeilFadeTimer) clearTimeout(_smokeVeilFadeTimer);
-    _smokeVeilFadeTimer = setTimeout(() => {
-      _smokeVeilFadeTimer = null;
-      overlay.classList.remove("is-fading");
-    }, 720);
+  const spinEl = document.getElementById("lastSyncSpinner");
+  if (spinEl) {
+    spinEl.classList.toggle("is-visible", Boolean(isLoading));
   }
 }
 
-function set_global_smoke_source(sourceKey, isActive, immediateOff = false) {
-  const key = String(sourceKey || "").trim();
-  if (!key) return;
-  if (isActive) {
-    _smokeActiveSources.add(key);
-  } else {
-    _smokeActiveSources.delete(key);
+function set_refresh_button_loading(isLoading) {
+  if (typeof document === "undefined") return;
+  const btnRefresh = document.getElementById("btnRefresh");
+  const btnRefreshText = document.getElementById("btnRefreshText");
+  const active = Boolean(isLoading);
+  if (btnRefresh) {
+    btnRefresh.disabled = active;
+    btnRefresh.classList.toggle("is-loading", active);
   }
-  sync_global_smoke_veil(Boolean(immediateOff && !isActive));
+  if (btnRefreshText) {
+    btnRefreshText.textContent = active
+      ? "Đang tải..."
+      : ((typeof t === "function" && t().btnRefresh) || "Tải Lại");
+  }
+}
+
+function build_skeleton_list_html(count = 4) {
+  const dict = typeof t === "function" ? t() : { metricDS: "DS", metricCP: "CP", metricCPO: "CP/ĐƠN", metricCPDS: "CP/DS" };
+  const cardHtml =
+    `<div class="cozy-card sk-sample-card" aria-hidden="true">` +
+    `<div class="card-top-row">` +
+    `<div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div>` +
+    `<div class="card-count-group"><span class="sk-pill sk-count"></span></div>` +
+    `</div>` +
+    `<div class="card-metrics-grid">` +
+    `<div class="metric-label sk-dim-label">${dict.metricDS}</div>` +
+    `<div class="metric-label sk-dim-label">${dict.metricCP}</div>` +
+    `<div class="metric-label sk-dim-label">${dict.metricCPO}</div>` +
+    `<div class="metric-label sk-dim-label">${dict.metricCPDS}</div>` +
+    `<div class="card-metrics-divider"></div>` +
+    `<div class="metric-value"><span class="sk-pill sk-val"></span></div>` +
+    `<div class="metric-value"><span class="sk-pill sk-val"></span></div>` +
+    `<div class="metric-value"><span class="sk-pill sk-val"></span></div>` +
+    `<div class="metric-value"><span class="sk-pill sk-val-sm"></span></div>` +
+    `</div>` +
+    `</div>`;
+  let out = "";
+  for (let i = 0; i < count; i += 1) out += cardHtml;
+  return out;
+}
+
+function set_skeleton_loading_state(el, isLoading = false) {
+  if (!el || !el.classList) return;
+  el.classList.toggle("is-skeleton-loading", Boolean(isLoading));
+}
+
+function set_global_smoke_source() {
+  // Đã bỏ thanh tiến trình mép trên & hiệu ứng phủ toàn màn hình
 }
 
 function toggle_reloading_smoke_class(el, isActive, immediateOff = false) {
-  if (!el) return;
-  const prevTimer = _smokeContainerFadeTimers.get(el);
-  if (isActive) {
-    if (prevTimer) {
-      clearTimeout(prevTimer);
-      _smokeContainerFadeTimers.delete(el);
-    }
-    el.classList.remove("is-smoke-fading");
-    el.classList.add("is-data-reloading");
-    return;
-  }
-  if (immediateOff) {
-    if (prevTimer) {
-      clearTimeout(prevTimer);
-      _smokeContainerFadeTimers.delete(el);
-    }
-    el.classList.remove("is-data-reloading", "is-smoke-fading");
-    return;
-  }
-  if (el.classList.contains("is-data-reloading")) {
-    el.classList.remove("is-data-reloading");
-    el.classList.add("is-smoke-fading");
-    if (prevTimer) clearTimeout(prevTimer);
-    const t = setTimeout(() => {
-      _smokeContainerFadeTimers.delete(el);
-      el.classList.remove("is-smoke-fading");
-    }, 720);
-    _smokeContainerFadeTimers.set(el, t);
-  }
+  set_skeleton_loading_state(el, Boolean(isActive && !immediateOff));
 }
 
 let _od_loading_depth = 0;
@@ -6486,8 +6472,7 @@ function set_od_table_reloading(on) {
   }
   const active = _od_loading_depth > 0;
   const wrap = document.getElementById("odTableWrapper");
-  toggle_reloading_smoke_class(wrap, active);
-  set_global_smoke_source("odTable", active);
+  set_skeleton_loading_state(wrap, active);
   const reloadBtn = document.getElementById("btnOdReloadData");
   if (reloadBtn) {
     reloadBtn.disabled = active;
@@ -9540,13 +9525,41 @@ async function tai_va_cap_nhat_theo_ngay(
   const isStartupSync = _isFirstDashboardSync;
   _isFirstDashboardSync = false;
   _isDashboardSyncRunning = true;
-  const btnRefresh = document.getElementById("btnRefresh");
-  const refreshIcon = document.getElementById("refreshIcon");
   const loadingOverlay = document.getElementById("loadingOverlay");
   const loadingMainText = document.getElementById("loadingMainText");
   const loadingSubText = document.getElementById("loadingSubText");
+  const _skStartedAt = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+
+  const setDashboardReloadBlur = (on) => {
+    const active = Boolean(on);
+    const appContainerEl = document.getElementById("appContainer");
+    if (appContainerEl) {
+      appContainerEl.classList.toggle("is-skeleton-loading", active);
+    }
+    if (active) {
+      const mktEl = document.getElementById("containerMkt");
+      const spEl = document.getElementById("listSp");
+      const skHtml = build_skeleton_list_html(4);
+      if (mktEl) mktEl.innerHTML = skHtml;
+      if (spEl) spEl.innerHTML = skHtml;
+    }
+  };
+
+  const ensure_min_skeleton_ms = async () => {
+    const nowTs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const remain = 320 - (nowTs - _skStartedAt);
+    if (remain > 0) {
+      await new Promise((r) => setTimeout(r, remain));
+    }
+  };
 
   hide_all_popups();
+
+  // Kích hoạt Soft-Pulse Skeleton ngay lập tức khi mở app, đổi ngày, hoặc bấm nút Tải Lại thủ công
+  if (loadingOverlay) loadingOverlay.classList.add("hidden");
+  setDashboardReloadBlur(true);
+  set_last_sync_status("Đang cập nhật...", true);
+  set_refresh_button_loading(true);
 
   if (current_start_date > current_end_date) {
     const tmp = current_start_date;
@@ -9572,7 +9585,7 @@ async function tai_va_cap_nhat_theo_ngay(
     canReuseSheets && cachedFbEntry && Date.now() - cachedFbEntry.timeMs < 60000
   );
 
-  // Chế độ "hiện ngay – làm mới ngầm": đã có dữ liệu trong RAM (hoặc bộ nhớ đệm lần trước) thì vẽ liền, tải mới chạy nền
+  // Tải nền hoặc đổi ngày: giữ Skeleton khối trơn tối thiểu 320ms rồi mới đổ số liệu thật + animate_number
   let softMode = false;
   if (!canReuseSheets && !isAutoRetry) {
     if (!(Array.isArray(data_hien_tai) && data_hien_tai.length > 0)) {
@@ -9589,25 +9602,10 @@ async function tai_va_cap_nhat_theo_ngay(
   }
   let sheetRefreshOk = true;
 
-  const setDashboardReloadBlur = (on) => {
-    const active = Boolean(on);
-    toggle_reloading_smoke_class(document.getElementById("badgeHolder"), active);
-    toggle_reloading_smoke_class(document.getElementById("contentBox"), active);
-    toggle_reloading_smoke_class(document.getElementById("closingRateCard"), active);
-    toggle_reloading_smoke_class(document.getElementById("avgCallTimeCard"), active);
-    set_global_smoke_source("dashboard", active);
-  };
-
-  // Dùng hiệu ứng màn khói mượt (v8.6.763) thay cho bảng overlay che toàn màn hình
-  if (loadingOverlay) loadingOverlay.classList.add("hidden");
-  if (!canReuseFb) setDashboardReloadBlur(true);
-  if (btnRefresh) btnRefresh.disabled = true;
-  if (refreshIcon) refreshIcon.classList.add("spinning");
-
   let gsSuccess = false;
   try {
     if (!canReuseFb) {
-      if (loadingMainText) loadingMainText.textContent = "⏳ Đang tải dữ liệu...";
+      if (loadingMainText) loadingMainText.textContent = "Đang tải dữ liệu...";
       if (loadingSubText) {
         loadingSubText.textContent = canReuseSheets
           ? "Đang đồng bộ chi phí Facebook Ads theo khoảng ngày..."
@@ -9646,22 +9644,9 @@ async function tai_va_cap_nhat_theo_ngay(
         cached_fb_tong = instantFb.local_tong;
         cached_fb_camps = instantFb.local_camps || {};
       }
-      // Chỉ vẽ khung hình đầu tiên kèm animation đếm số khi mới khởi động; bấm Tải Lại hoặc đổi ngày giữ nguyên số đang xem rồi cập nhật êm
-      if (isStartupSync) {
-        ve_noi_dung_dashboard(current_start_date, current_end_date, cached_fb_chi_tiet, cached_fb_tong);
-        trigger_opening_reveal();
-      }
       if (loadingOverlay) loadingOverlay.classList.add("hidden");
-      const lastSyncSoft = document.getElementById("lastSyncText");
-      if (lastSyncSoft) lastSyncSoft.textContent = "⏳ Đang làm mới dữ liệu ngầm...";
+      set_last_sync_status("Đang cập nhật...", true);
 
-      // Nhường main thread & băng thông ~700ms cho animation mở app (đặc biệt lúc Windows mới khởi động) chạy trọn 60fps rồi mới tải mạng ngầm
-      if (isStartupSync) {
-        await new Promise((r) => setTimeout(r, 700));
-        if (mySyncId !== _syncRequestId) return;
-      }
-
-      // Đã bỏ lời gọi trùng tai_du_lieu_thong_bao_ngam(true) tại đây vì tai_du_lieu_google_sheets sẽ tự kích hoạt đúng 1 lần
       const sheetsPromise = tai_du_lieu_google_sheets(
         !skipSheetsIfLoaded,
         "",
@@ -9679,12 +9664,13 @@ async function tai_va_cap_nhat_theo_ngay(
       if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
         show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
       }
-      run_silent_dashboard_rerender();
 
       gsResult = await sheetsPromise;
       if (mySyncId !== _syncRequestId) return;
       sheetRefreshOk = Boolean(gsResult);
       gsSuccess = Boolean(data_hien_tai && data_hien_tai.length > 0);
+      await ensure_min_skeleton_ms();
+      if (mySyncId !== _syncRequestId) return;
       setDashboardReloadBlur(false);
       ve_noi_dung_dashboard(
         current_start_date,
@@ -9709,6 +9695,8 @@ async function tai_va_cap_nhat_theo_ngay(
       if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
         show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
       }
+      await ensure_min_skeleton_ms();
+      if (mySyncId !== _syncRequestId) return;
       setDashboardReloadBlur(false);
       ve_noi_dung_dashboard(
         current_start_date,
@@ -9727,22 +9715,18 @@ async function tai_va_cap_nhat_theo_ngay(
       last_sync_time_str = `${hh}:${mm}:${ss}`;
     }
 
-    const lastSyncEl = document.getElementById("lastSyncText");
-    if (lastSyncEl) {
-      if (gsSuccess && !sheetRefreshOk) {
-        lastSyncEl.textContent = "Đang hiện dữ liệu cũ (chưa làm mới được, bấm Tải lại thử lại)";
-      } else if (gsSuccess) {
-        lastSyncEl.textContent = `${t().lastSyncPrefix}${last_sync_time_str || ""}`;
-      } else {
-        lastSyncEl.textContent = "Đang chờ kết nối Wi-Fi...";
-      }
+    if (gsSuccess && !sheetRefreshOk) {
+      set_last_sync_status("Đang hiện dữ liệu cũ (chưa làm mới được, bấm Tải lại thử lại)", false);
+    } else if (gsSuccess) {
+      set_last_sync_status(`${t().lastSyncPrefix}${last_sync_time_str || ""}`, false);
+    } else {
+      set_last_sync_status("Đang chờ kết nối Wi-Fi...", false);
     }
   } catch (e) {
     console.error("Lỗi khi tải dữ liệu:", e);
   } finally {
     if (mySyncId === _syncRequestId) {
       _isDashboardSyncRunning = false;
-      // CHỈ ẨN MÀN HÌNH BLUR XOAY XOAY KHI VÀ CHỈ KHI ĐÃ TẢI DỮ LIỆU THÀNH CÔNG!
       if (gsSuccess) {
         initial_load_success = true;
         auto_retry_count = 0;
@@ -9752,22 +9736,19 @@ async function tai_va_cap_nhat_theo_ngay(
         }
         if (loadingOverlay) loadingOverlay.classList.add("hidden");
         setDashboardReloadBlur(false);
-        if (btnRefresh) btnRefresh.disabled = false;
-        if (refreshIcon) refreshIcon.classList.remove("spinning");
+        set_refresh_button_loading(false);
       }
     }
   }
 
   if (mySyncId !== _syncRequestId) return;
 
-  // NẾU CHƯA CÓ MẠNG (Máy tính vừa bật, Wi-Fi chưa kịp kết nối):
-  // TIẾP TỤC GIỮ NGUYÊN MÀN HÌNH BLUR XOAY XOAY VÀ ĐẾM NGƯỢC THỬ LẠI!
   if (!gsSuccess) {
     if (auto_retry_count < 10) {
       auto_retry_count++;
       let remainingSeconds = Math.min(3 * auto_retry_count, 10);
 
-      if (loadingMainText) loadingMainText.textContent = "⏳ Đang chờ kết nối Wi-Fi...";
+      if (loadingMainText) loadingMainText.textContent = "Đang chờ kết nối Wi-Fi...";
       if (loadingSubText) loadingSubText.textContent = `Máy tính vừa bật, đang chờ mạng (tự thử lại sau ${remainingSeconds}s)...`;
 
       if (auto_retry_timer) clearInterval(auto_retry_timer);
@@ -9778,19 +9759,16 @@ async function tai_va_cap_nhat_theo_ngay(
         } else {
           clearInterval(auto_retry_timer);
           auto_retry_timer = null;
-          if (loadingMainText) loadingMainText.textContent = "⏳ Đang kết nối lại...";
+          if (loadingMainText) loadingMainText.textContent = "Đang kết nối lại...";
           if (loadingSubText) loadingSubText.textContent = "Đang tải dữ liệu từ Google Sheets & Ads...";
           tai_va_cap_nhat_theo_ngay(true);
         }
       }, 1000);
     } else {
-      // Sau 10 lần thử (~1 phút) nếu thật sự không có mạng thì mới ẩn blur để người dùng thao tác
       if (loadingOverlay) loadingOverlay.classList.add("hidden");
       setDashboardReloadBlur(false);
-      if (btnRefresh) btnRefresh.disabled = false;
-      if (refreshIcon) refreshIcon.classList.remove("spinning");
-      const lastSyncEl = document.getElementById("lastSyncText");
-      if (lastSyncEl) lastSyncEl.textContent = "Chưa có Internet (Bấm Tải lại khi có mạng)";
+      set_refresh_button_loading(false);
+      set_last_sync_status("Chưa có Internet (Bấm Tải lại khi có mạng)", false);
     }
   }
 }
@@ -10870,7 +10848,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.769";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.772";
   let winSizeMb = "";
   let macSizeMb = "";
 

@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.769" />
+  <link rel="stylesheet" href="styles.css?v=8.6.772" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -70,13 +70,6 @@
 
   <!-- Confetti Canvas for Order Celebration -->
   <canvas id="confettiCanvas" class="confetti-canvas" width="0" height="0" aria-hidden="true"></canvas>
-
-  <!-- Màn khói bao chùm toàn app (cả nút) khi tải lại (v8.6.763) -->
-  <div id="morningSunOverlay" class="smoke-veil" aria-hidden="true">
-    <div class="sv sv-1"></div>
-    <div class="sv sv-2"></div>
-    <div class="sv sv-3"></div>
-  </div>
 
   <div class="app-container" id="appContainer">
     <!-- Top Header Row -->
@@ -93,7 +86,10 @@
               <span class="pulse-ring"></span>
               <span id="liveBadgeText">Đang Online</span>
             </span>
-            <span class="last-sync-text" id="lastSyncText">Đang khởi tạo...</span>
+            <span class="last-sync-wrap">
+              <span id="lastSyncSpinner" class="cozy-ring-spinner cozy-ring-inline" aria-hidden="true"></span>
+              <span class="last-sync-text" id="lastSyncText">Đang khởi tạo...</span>
+            </span>
           </div>
         </div>
         <button type="button" id="btnLogoutHeader" class="header-logout-btn" title="Khóa màn hình &amp; Đăng xuất khỏi ứng dụng">
@@ -195,6 +191,7 @@
           </div>
           <button type="button" id="btnRefresh" class="rounded-btn btn-default">
             <span class="refresh-icon" id="refreshIcon">↻</span>
+            <span class="cozy-ring-spinner btn-refresh-ring" id="btnRefreshRing" aria-hidden="true"></span>
             <span id="btnRefreshText">Tải Lại</span>
           </button>
           <div class="popover-anchor">
@@ -209,9 +206,28 @@
 
     <!-- Company Summary Card Holder -->
     <section class="badge-holder" id="badgeHolder" aria-label="Tổng quan công ty">
-      <div class="cozy-card company-summary-card skeleton-company-card" aria-hidden="true">
-        <div class="skeleton-line skeleton-w-40"></div>
-        <div class="skeleton-line skeleton-w-75"></div>
+      <div class="cozy-card company-summary-card sk-sample-card" aria-hidden="true">
+        <div class="card-top-row">
+          <div class="card-title-group">
+            <span class="card-name sk-dim-label">TỔNG CÔNG TY</span>
+            <span class="sk-pill sk-badge"></span>
+            <span class="sk-pill sk-badge"></span>
+          </div>
+          <div class="card-count-group">
+            <span class="sk-pill sk-count"></span>
+          </div>
+        </div>
+        <div class="card-metrics-grid">
+          <div class="metric-label sk-dim-label">DS</div>
+          <div class="metric-label sk-dim-label">CP</div>
+          <div class="metric-label sk-dim-label">CP/ĐƠN</div>
+          <div class="metric-label sk-dim-label">CP/DS</div>
+          <div class="card-metrics-divider"></div>
+          <div class="metric-value"><span class="sk-pill sk-val"></span></div>
+          <div class="metric-value"><span class="sk-pill sk-val"></span></div>
+          <div class="metric-value"><span class="sk-pill sk-val"></span></div>
+          <div class="metric-value"><span class="sk-pill sk-val-sm"></span></div>
+        </div>
       </div>
     </section>
 
@@ -242,12 +258,11 @@
           </div>
           <div class="cards-list-frame" id="frameMkt">
             <div class="cards-list" id="containerMkt">
-              <!-- MKT cards or MKT detail SP cards rendered here -->
-              <div class="skeleton-stack" aria-hidden="true">
-                <div class="skeleton-card"><div class="skeleton-line skeleton-w-45"></div><div class="skeleton-line skeleton-w-80"></div><div class="skeleton-line skeleton-w-60"></div></div>
-                <div class="skeleton-card"><div class="skeleton-line skeleton-w-50"></div><div class="skeleton-line skeleton-w-75"></div><div class="skeleton-line skeleton-w-55"></div></div>
-                <div class="skeleton-card"><div class="skeleton-line skeleton-w-40"></div><div class="skeleton-line skeleton-w-85"></div><div class="skeleton-line skeleton-w-65"></div></div>
-              </div>
+              <!-- Skeleton cards (Soft-Pulse) -->
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
             </div>
           </div>
         </section>
@@ -261,12 +276,11 @@
           </div>
           <div class="cards-list-frame" id="frameSp">
             <div class="cards-list" id="listSp">
-              <!-- Top 10 SP cards rendered here -->
-              <div class="skeleton-stack" aria-hidden="true">
-                <div class="skeleton-card"><div class="skeleton-line skeleton-w-55"></div><div class="skeleton-line skeleton-w-80"></div><div class="skeleton-line skeleton-w-45"></div></div>
-                <div class="skeleton-card"><div class="skeleton-line skeleton-w-45"></div><div class="skeleton-line skeleton-w-75"></div><div class="skeleton-line skeleton-w-60"></div></div>
-                <div class="skeleton-card"><div class="skeleton-line skeleton-w-50"></div><div class="skeleton-line skeleton-w-85"></div><div class="skeleton-line skeleton-w-55"></div></div>
-              </div>
+              <!-- Skeleton cards (Soft-Pulse) -->
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
             </div>
           </div>
         </section>
@@ -451,7 +465,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.769</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.772</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1277,7 +1291,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.769</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.772</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1490,6 +1504,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.769" defer></script>
+  <script src="app.js?v=8.6.772" defer></script>
 </body>
 </html>
