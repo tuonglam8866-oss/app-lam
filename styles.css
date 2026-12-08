@@ -12336,18 +12336,18 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 /* ==============================================================
-   APPLE-STYLE MINIMALIST PORTAL (.pwa-apple-theme)
+   APPLE-STYLE MINIMALIST PORTAL — TONE NÂU BE COZY (.pwa-apple-theme)
    ============================================================== */
 #pwaInstallGate.pwa-apple-theme {
-  background: #F5F5F7;
-  color: #1D1D1F;
+  background: radial-gradient(ellipse at 50% 0%, #FFFDF9 0%, #FAF5ED 58%, #F2E7D8 100%);
+  color: #2B180D;
   padding: 0 16px 56px !important;
   scroll-behavior: smooth;
 }
 
 [data-theme="dark"] #pwaInstallGate.pwa-apple-theme {
-  background: #000000;
-  color: #F5F5F7;
+  background: radial-gradient(ellipse at 50% 0%, #2B1D15 0%, #1B120D 60%, #120C08 100%);
+  color: #FAF5ED;
 }
 
 .pwa-apple-shell {
@@ -12371,15 +12371,15 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(245, 245, 247, 0.82);
+  background: rgba(250, 245, 237, 0.84);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  border-bottom: 1px solid rgba(61, 35, 20, 0.08);
 }
 
 [data-theme="dark"] .pwa-apple-nav {
-  background: rgba(22, 22, 24, 0.82);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: rgba(27, 18, 13, 0.84);
+  border-bottom-color: rgba(255, 236, 214, 0.09);
 }
 
 .pwa-apple-nav-brand {
@@ -12392,8 +12392,8 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: #1D1D1F;
-  color: #FFFFFF;
+  background: linear-gradient(145deg, #4E2F1D 0%, #2B170C 100%);
+  color: #FAF5ED;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -12402,20 +12402,29 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 [data-theme="dark"] .pwa-apple-mini-l {
-  background: #F5F5F7;
-  color: #1D1D1F;
+  background: linear-gradient(145deg, #C78A52 0%, #9E6332 100%);
+  color: #1B120D;
 }
 
 .pwa-apple-brand-name {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.015em;
+  color: #2B180D;
+}
+
+[data-theme="dark"] .pwa-apple-brand-name {
+  color: #FAF5ED;
 }
 
 .pwa-apple-ver {
   font-size: 11px;
   font-weight: 600;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.65);
+}
+
+[data-theme="dark"] .pwa-apple-ver {
+  color: rgba(239, 226, 210, 0.65);
 }
 
 .pwa-apple-nav-links {
@@ -12428,20 +12437,20 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   text-decoration: none;
   font-size: 12.5px;
   font-weight: 500;
-  color: #424245;
+  color: rgba(61, 35, 20, 0.78);
   transition: color 0.15s ease;
 }
 
 .pwa-apple-nav-links a:hover {
-  color: #0071E3;
+  color: #8E4B22;
 }
 
 [data-theme="dark"] .pwa-apple-nav-links a {
-  color: #A1A1A6;
+  color: rgba(239, 226, 210, 0.76);
 }
 
 [data-theme="dark"] .pwa-apple-nav-links a:hover {
-  color: #2997FF;
+  color: #E8B17E;
 }
 
 @media (max-width: 680px) {
@@ -12452,9 +12461,9 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 
 .pwa-apple-copy-pill {
   appearance: none;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  background: #FFFFFF;
-  color: #1D1D1F;
+  border: 1px solid rgba(61, 35, 20, 0.14);
+  background: #FFFDF9;
+  color: #3D2314;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -12465,7 +12474,7 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 .pwa-apple-copy-pill:hover {
-  background: #EBEBED;
+  background: #F3E9DC;
 }
 
 .pwa-apple-copy-pill:active {
@@ -12473,9 +12482,9 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 [data-theme="dark"] .pwa-apple-copy-pill {
-  background: #2C2C2E;
-  border-color: rgba(255, 255, 255, 0.14);
-  color: #F5F5F7;
+  background: #2C1E16;
+  border-color: rgba(255, 236, 214, 0.15);
+  color: #FAF5ED;
 }
 
 #pwaInstallGate.pwa-apple-theme .pwa-gate-card.pwa-apple-hero-card,
@@ -12485,10 +12494,10 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   width: min(490px, 100%) !important;
   margin: clamp(4px, 3vh, 28px) auto 0 !important;
   padding: 30px 26px 22px !important;
-  background: #FFFFFF;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  background: #FFFDF9;
+  border: 1px solid rgba(61, 35, 20, 0.08);
   border-radius: 28px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 22px 52px rgba(45, 24, 12, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -12500,8 +12509,8 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 [data-theme="dark"] #pwaInstallGate.pwa-apple-theme.is-desktop-exe .pwa-gate-card.pwa-apple-hero-card,
 [data-theme="dark"] #pwaInstallGate.pwa-apple-theme.is-macos-gate .pwa-gate-card.pwa-apple-hero-card,
 [data-theme="dark"] #pwaInstallGate.pwa-apple-theme.is-ios-safari .pwa-gate-card.pwa-apple-hero-card {
-  background: #1C1C1E;
-  border-color: rgba(255, 255, 255, 0.08);
+  background: #261A13;
+  border-color: rgba(255, 236, 214, 0.1);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
@@ -12517,59 +12526,61 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   height: 62px !important;
   border-radius: 17px !important;
   font-size: 32px !important;
-  background: linear-gradient(180deg, #2C2C2E 0%, #111113 100%) !important;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.16) !important;
+  background: linear-gradient(145deg, #4E2F1D 0%, #2B170C 100%) !important;
+  box-shadow: 0 12px 26px rgba(45, 24, 12, 0.24) !important;
   margin-bottom: 4px;
 }
 
 .pwa-apple-h1 {
   margin: 0;
   font-size: 27px;
-  font-weight: 700;
+  font-weight: 750;
   letter-spacing: -0.03em;
   line-height: 1.1;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 [data-theme="dark"] .pwa-apple-h1 {
-  color: #F5F5F7;
+  color: #FAF5ED;
 }
 
 .pwa-apple-tagline {
   margin: 0;
   font-size: 13.5px;
   font-weight: 500;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.7);
   letter-spacing: -0.01em;
 }
 
 [data-theme="dark"] .pwa-apple-tagline {
-  color: #98989D;
+  color: rgba(239, 226, 210, 0.7);
 }
 
-.pwa-apple-device-pill {
-  margin-top: 2px !important;
-  background: rgba(0, 113, 227, 0.09) !important;
-  border-color: transparent !important;
-  color: #0071E3 !important;
+#pwaInstallGate.pwa-apple-theme .pwa-apple-device-pill {
+  margin: 2px auto 0 !important;
+  background: rgba(142, 75, 34, 0.1) !important;
+  border-color: rgba(142, 75, 34, 0.16) !important;
+  color: #7D411D !important;
   font-size: 11.5px !important;
-  padding: 4px 10px !important;
+  padding: 4px 11px !important;
 }
 
-[data-theme="dark"] .pwa-apple-device-pill {
-  background: rgba(41, 151, 255, 0.16) !important;
-  color: #2997FF !important;
+[data-theme="dark"] #pwaInstallGate.pwa-apple-theme .pwa-apple-device-pill {
+  background: rgba(232, 177, 126, 0.14) !important;
+  border-color: rgba(232, 177, 126, 0.22) !important;
+  color: #E8B17E !important;
 }
 
 .pwa-apple-seg {
-  background: #F2F2F7 !important;
-  border: none !important;
+  background: #F3E9DC !important;
+  border: 1px solid rgba(61, 35, 20, 0.06) !important;
   border-radius: 12px !important;
   padding: 3px !important;
 }
 
 [data-theme="dark"] .pwa-apple-seg {
-  background: #2C2C2E !important;
+  background: #1B120D !important;
+  border-color: rgba(255, 236, 214, 0.08) !important;
 }
 
 .pwa-apple-seg .pwa-gate-plat-btn {
@@ -12577,28 +12588,28 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   padding: 7px 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.72);
   border: none;
 }
 
 .pwa-apple-seg .pwa-gate-plat-btn:hover {
   background: transparent;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 .pwa-apple-seg .pwa-gate-plat-btn.active {
-  background: #FFFFFF !important;
-  color: #1D1D1F !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04) !important;
+  background: #FFFDF9 !important;
+  color: #2B180D !important;
+  box-shadow: 0 2px 7px rgba(45, 24, 12, 0.1), 0 0 0 0.5px rgba(61, 35, 20, 0.06) !important;
 }
 
 [data-theme="dark"] .pwa-apple-seg .pwa-gate-plat-btn {
-  color: #98989D;
+  color: rgba(239, 226, 210, 0.7);
 }
 
 [data-theme="dark"] .pwa-apple-seg .pwa-gate-plat-btn.active {
-  background: #636366 !important;
-  color: #FFFFFF !important;
+  background: #4E2F1D !important;
+  color: #FAF5ED !important;
 }
 
 .pwa-apple-hero-body {
@@ -12609,13 +12620,14 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 .pwa-apple-steps {
-  background: #F5F5F7 !important;
-  border: none !important;
+  background: #F8F0E5 !important;
+  border: 1px solid rgba(61, 35, 20, 0.07) !important;
   border-radius: 16px !important;
 }
 
 [data-theme="dark"] .pwa-apple-steps {
-  background: #2C2C2E !important;
+  background: #1D130E !important;
+  border-color: rgba(255, 236, 214, 0.08) !important;
 }
 
 .pwa-apple-steps .pwa-gate-step {
@@ -12624,41 +12636,41 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 
 .pwa-apple-steps .pwa-gate-step-title {
   font-size: 13.5px;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 .pwa-apple-steps .pwa-gate-step-sub {
   font-size: 12px;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.7);
 }
 
 [data-theme="dark"] .pwa-apple-steps .pwa-gate-step-title {
-  color: #F5F5F7;
+  color: #FAF5ED;
 }
 
 [data-theme="dark"] .pwa-apple-steps .pwa-gate-step-sub {
-  color: #A1A1A6;
+  color: rgba(239, 226, 210, 0.68);
 }
 
-/* Nút cài đặt Apple Blue nổi bật */
+/* Nút cài đặt Nâu Caramel / Espresso nổi bật chuẩn tone APPLAM */
 .pwa-gate-btn.pwa-apple-cta {
   width: 100% !important;
   border-radius: 999px !important;
   padding: 14px 22px !important;
   font-size: 15.5px !important;
-  font-weight: 650 !important;
+  font-weight: 700 !important;
   letter-spacing: -0.015em;
-  background: linear-gradient(180deg, #1B86F5 0%, #0071E3 100%) !important;
-  color: #FFFFFF !important;
-  border: none !important;
-  box-shadow: 0 10px 24px rgba(0, 113, 227, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  background: linear-gradient(180deg, #9C572A 0%, #753B18 55%, #5A2B10 100%) !important;
+  color: #FFFDF9 !important;
+  border: 1px solid rgba(255, 232, 208, 0.28) !important;
+  box-shadow: 0 12px 26px rgba(90, 43, 16, 0.34), inset 0 1px 0 rgba(255, 240, 224, 0.3) !important;
   transition: transform 0.16s ease, box-shadow 0.18s ease, filter 0.16s ease !important;
 }
 
 .pwa-gate-btn.pwa-apple-cta:hover {
   transform: translateY(-1px);
-  filter: brightness(1.06);
-  box-shadow: 0 14px 30px rgba(0, 113, 227, 0.42) !important;
+  filter: brightness(1.07);
+  box-shadow: 0 16px 32px rgba(90, 43, 16, 0.42) !important;
 }
 
 .pwa-gate-btn.pwa-apple-cta:active {
@@ -12668,8 +12680,8 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 .pwa-apple-scroll-cue {
   text-decoration: none;
   font-size: 12.5px;
-  font-weight: 500;
-  color: #0071E3;
+  font-weight: 600;
+  color: #8E4B22;
   margin-top: -2px;
 }
 
@@ -12678,7 +12690,7 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 [data-theme="dark"] .pwa-apple-scroll-cue {
-  color: #2997FF;
+  color: #E8B17E;
 }
 
 /* Sections phía dưới */
@@ -12699,23 +12711,23 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 .pwa-apple-sec-head h2 {
   margin: 0;
   font-size: clamp(24px, 3vw, 34px);
-  font-weight: 700;
+  font-weight: 750;
   letter-spacing: -0.03em;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 .pwa-apple-sec-head p {
   margin: 0;
   font-size: 15px;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.72);
 }
 
 [data-theme="dark"] .pwa-apple-sec-head h2 {
-  color: #F5F5F7;
+  color: #FAF5ED;
 }
 
 [data-theme="dark"] .pwa-apple-sec-head p {
-  color: #98989D;
+  color: rgba(239, 226, 210, 0.7);
 }
 
 .pwa-apple-bento {
@@ -12737,24 +12749,27 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 .pwa-apple-tile {
-  background: #FFFFFF;
+  background: #FFFDF9;
+  border: 1px solid rgba(61, 35, 20, 0.07);
   border-radius: 20px;
   padding: 20px 18px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   text-align: left;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.035);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 6px 20px rgba(45, 24, 12, 0.045);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .pwa-apple-tile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.06);
+  border-color: rgba(142, 75, 34, 0.22);
+  box-shadow: 0 12px 26px rgba(45, 24, 12, 0.08);
 }
 
 [data-theme="dark"] .pwa-apple-tile {
-  background: #1C1C1E;
+  background: #261A13;
+  border-color: rgba(255, 236, 214, 0.09);
 }
 
 .pwa-apple-tile-ico {
@@ -12768,22 +12783,22 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.015em;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 .pwa-apple-tile p {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.72);
 }
 
 [data-theme="dark"] .pwa-apple-tile h3 {
-  color: #F5F5F7;
+  color: #FAF5ED;
 }
 
 [data-theme="dark"] .pwa-apple-tile p {
-  color: #98989D;
+  color: rgba(239, 226, 210, 0.7);
 }
 
 .pwa-apple-steps-grid {
@@ -12805,26 +12820,28 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 .pwa-apple-step-card {
-  background: #FFFFFF;
+  background: #FFFDF9;
+  border: 1px solid rgba(61, 35, 20, 0.07);
   border-radius: 20px;
   padding: 20px 18px;
   display: flex;
   flex-direction: column;
   gap: 7px;
   text-align: left;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.035);
+  box-shadow: 0 6px 20px rgba(45, 24, 12, 0.045);
 }
 
 [data-theme="dark"] .pwa-apple-step-card {
-  background: #1C1C1E;
+  background: #261A13;
+  border-color: rgba(255, 236, 214, 0.09);
 }
 
 .pwa-apple-step-n {
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: #0071E3;
-  color: #FFFFFF;
+  background: linear-gradient(145deg, #8E4B22 0%, #5A2B10 100%);
+  color: #FFFDF9;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -12837,22 +12854,22 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   margin: 0;
   font-size: 15px;
   font-weight: 650;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 .pwa-apple-step-card p {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.72);
 }
 
 [data-theme="dark"] .pwa-apple-step-card h3 {
-  color: #F5F5F7;
+  color: #FAF5ED;
 }
 
 [data-theme="dark"] .pwa-apple-step-card p {
-  color: #98989D;
+  color: rgba(239, 226, 210, 0.7);
 }
 
 .pwa-apple-sec-dual {
@@ -12869,15 +12886,17 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 .pwa-apple-panel {
-  background: #FFFFFF;
+  background: #FFFDF9;
+  border: 1px solid rgba(61, 35, 20, 0.07);
   border-radius: 22px;
   padding: 22px 20px;
   text-align: left;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.035);
+  box-shadow: 0 6px 20px rgba(45, 24, 12, 0.045);
 }
 
 [data-theme="dark"] .pwa-apple-panel {
-  background: #1C1C1E;
+  background: #261A13;
+  border-color: rgba(255, 236, 214, 0.09);
 }
 
 .pwa-apple-panel-title {
@@ -12885,11 +12904,11 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #1D1D1F;
+  color: #2B180D;
 }
 
 [data-theme="dark"] .pwa-apple-panel-title {
-  color: #F5F5F7;
+  color: #FAF5ED;
 }
 
 .pwa-apple-faq-list {
@@ -12898,7 +12917,7 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 .pwa-apple-faq-item {
-  border-top: 1px solid rgba(0, 0, 0, 0.07);
+  border-top: 1px solid rgba(61, 35, 20, 0.08);
   padding: 11px 0;
 }
 
@@ -12908,13 +12927,13 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 [data-theme="dark"] .pwa-apple-faq-item {
-  border-top-color: rgba(255, 255, 255, 0.09);
+  border-top-color: rgba(255, 236, 214, 0.09);
 }
 
 .pwa-apple-faq-item summary {
   font-size: 13.5px;
   font-weight: 600;
-  color: #1D1D1F;
+  color: #2B180D;
   cursor: pointer;
   list-style: none;
   display: flex;
@@ -12926,8 +12945,8 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 .pwa-apple-faq-item summary::after {
   content: "+";
   font-size: 16px;
-  font-weight: 500;
-  color: #0071E3;
+  font-weight: 600;
+  color: #8E4B22;
 }
 
 .pwa-apple-faq-item[open] summary::after {
@@ -12938,15 +12957,19 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   margin: 7px 0 2px;
   font-size: 12.8px;
   line-height: 1.48;
-  color: #6E6E73;
+  color: rgba(74, 46, 27, 0.74);
 }
 
 [data-theme="dark"] .pwa-apple-faq-item summary {
-  color: #F5F5F7;
+  color: #FAF5ED;
+}
+
+[data-theme="dark"] .pwa-apple-faq-item summary::after {
+  color: #E8B17E;
 }
 
 [data-theme="dark"] .pwa-apple-faq-item p {
-  color: #A1A1A6;
+  color: rgba(239, 226, 210, 0.72);
 }
 
 .pwa-apple-log-list {
@@ -12964,9 +12987,9 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
   gap: 10px;
   font-size: 13px;
   line-height: 1.42;
-  color: #424245;
+  color: rgba(61, 35, 20, 0.82);
   padding-top: 10px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid rgba(61, 35, 20, 0.07);
 }
 
 .pwa-apple-log-list li:first-child {
@@ -12975,28 +12998,32 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 [data-theme="dark"] .pwa-apple-log-list li {
-  color: #A1A1A6;
-  border-top-color: rgba(255, 255, 255, 0.08);
+  color: rgba(239, 226, 210, 0.76);
+  border-top-color: rgba(255, 236, 214, 0.08);
 }
 
 .pwa-apple-log-ver {
   flex-shrink: 0;
   font-size: 11.5px;
   font-weight: 700;
-  color: #0071E3;
-  background: rgba(0, 113, 227, 0.09);
+  color: #7D411D;
+  background: rgba(142, 75, 34, 0.11);
   padding: 2px 8px;
   border-radius: 999px;
 }
 
 [data-theme="dark"] .pwa-apple-log-ver {
-  color: #2997FF;
-  background: rgba(41, 151, 255, 0.16);
+  color: #E8B17E;
+  background: rgba(232, 177, 126, 0.16);
 }
 
 .pwa-apple-footer {
   font-size: 12px;
-  color: #86868B;
+  color: rgba(74, 46, 27, 0.58);
   text-align: center;
   padding-top: 8px;
+}
+
+[data-theme="dark"] .pwa-apple-footer {
+  color: rgba(239, 226, 210, 0.55);
 }
