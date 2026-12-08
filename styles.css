@@ -9338,6 +9338,21 @@ html.pwa-gate-active #pwaInstallGate {
   gap: 16px;
 }
 
+.pwa-gate-layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pwa-gate-left {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
 .pwa-gate-brand {
   width: 100%;
   display: flex;
@@ -9369,22 +9384,66 @@ html.pwa-gate-active #pwaInstallGate {
   min-width: 0;
 }
 
+.pwa-gate-foot-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(61, 35, 20, 0.1);
+  flex-wrap: wrap;
+}
+
+[data-theme="dark"] .pwa-gate-foot-bar {
+  border-top-color: rgba(255, 236, 214, 0.1);
+}
+
+.pwa-gate-foot-note {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(74, 46, 27, 0.65);
+}
+
+[data-theme="dark"] .pwa-gate-foot-note {
+  color: rgba(239, 226, 210, 0.65);
+}
+
+.pwa-gate-share-mini {
+  appearance: none;
+  border: 1px solid rgba(61, 35, 20, 0.12);
+  background: rgba(61, 35, 20, 0.05);
+  color: #4E2F1D;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+
+.pwa-gate-share-mini:hover {
+  background: rgba(61, 35, 20, 0.1);
+}
+
+.pwa-gate-share-mini:active {
+  transform: scale(0.97);
+}
+
+[data-theme="dark"] .pwa-gate-share-mini {
+  background: rgba(255, 236, 214, 0.08);
+  border-color: rgba(255, 236, 214, 0.14);
+  color: #EAD4BD;
+}
+
 @media (min-width: 760px) {
-  #pwaInstallGate.is-desktop-exe .pwa-gate-card {
-    width: min(720px, 94vw);
-  }
-
-  #pwaInstallGate.is-macos-gate .pwa-gate-card {
-    width: min(740px, 94vw);
-  }
-
+  #pwaInstallGate .pwa-gate-card,
+  #pwaInstallGate.is-desktop-exe .pwa-gate-card,
+  #pwaInstallGate.is-macos-gate .pwa-gate-card,
   #pwaInstallGate.is-ios-safari .pwa-gate-card {
-    width: min(820px, 94vw);
-  }
-
-  #pwaInstallGate .pwa-gate-card {
-    width: min(720px, 94vw);
-    padding: 24px 28px 22px;
+    width: min(820px, 95vw);
+    padding: 24px 26px 22px;
     gap: 16px;
     text-align: left;
   }
@@ -9393,8 +9452,8 @@ html.pwa-gate-active #pwaInstallGate {
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
-    gap: 14px;
-    padding-bottom: 14px;
+    gap: 12px;
+    padding-bottom: 12px;
     border-bottom: 1px solid rgba(61, 35, 20, 0.08);
   }
 
@@ -9403,10 +9462,10 @@ html.pwa-gate-active #pwaInstallGate {
   }
 
   #pwaInstallGate .pwa-gate-logo {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
-    font-size: 30px;
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+    font-size: 28px;
     flex-shrink: 0;
   }
 
@@ -9418,7 +9477,7 @@ html.pwa-gate-active #pwaInstallGate {
 
   #pwaInstallGate .pwa-gate-title {
     margin: 0;
-    font-size: 22px;
+    font-size: 21px;
   }
 
   #pwaInstallGate .pwa-gate-env-badge {
@@ -9428,16 +9487,17 @@ html.pwa-gate-active #pwaInstallGate {
   }
 
   #pwaInstallGate .pwa-gate-body {
-    flex-direction: row;
+    flex-direction: column;
     align-items: stretch;
-    gap: 22px;
+    gap: 12px;
   }
 
   #pwaInstallGate .pwa-gate-visual:not(.hidden) {
-    width: auto;
+    width: 100%;
     flex: 0 0 auto;
     display: flex;
-    align-items: stretch;
+    align-items: center;
+    justify-content: center;
   }
 
   #pwaInstallGate .pwa-gate-qr-box {
@@ -9447,7 +9507,7 @@ html.pwa-gate-active #pwaInstallGate {
 
   #pwaInstallGate .pwa-gate-main {
     flex: 1;
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   #pwaInstallGate .pwa-gate-steps {
@@ -9463,8 +9523,38 @@ html.pwa-gate-active #pwaInstallGate {
     flex: 1 1 0;
     width: auto;
     font-size: 14px;
-    padding: 10px 14px;
+    padding: 11px 14px;
     white-space: nowrap;
+  }
+}
+
+@media (min-width: 960px) {
+  #pwaInstallGate {
+    padding: 20px 20px 24px;
+  }
+
+  #pwaInstallGate .pwa-gate-card,
+  #pwaInstallGate.is-desktop-exe .pwa-gate-card,
+  #pwaInstallGate.is-macos-gate .pwa-gate-card,
+  #pwaInstallGate.is-ios-safari .pwa-gate-card {
+    width: min(1420px, calc(100vw - 32px));
+    padding: 24px 28px;
+  }
+
+  .pwa-gate-layout {
+    display: grid;
+    grid-template-columns: minmax(390px, 460px) minmax(0, 1fr);
+    gap: 26px;
+    align-items: start;
+  }
+
+  .pwa-gate-left {
+    padding-right: 24px;
+    border-right: 1px solid rgba(61, 35, 20, 0.09);
+  }
+
+  [data-theme="dark"] .pwa-gate-left {
+    border-right-color: rgba(255, 236, 214, 0.09);
   }
 }
 
@@ -9626,8 +9716,17 @@ html.pwa-gate-active #pwaInstallGate {
   border-top: 1px solid rgba(61, 35, 20, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   text-align: left;
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .pwa-gate-Showcase {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
 }
 
 [data-theme="dark"] .pwa-gate-Showcase {
@@ -9636,12 +9735,18 @@ html.pwa-gate-active #pwaInstallGate {
 
 .pwa-gate-info-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
   padding: 4px;
   border-radius: 14px;
   background: rgba(61, 35, 20, 0.05);
   border: 1px solid rgba(61, 35, 20, 0.07);
+}
+
+@media (max-width: 680px) {
+  .pwa-gate-info-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 [data-theme="dark"] .pwa-gate-info-tabs {
@@ -9655,13 +9760,15 @@ html.pwa-gate-active #pwaInstallGate {
   background: transparent;
   color: rgba(74, 46, 27, 0.78);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 650;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border-radius: 10px;
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pwa-gate-info-tab:hover {
@@ -9686,10 +9793,56 @@ html.pwa-gate-active #pwaInstallGate {
   border-color: rgba(255, 236, 214, 0.16);
 }
 
-.pwa-gate-feat-grid {
+.pwa-gate-device-matrix {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 640px) {
+  .pwa-gate-device-matrix {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pwa-gate-matrix-card {
+  background: rgba(78, 47, 29, 0.055);
+  border: 1px solid rgba(61, 35, 20, 0.09);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+[data-theme="dark"] .pwa-gate-matrix-card {
+  background: rgba(255, 236, 214, 0.06);
+  border-color: rgba(255, 236, 214, 0.1);
+}
+
+.pwa-gate-matrix-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2B180D;
+  margin-bottom: 3px;
+}
+
+[data-theme="dark"] .pwa-gate-matrix-title {
+  color: #FAF5ED;
+}
+
+.pwa-gate-matrix-desc {
+  font-size: 11.8px;
+  line-height: 1.42;
+  color: rgba(74, 46, 27, 0.8);
+}
+
+[data-theme="dark"] .pwa-gate-matrix-desc {
+  color: rgba(239, 226, 210, 0.76);
+}
+
+.pwa-gate-feat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
 }
 
 @media (max-width: 600px) {
@@ -10056,7 +10209,7 @@ html.pwa-gate-active #pwaInstallGate {
 
 @media (min-width: 760px) {
   #pwaInstallGate.is-ios-safari .pwa-safari-guide-box {
-    max-width: 265px;
+    max-width: 100%;
     justify-content: center;
   }
 }

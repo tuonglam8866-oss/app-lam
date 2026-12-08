@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.735";
+const APP_FRONTEND_VERSION = "8.6.736";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10743,7 +10743,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.735";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.736";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -11016,10 +11016,41 @@ function init_pwa_install_gate() {
         el.classList.toggle("active", isAct);
         el.setAttribute("aria-selected", isAct ? "true" : "false");
       });
-      const featPanel = document.getElementById("pwaGatePanelFeatures");
-      const guidePanel = document.getElementById("pwaGatePanelGuide");
-      if (featPanel) featPanel.classList.toggle("hidden", targetTab !== "features");
-      if (guidePanel) guidePanel.classList.toggle("hidden", targetTab !== "guide");
+      const panelMap = {
+        features: document.getElementById("pwaGatePanelFeatures"),
+        guide: document.getElementById("pwaGatePanelGuide"),
+        faq: document.getElementById("pwaGatePanelFaq"),
+        changelog: document.getElementById("pwaGatePanelChangelog"),
+      };
+      Object.entries(panelMap).forEach(([k, pEl]) => {
+        if (pEl) pEl.classList.toggle("hidden", k !== targetTab);
+      });
+    });
+  }
+
+  const shareMiniBtn = document.getElementById("pwaGateShareLinkBtn");
+  if (shareMiniBtn) {
+    shareMiniBtn.addEventListener("click", async () => {
+      const url = window.location.href;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        const orig = shareMiniBtn.textContent;
+        shareMiniBtn.textContent = "✓ Đã copy link!";
+        setTimeout(() => {
+          shareMiniBtn.textContent = orig;
+        }, 2000);
+      } catch (e) {}
     });
   }
 
