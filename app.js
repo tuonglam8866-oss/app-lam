@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.789";
+const APP_FRONTEND_VERSION = "8.6.790";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11028,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.789";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.790";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -18327,8 +18327,8 @@ function refresh_export_ship_preview() {
   if (subEl) {
     if (isHnvp) {
       subEl.textContent = hasSaleFilter
-        ? `Sale: ${selectedSaleLabels.join(", ")} • Tag Khách mua VP / HN • Tự điền cột B & Mã SP (R)`
-        : `Chỉ lọc đơn tag Khách mua VP & Khách mua HN • Tự điền cột B & Mã SP (R)`;
+        ? `Sale: ${selectedSaleLabels.join(", ")} • Tag Khách mua VP / HN • Tự điền cột B, Mã SP (R) & chuyển GIAO THÀNH CÔNG`
+        : `Chỉ lọc đơn tag Khách mua VP & Khách mua HN • Tự điền cột B, Mã SP (R) & chuyển GIAO THÀNH CÔNG`;
     } else {
       const tagTxt = isJt ? "LÊN APP JT" : "LÊN APP VTP";
       subEl.textContent = hasSaleFilter
@@ -18431,7 +18431,7 @@ function refresh_export_ship_preview() {
     pushVtpBtn.title = hasWarnings
       ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn`
       : isHnvp
-      ? "Điền cột B (Khách mua VP / Khách mua HN) và cột R (Mã Sản Phẩm) lên Google Sheet"
+      ? "Điền cột B (Khách mua VP / Khách mua HN), cột R (Mã Sản Phẩm) và đổi trạng thái thành GIAO THÀNH CÔNG"
       : isJt
       ? "Đẩy trực tiếp các đơn tag LÊN APP JT lên J&T Express"
       : "Đẩy trực tiếp các đơn tag LÊN APP VTP lên Viettel Post";
@@ -19043,6 +19043,7 @@ function init_export_ship_modal() {
             sheetRows: Array.isArray(r.sheetRows) ? r.sheetRows : [],
             rowSkus: Array.isArray(r.rowSkus) ? r.rowSkus : [],
             carrierCode: "",
+            targetStatus: "GIAO THÀNH CÔNG",
           };
         });
         const syncMsg = await luu_mvd_len_sheet_sau_day_don(hnvpItems, btn, { isHnvp: true });
@@ -19299,7 +19300,7 @@ function init_export_ship_modal() {
     const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
     if (!apiKey) return "";
     try {
-      if (btn) btn.textContent = isHnvp ? "⏳ Đang điền cột B & Mã SP lên Sheet..." : "⏳ Đang ghi MVĐ, Mã SP & ĐVVC lên Sheet...";
+      if (btn) btn.textContent = isHnvp ? "⏳ Đang điền cột B, Mã SP & GIAO THÀNH CÔNG..." : "⏳ Đang ghi MVĐ, Mã SP & ĐVVC lên Sheet...";
       const gsUrl = build_apps_script_url("mode=update_mvd");
       const gsResp = await fetch(gsUrl, {
         method: "POST",
@@ -19321,7 +19322,7 @@ function init_export_ship_modal() {
         }
         refresh_export_ship_preview();
         return isHnvp
-          ? ` • Đã điền cột B & Mã SP cho ${gsJson.updated}/${createdMvdItems.length} đơn HN & VP lên Sheet`
+          ? ` • Đã điền cột B, Mã SP & chuyển GIAO THÀNH CÔNG cho ${gsJson.updated}/${createdMvdItems.length} đơn HN & VP lên Sheet`
           : ` • Đã tự ghi ${gsJson.updated}/${createdMvdItems.length} MVĐ + Phí Ship + Mã SP + ĐVVC lên Sheet`;
       }
       return ` • Chưa ghi được lên Sheet (${(gsJson && gsJson.error) || "HTTP " + gsResp.status})`;
@@ -21562,13 +21563,27 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
 }
 
 async function ensure_jnt_live_token_on_switch(onStatusCb) {
-  try {
-    const r = await fetch("/api/jnt-token-check");
-    if (r.ok) {
-      const d = await r.json().catch(() => null);
-      if (d && d.ok && d.valid) return true;
-    }
-  } catch (e) {}
+  const checkLocalLive = async () => {
+    try {
+      const r = await fetch("/api/jnt-token-check");
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        if (d && d.ok && (d.valid || d.networkError)) return true;
+      }
+    } catch (e) {}
+    return false;
+  };
+
+  if (await checkLocalLive()) return true;
+
+  // Trước khi mở cửa sổ đăng nhập (dễ đá phiên máy khác), luôn thử kéo token mới nhất từ Cloud về kiểm tra trước
+  if (typeof onStatusCb === "function") {
+    try { onStatusCb("Đang kiểm tra phiên J&T trên Cloud..."); } catch (e) {}
+  }
+  const cloudSync = await sync_jnt_token_with_cloud(true).catch(() => null);
+  if (cloudSync && cloudSync.updatedFromCloud) {
+    if (await checkLocalLive()) return true;
+  }
 
   if (typeof onStatusCb === "function") {
     try { onStatusCb("Đang mở đăng nhập J&T Express..."); } catch (e) {}
