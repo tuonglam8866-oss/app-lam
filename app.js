@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.790";
+const APP_FRONTEND_VERSION = "8.6.791";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11028,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.790";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.791";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17230,9 +17230,9 @@ const VTP_SERVICE_NORMALIZE_MAP = {
 
 function normalize_vtp_service_value(raw) {
   const s = String(raw || "").trim();
-  if (!s) return VTP_SERVICE_NORMALIZE_MAP.VSL7;
+  if (!s) return VTP_SERVICE_NORMALIZE_MAP.VSL1;
   const code = s.split(/\s*-\s*/)[0].trim().toUpperCase();
-  return VTP_SERVICE_NORMALIZE_MAP[code] || VTP_SERVICE_NORMALIZE_MAP.VSL7;
+  return VTP_SERVICE_NORMALIZE_MAP[code] || VTP_SERVICE_NORMALIZE_MAP.VSL1;
 }
 
 function normalize_vn_phone_for_ship(rawPhone) {
@@ -17406,7 +17406,7 @@ function format_ship_item_name(qty, sp, color, size) {
 const DEFAULT_VTP_SENDER_PHONE = "0915519166";
 const DEFAULT_VTP_SENDER_ADDR =
   "Số nhà 179 Giẽ Thượng, xã Chuyên Mỹ, Hà Nội (địa chỉ mới), XÃ PHÚ YÊN, HUYỆN PHÚ XUYÊN, HÀ NỘI";
-const DEFAULT_SHIP_NOTE = "Cho xem hàng và thử, ko nhận thu 30k";
+const DEFAULT_SHIP_NOTE = "Nhận hàng cho kiểm tra và thử trên nền sạch, ko nhận thu 30k ship.";
 
 function save_exp_ship_prefs() {
   try {
@@ -17414,13 +17414,14 @@ function save_exp_ship_prefs() {
       carrier: _exp_ship_carrier,
       unitWeight: Number(document.getElementById("expShipWeight")?.value || 1000) || 1000,
       vtpService: normalize_vtp_service_value(document.getElementById("expShipVtpService")?.value),
-      vtpServiceVer: 2,
+      vtpServiceVer: 3,
       senderPhone: document.getElementById("expShipSenderPhone")?.value || "",
       senderAddr: document.getElementById("expShipSenderAddr")?.value || "",
       defaultNote: document.getElementById("expShipDefaultNote")?.value || "",
       onlyNoMvd: true,
       skipErrors: true,
-      vtpXmg: Boolean(document.getElementById("expShipVtpXmg")?.checked ?? true),
+      vtpXmg: Boolean(document.getElementById("expShipVtpXmg")?.checked ?? false),
+      vtpXmgVer: 2,
       vtpXmgMoney: Math.max(0, Math.round(Number(document.getElementById("expShipVtpXmgMoney")?.value || 30000) || 0)),
       tags: Array.from(exp_ship_tag_codes),
     };
@@ -17694,7 +17695,7 @@ function prepare_ship_export_rows(orders, opts) {
   const senderInfo = [senderAddr, senderPhone].filter(Boolean).join(" - ");
   const defaultNote = String(opts.defaultNote || "").trim();
   const vtpService = normalize_vtp_service_value(opts.vtpService);
-  const vtpXmg = opts.vtpXmg !== false;
+  const vtpXmg = Boolean(opts.vtpXmg);
 
   const source = Array.isArray(orders) ? orders : [];
   const sortedSource = source.slice().sort((a, b) => (a.row_num || 0) - (b.row_num || 0));
@@ -17804,31 +17805,36 @@ function prepare_ship_export_rows(orders, opts) {
     const rowSkus = [];
     const sheetRows = [];
     let qty = 0;
-    let cod = 0;
+    let orderValue = 0;
     let rowWeightGram = 0;
     let hasAnySp = false;
+    let isCkFullGroup = false;
     for (const it of grp.items) {
+      if (it.is_ck_full || la_don_chuyen_khoan_full_text(it.ghi_chu)) {
+        isCkFullGroup = true;
+      }
       const itSp = String(it.dong_sp || "").trim();
       if (itSp) hasAnySp = true;
       const itColor = String(it.mau_sac || "").trim();
       const itSize = String(it.size || "").trim();
       const itQty = infer_ship_order_qty(it);
       const itWeight = itQty * unitWeightGram;
-      const itCod = Math.max(0, Math.round(Number(it.gia_ban) || 0));
+      const itPrice = Math.max(0, Math.round(Number(it.gia_ban) || 0));
       const itCode = format_ship_item_name(itQty, itSp, itColor, itSize);
       const itSku = resolve_product_sku_code(itSp, itColor, itSize);
       rowSkus.push(itSku);
       if (Number(it.row_num) >= 2) sheetRows.push(Number(it.row_num));
       qty += itQty;
-      cod += itCod;
+      orderValue += itPrice;
       rowWeightGram += itWeight;
       listItems.push({
-        PRODUCT_NAME: itCode,
-        PRODUCT_PRICE: itCod,
+        PRODUCT_NAME: itSku || itCode,
+        PRODUCT_PRICE: itPrice,
         PRODUCT_WEIGHT: itWeight,
         PRODUCT_QUANTITY: itQty,
       });
     }
+    const cod = isCkFullGroup ? 0 : orderValue;
     const sp = hasAnySp ? "OK" : "";
     const rowWeightKg = Math.round((rowWeightGram / 1000) * 100) / 100;
     const itemName = listItems.map((it) => it.PRODUCT_NAME).join(", ");
@@ -17917,7 +17923,8 @@ function prepare_ship_export_rows(orders, opts) {
       weightGram: rowWeightGram,
       weightKg: rowWeightKg,
       cod,
-      value: cod,
+      value: orderValue,
+      isCkFull: isCkFullGroup,
       cargoType: "Bưu kiện",
       vtpService: rowVtpService,
       vtpExtraService: vtpXmg && cod > 0 ? "XMG" : "",
@@ -18214,14 +18221,14 @@ function render_ship_ward_choice() {
 
 function refresh_export_ship_preview() {
   const weightGram = Number(document.getElementById("expShipWeight")?.value || 1000) || 1000;
-  const vtpService = document.getElementById("expShipVtpService")?.value || VTP_SERVICE_NORMALIZE_MAP.VSL7;
+  const vtpService = document.getElementById("expShipVtpService")?.value || VTP_SERVICE_NORMALIZE_MAP.VSL1;
   const senderPhone = document.getElementById("expShipSenderPhone")?.value || "";
   const senderAddr = document.getElementById("expShipSenderAddr")?.value || "";
-  const defaultNote = document.getElementById("expShipDefaultNote")?.value || "";
+  const defaultNote = document.getElementById("expShipDefaultNote")?.value || DEFAULT_SHIP_NOTE;
   const onlyNoMvd = true;
   const skipErrors = true;
   const vtpXmgEl = document.getElementById("expShipVtpXmg");
-  const vtpXmg = vtpXmgEl ? Boolean(vtpXmgEl.checked) : true;
+  const vtpXmg = vtpXmgEl ? Boolean(vtpXmgEl.checked) : false;
 
   const baseOrders = get_exp_ship_base_orders_by_date();
   const vtpOrders = [];
@@ -18482,8 +18489,8 @@ function open_export_ship_modal() {
   if (wEl) wEl.value = String(prefs.unitWeight || 1000);
   const svcEl = document.getElementById("expShipVtpService");
   if (svcEl) {
-    const useSavedSvc = Number(prefs.vtpServiceVer || 0) >= 2 && prefs.vtpService;
-    svcEl.value = useSavedSvc ? normalize_vtp_service_value(prefs.vtpService) : VTP_SERVICE_NORMALIZE_MAP.VSL7;
+    const useSavedSvc = Number(prefs.vtpServiceVer || 0) >= 3 && prefs.vtpService;
+    svcEl.value = useSavedSvc ? normalize_vtp_service_value(prefs.vtpService) : VTP_SERVICE_NORMALIZE_MAP.VSL1;
     if (typeof sync_vtp_service_dd_ui === "function") sync_vtp_service_dd_ui();
   }
   const senderPhoneEl = document.getElementById("expShipSenderPhone");
@@ -18504,7 +18511,7 @@ function open_export_ship_modal() {
   if (noteEl) {
     const savedNote = typeof prefs.defaultNote === "string" ? prefs.defaultNote.trim() : "";
     noteEl.value =
-      savedNote && savedNote !== "Cho xem hàng, không thử"
+      savedNote && savedNote !== "Cho xem hàng, không thử" && savedNote !== "Cho xem hàng và thử, ko nhận thu 30k"
         ? prefs.defaultNote
         : DEFAULT_SHIP_NOTE;
   }
@@ -18513,7 +18520,7 @@ function open_export_ship_modal() {
   const skipEl = document.getElementById("expShipSkipErrors");
   if (skipEl && typeof prefs.skipErrors === "boolean") skipEl.checked = prefs.skipErrors;
   const xmgEl = document.getElementById("expShipVtpXmg");
-  if (xmgEl) xmgEl.checked = typeof prefs.vtpXmg === "boolean" ? prefs.vtpXmg : true;
+  if (xmgEl) xmgEl.checked = Number(prefs.vtpXmgVer || 0) >= 2 && typeof prefs.vtpXmg === "boolean" ? prefs.vtpXmg : false;
   const xmgMoneyEl = document.getElementById("expShipVtpXmgMoney");
   if (xmgMoneyEl) xmgMoneyEl.value = String(typeof prefs.vtpXmgMoney === "number" ? prefs.vtpXmgMoney : 30000);
 
@@ -19084,7 +19091,7 @@ function init_export_ship_modal() {
     const vtpRows = prep.rows.filter((r) => r._carrier !== "jt");
     const jtRows = prep.rows.filter((r) => r._carrier === "jt");
 
-    const vtpXmg = Boolean(document.getElementById("expShipVtpXmg")?.checked ?? true);
+    const vtpXmg = Boolean(document.getElementById("expShipVtpXmg")?.checked ?? false);
     const xmgMoney = Math.max(0, Math.round(Number(document.getElementById("expShipVtpXmgMoney")?.value || 30000) || 0));
     const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
 
@@ -19144,7 +19151,7 @@ function init_export_ship_modal() {
           failList.push(`[VTP] ${r.name}: ${geoCheck.reason}`);
           continue;
         }
-        const svcCode = String(r.vtpService || "VSL7").split(" - ")[0].trim().toUpperCase();
+        const svcCode = String(r.vtpService || "VSL1").split(" - ")[0].trim().toUpperCase();
         const useXmg = Boolean(vtpXmg && r.cod > 0);
         const payload = {
           ORDER_NUMBER: r.orderCode,
@@ -19168,9 +19175,9 @@ function init_export_ship_modal() {
           PRODUCT_QUANTITY: Number(r.qty) || 1,
           PRODUCT_PRICE: Number(r.value) || 0,
           PRODUCT_WEIGHT: Number(r.weightGram) || 1000,
-          PRODUCT_LENGTH: 1,
-          PRODUCT_WIDTH: 1,
-          PRODUCT_HEIGHT: 1,
+          PRODUCT_LENGTH: 0,
+          PRODUCT_WIDTH: 0,
+          PRODUCT_HEIGHT: 0,
           PRODUCT_TYPE: "HH",
           ORDER_PAYMENT: r.cod > 0 ? 3 : 1,
           ORDER_SERVICE: svcCode,
