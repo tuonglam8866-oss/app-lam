@@ -9300,6 +9300,48 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   justify-content: center;
   flex-shrink: 0;
   box-sizing: border-box;
+  background: none;
+  background-color: #E3D7C5;
+  border-color: rgba(118, 87, 66, 0.22);
+  transition: background-color 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#btnRefresh:hover:not(:disabled) {
+  background: none;
+  background-color: #D9C9B2;
+}
+
+#btnRefresh:disabled,
+#btnRefresh.is-loading {
+  background: none !important;
+  background-color: #EFE6D8 !important;
+  color: rgba(61, 35, 20, 0.72) !important;
+  border-color: rgba(118, 87, 66, 0.16) !important;
+  opacity: 0.92;
+}
+
+[data-theme="dark"] #btnRefresh {
+  background: none;
+  background-color: #362820;
+  border-color: #523D30;
+}
+
+[data-theme="dark"] #btnRefresh:hover:not(:disabled) {
+  background: none;
+  background-color: #423127;
+}
+
+[data-theme="dark"] #btnRefresh:disabled,
+[data-theme="dark"] #btnRefresh.is-loading {
+  background: none !important;
+  background-color: #2A201A !important;
+  color: rgba(244, 232, 218, 0.7) !important;
+  border-color: rgba(163, 121, 92, 0.22) !important;
+  opacity: 0.9;
 }
 
 #btnOdReloadData,
@@ -9380,12 +9422,17 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   white-space: nowrap;
 }
 
-#btnRefresh.is-loading {
-  opacity: 0.92;
-}
-
 #btnRefresh.is-loading .refresh-icon {
   display: none;
+}
+
+#btnRefresh.is-loading-enter #btnRefreshText {
+  animation: cozyNumReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#btnRefresh.is-reveal-done .refresh-icon,
+#btnRefresh.is-reveal-done #btnRefreshText {
+  animation: cozyNumReveal 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* 2. Soft-Pulse đồng bộ + Xuất hiện/Biến mất mờ dần êm ái (chỉ animate opacity) */
@@ -9416,7 +9463,25 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   }
 }
 
+@keyframes cozyContentFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes cozyNumReveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes cozyCardReveal {
   0% {
     opacity: 0;
   }
@@ -9478,11 +9543,34 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   animation: none !important;
 }
 
-/* 3. Trạng thái .is-skeleton-loading (xuất hiện mờ dần) & .is-skeleton-leaving (biến mất mờ dần) */
+/* 3. Pha mờ dần nội dung cũ (.is-skeleton-entering) -> Khối thở nhịp (.is-skeleton-loading) -> Mờ biến mất (.is-skeleton-leaving) */
+.is-skeleton-entering,
 .is-skeleton-loading,
 .is-skeleton-leaving {
   pointer-events: none;
   user-select: none;
+}
+
+.is-skeleton-entering #contentBox .cozy-card,
+.is-skeleton-entering #badgeHolder .card-camp-hint,
+.is-skeleton-entering #badgeHolder .card-return-rate-hint,
+.is-skeleton-entering #badgeHolder .card-view-orders-hint,
+.is-skeleton-entering #badgeHolder .card-export-cp-hint,
+.is-skeleton-entering #badgeHolder .card-count-group,
+.is-skeleton-entering #badgeHolder .metric-value,
+.is-skeleton-entering #badgeHolder .cpds-pill,
+.is-skeleton-entering .cr-rate-pill,
+.is-skeleton-entering .export-cp-kpi-val {
+  animation: cozyContentFadeOut 180ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+}
+
+.is-skeleton-entering .company-summary-card .card-name,
+.is-skeleton-entering .metric-label {
+  opacity: 0.55;
+}
+
+.is-skeleton-loading #contentBox .cozy-card {
+  animation: cozyCardReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .is-skeleton-loading #contentBox .cozy-card,
@@ -9495,12 +9583,16 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   transition: background-color 220ms ease, border-color 220ms ease;
 }
 
+.company-summary-card .card-name,
+.metric-label {
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .is-skeleton-loading .company-summary-card .card-name,
 .is-skeleton-leaving .company-summary-card .card-name,
 .is-skeleton-loading .metric-label,
 .is-skeleton-leaving .metric-label {
   opacity: 0.55;
-  transition: opacity 220ms ease;
 }
 
 .is-skeleton-loading .card-count-val,
@@ -9638,7 +9730,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   animation: softPulseIn 220ms ease-out both, softPulse 1.6s ease-in-out 220ms infinite;
 }
 
-/* Pha biến mất mờ dần (.is-skeleton-leaving) & Pha hiện số mới (.is-skeleton-revealed) */
+/* Pha biến mất mờ dần (.is-skeleton-leaving) & Pha hiện dần mượt mà (.is-skeleton-revealed) */
 .is-skeleton-leaving .sk-pill,
 .is-skeleton-leaving .card-count-group::after,
 .is-skeleton-leaving #contentBox .card-title-group::after,
@@ -9652,17 +9744,42 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 #mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary::after,
 .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
 .vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
-  animation: softPulseOut 220ms ease-out forwards !important;
+  animation: softPulseOut 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
 }
 
-.is-skeleton-revealed .metric-value,
-.is-skeleton-revealed .card-count-group,
+.is-skeleton-revealed #contentBox .cozy-card {
+  animation: cozyCardReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.is-skeleton-revealed #contentBox .cozy-card:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.is-skeleton-revealed #contentBox .cozy-card:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.is-skeleton-revealed #contentBox .cozy-card:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+.is-skeleton-revealed #contentBox .cozy-card:nth-child(n + 5) {
+  animation-delay: 140ms;
+}
+
+.is-skeleton-revealed #badgeHolder .card-camp-hint,
+.is-skeleton-revealed #badgeHolder .card-return-rate-hint,
+.is-skeleton-revealed #badgeHolder .card-view-orders-hint,
+.is-skeleton-revealed #badgeHolder .card-export-cp-hint,
+.is-skeleton-revealed #badgeHolder .card-count-group,
+.is-skeleton-revealed #badgeHolder .metric-value,
+.is-skeleton-revealed #badgeHolder .cpds-pill,
 .is-skeleton-revealed .cr-rate-pill,
 .is-skeleton-revealed .export-cp-kpi-val,
-.is-skeleton-revealed #contentBox .card-title-group,
+.is-skeleton-revealed #contentBox .card-share-bar-track,
 .od-table-wrapper.is-skeleton-revealed .od-table tbody td,
 #mcTableWrapper.is-skeleton-revealed #mcTableBody td {
-  animation: cozyNumReveal 240ms ease-out both;
+  animation: cozyNumReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 [data-theme="dark"] .is-skeleton-loading #contentBox .cozy-card,

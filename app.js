@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.786";
+const APP_FRONTEND_VERSION = "8.6.788";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6463,14 +6463,40 @@ function set_last_sync_status(text, isLoading = false) {
   }
 }
 
+let _btnRefreshRevealTimer = null;
+
 function set_refresh_button_loading(isLoading) {
   if (typeof document === "undefined") return;
   const btnRefresh = document.getElementById("btnRefresh");
   const btnRefreshText = document.getElementById("btnRefreshText");
   const active = Boolean(isLoading);
+  const wasLoading = Boolean(btnRefresh && btnRefresh.classList.contains("is-loading"));
+  if (_btnRefreshRevealTimer) {
+    clearTimeout(_btnRefreshRevealTimer);
+    _btnRefreshRevealTimer = null;
+  }
   if (btnRefresh) {
     btnRefresh.disabled = active;
     btnRefresh.classList.toggle("is-loading", active);
+    if (active) {
+      btnRefresh.classList.remove("is-reveal-done", "is-loading-enter");
+      if (!wasLoading) {
+        void btnRefresh.offsetWidth;
+        btnRefresh.classList.add("is-loading-enter");
+        _btnRefreshRevealTimer = setTimeout(() => {
+          btnRefresh.classList.remove("is-loading-enter");
+          _btnRefreshRevealTimer = null;
+        }, 300);
+      }
+    } else if (wasLoading) {
+      btnRefresh.classList.remove("is-loading-enter", "is-reveal-done");
+      void btnRefresh.offsetWidth;
+      btnRefresh.classList.add("is-reveal-done");
+      _btnRefreshRevealTimer = setTimeout(() => {
+        btnRefresh.classList.remove("is-reveal-done");
+        _btnRefreshRevealTimer = null;
+      }, 420);
+    }
   }
   if (btnRefreshText) {
     btnRefreshText.textContent = active
@@ -6506,7 +6532,7 @@ function build_skeleton_list_html(count = 4) {
 
 const _skeletonPhaseTimers = new WeakMap();
 
-function set_skeleton_loading_state(el, isLoading = false, immediateOff = false) {
+function set_skeleton_loading_state(el, isLoading = false, immediateOff = false, smoothEnter = false) {
   if (!el || !el.classList) return;
   const prevTimer = _skeletonPhaseTimers.get(el);
   if (prevTimer) {
@@ -6514,16 +6540,27 @@ function set_skeleton_loading_state(el, isLoading = false, immediateOff = false)
     _skeletonPhaseTimers.delete(el);
   }
   if (isLoading) {
-    el.classList.remove("is-skeleton-leaving", "is-skeleton-revealed");
+    if (smoothEnter && !el.classList.contains("is-skeleton-loading") && !el.classList.contains("is-skeleton-entering")) {
+      el.classList.remove("is-skeleton-leaving", "is-skeleton-revealed");
+      el.classList.add("is-skeleton-entering");
+      const tEnter = setTimeout(() => {
+        _skeletonPhaseTimers.delete(el);
+        el.classList.remove("is-skeleton-entering");
+        el.classList.add("is-skeleton-loading");
+      }, 180);
+      _skeletonPhaseTimers.set(el, tEnter);
+      return;
+    }
+    el.classList.remove("is-skeleton-entering", "is-skeleton-leaving", "is-skeleton-revealed");
     el.classList.add("is-skeleton-loading");
     return;
   }
   if (immediateOff) {
-    el.classList.remove("is-skeleton-loading", "is-skeleton-leaving", "is-skeleton-revealed");
+    el.classList.remove("is-skeleton-entering", "is-skeleton-loading", "is-skeleton-leaving", "is-skeleton-revealed");
     return;
   }
-  if (el.classList.contains("is-skeleton-loading")) {
-    el.classList.remove("is-skeleton-loading", "is-skeleton-revealed");
+  if (el.classList.contains("is-skeleton-loading") || el.classList.contains("is-skeleton-entering")) {
+    el.classList.remove("is-skeleton-entering", "is-skeleton-loading", "is-skeleton-revealed");
     el.classList.add("is-skeleton-leaving");
     const t = setTimeout(() => {
       _skeletonPhaseTimers.delete(el);
@@ -6532,12 +6569,12 @@ function set_skeleton_loading_state(el, isLoading = false, immediateOff = false)
       const t2 = setTimeout(() => {
         _skeletonPhaseTimers.delete(el);
         el.classList.remove("is-skeleton-revealed");
-      }, 260);
+      }, 680);
       _skeletonPhaseTimers.set(el, t2);
     }, 220);
     _skeletonPhaseTimers.set(el, t);
   } else {
-    el.classList.remove("is-skeleton-leaving");
+    el.classList.remove("is-skeleton-entering", "is-skeleton-leaving");
   }
 }
 
@@ -9635,7 +9672,7 @@ async function tai_va_cap_nhat_theo_ngay(
     const active = Boolean(on);
     const appContainerEl = document.getElementById("appContainer");
     if (appContainerEl) {
-      set_skeleton_loading_state(appContainerEl, active, immediateOff);
+      set_skeleton_loading_state(appContainerEl, active, immediateOff, active && _hadRealCardsAtStart);
     }
     if (active) {
       const mktEl = document.getElementById("containerMkt");
@@ -9648,7 +9685,8 @@ async function tai_va_cap_nhat_theo_ngay(
 
   const ensure_min_skeleton_ms = async () => {
     const nowTs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-    const remain = 320 - (nowTs - _skStartedAt);
+    const minWait = _hadRealCardsAtStart ? 440 : 320;
+    const remain = minWait - (nowTs - _skStartedAt);
     if (remain > 0) {
       await new Promise((r) => setTimeout(r, remain));
     }
@@ -9658,7 +9696,7 @@ async function tai_va_cap_nhat_theo_ngay(
     await ensure_min_skeleton_ms();
     if (mySyncId !== _syncRequestId) return;
     const appContainerEl = document.getElementById("appContainer");
-    if (appContainerEl && appContainerEl.classList.contains("is-skeleton-loading")) {
+    if (appContainerEl && (appContainerEl.classList.contains("is-skeleton-loading") || appContainerEl.classList.contains("is-skeleton-entering"))) {
       set_skeleton_loading_state(appContainerEl, false, false);
       await new Promise((r) => setTimeout(r, 225));
       if (mySyncId !== _syncRequestId) return;
@@ -10957,7 +10995,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.786";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.788";
   let winSizeMb = "";
   let macSizeMb = "";
 
