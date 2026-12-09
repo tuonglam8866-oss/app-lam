@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.791";
+const APP_FRONTEND_VERSION = "8.6.792";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11028,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.791";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.792";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12111,17 +12111,30 @@ window.addEventListener("DOMContentLoaded", async () => {
       badge.textContent = "Đang kiểm tra...";
     }
     let loggedIn = false;
+    let accountLabel = "";
     try {
-      const r = await fetch("/api/jnt-token-check");
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        loggedIn = Boolean(d && d.ok && d.valid);
+      const [rChk, rTok] = await Promise.all([
+        fetch("/api/jnt-token-check"),
+        fetch("/api/jnt-token?sync=1").catch(() => null),
+      ]);
+      if (rChk && rChk.ok) {
+        const d = await rChk.json().catch(() => null);
+        loggedIn = Boolean(d && d.ok && (d.valid || d.networkError));
+      }
+      if (rTok && rTok.ok) {
+        const dTok = await rTok.json().catch(() => null);
+        const rawTok = String((dTok && dTok.token) || "").trim();
+        if (rawTok && typeof decode_jnt_jwt_id === "function") {
+          accountLabel = decode_jnt_jwt_id(rawTok);
+        }
       }
     } catch (e) {}
     if (badge) {
       badge.classList.toggle("is-logged-in", loggedIn);
       badge.classList.toggle("is-logged-out", !loggedIn);
-      badge.textContent = loggedIn ? "● Đã đăng nhập" : "○ Chưa đăng nhập";
+      badge.textContent = loggedIn
+        ? (accountLabel ? `● Đã đăng nhập (${accountLabel})` : "● Đã đăng nhập")
+        : "○ Chưa đăng nhập";
     }
     if (btnLogin) {
       btnLogin.textContent = "Đăng nhập J&T";
@@ -21457,26 +21470,26 @@ function decode_jnt_jwt_exp(jwt) {
   }
 }
 
-async function push_jnt_token_to_cloud(tokenStr) {
+function decode_jnt_jwt_id(jwt) {
   try {
-    const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
-    if (!apiKey) return false;
-    const url = build_apps_script_url("mode=set_jnt_token");
-    if (!url) return false;
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ mode: "set_jnt_token", key: apiKey, token: String(tokenStr || "").trim() }),
-    });
-    if (resp.ok) {
-      const d = await resp.json().catch(() => null);
-      return Boolean(d && d.ok);
-    }
-  } catch (e) {}
+    const parts = String(jwt || "").trim().split(".");
+    if (parts.length < 2) return "";
+    let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    const obj = JSON.parse(atob(b64));
+    return String((obj && (obj.id || obj.userName || obj.account)) || "").trim();
+  } catch (e) {
+    return "";
+  }
+}
+
+async function push_jnt_token_to_cloud() {
+  // Mỗi máy / mỗi sale dùng 1 tài khoản J&T riêng, KHÔNG đẩy đè token chung lên Cloud
   return false;
 }
 
 async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
+  // Giữ độc lập 100% token J&T theo từng máy (không kéo token của máy/sale khác từ Cloud về ghi đè)
   if (!forceAcceptCloud && window._jnt_logged_out_local) {
     return { ok: false, token: "", updatedFromCloud: false };
   }
@@ -21490,44 +21503,7 @@ async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
       localToken = String((info && info.token) || "").trim();
     }
   } catch (e) {}
-
-  let cloudToken = "";
-  try {
-    const url = build_apps_script_url("mode=get_jnt_token");
-    if (url) {
-      const rCloud = await fetch(url);
-      if (rCloud.ok) {
-        const dCloud = await rCloud.json().catch(() => null);
-        if (dCloud && dCloud.ok && dCloud.token) {
-          cloudToken = String(dCloud.token).trim();
-        }
-      }
-    }
-  } catch (e) {}
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  const locExp = decode_jnt_jwt_exp(localToken);
-  const cldExp = decode_jnt_jwt_exp(cloudToken);
-
-  if (cloudToken && cloudToken !== localToken) {
-    const shouldTakeCloud = forceAcceptCloud || !localHas || locExp <= nowSec || cldExp >= locExp;
-    if (shouldTakeCloud) {
-      try {
-        const sr = await fetch("/api/jnt-token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: cloudToken }),
-        });
-        if (sr.ok) return { ok: true, token: cloudToken, updatedFromCloud: true };
-      } catch (e) {}
-    }
-  }
-
-  if (localToken && (!cloudToken || (!forceAcceptCloud && locExp > cldExp && locExp > nowSec))) {
-    await push_jnt_token_to_cloud(localToken);
-  }
-
-  return { ok: localHas || Boolean(cloudToken), token: localToken || cloudToken, updatedFromCloud: false };
+  return { ok: localHas && Boolean(localToken), token: localToken, updatedFromCloud: false };
 }
 
 async function ensure_jnt_token_ready() {
@@ -21548,11 +21524,10 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
       const data = await resp.json().catch(() => null);
       if (data && data.ok && data.token) {
         window._jnt_logged_out_local = false;
-        const cloudSynced = await push_jnt_token_to_cloud(data.token);
         if (typeof window.refresh_jnt_settings_status === "function") {
           window.refresh_jnt_settings_status();
         }
-        return { ok: true, token: data.token, cloudSynced };
+        return { ok: true, token: data.token, cloudSynced: false };
       }
       return {
         ok: false,
@@ -21570,27 +21545,13 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
 }
 
 async function ensure_jnt_live_token_on_switch(onStatusCb) {
-  const checkLocalLive = async () => {
-    try {
-      const r = await fetch("/api/jnt-token-check");
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        if (d && d.ok && (d.valid || d.networkError)) return true;
-      }
-    } catch (e) {}
-    return false;
-  };
-
-  if (await checkLocalLive()) return true;
-
-  // Trước khi mở cửa sổ đăng nhập (dễ đá phiên máy khác), luôn thử kéo token mới nhất từ Cloud về kiểm tra trước
-  if (typeof onStatusCb === "function") {
-    try { onStatusCb("Đang kiểm tra phiên J&T trên Cloud..."); } catch (e) {}
-  }
-  const cloudSync = await sync_jnt_token_with_cloud(true).catch(() => null);
-  if (cloudSync && cloudSync.updatedFromCloud) {
-    if (await checkLocalLive()) return true;
-  }
+  try {
+    const r = await fetch("/api/jnt-token-check");
+    if (r.ok) {
+      const d = await r.json().catch(() => null);
+      if (d && d.ok && (d.valid || d.networkError)) return true;
+    }
+  } catch (e) {}
 
   if (typeof onStatusCb === "function") {
     try { onStatusCb("Đang mở đăng nhập J&T Express..."); } catch (e) {}
@@ -21623,14 +21584,8 @@ async function fetch_jnt_proxy_with_relogin(bodyObj, onStatusCb) {
   let data = await doPost();
   if (!is_jnt_auth_error_obj(data)) return data;
 
-  const cloudSync = await sync_jnt_token_with_cloud(true).catch(() => null);
-  if (cloudSync && cloudSync.updatedFromCloud) {
-    data = await doPost();
-    if (!is_jnt_auth_error_obj(data)) return data;
-  }
-
   if (typeof onStatusCb === "function") {
-    try { onStatusCb("🔑 Phiên J&T hết hạn — đang mở cửa sổ đăng nhập J&T..."); } catch (e) {}
+    try { onStatusCb("🔑 Phiên J&T trên máy này đã hết hạn — đang mở cửa sổ đăng nhập J&T..."); } catch (e) {}
   }
   const loginRes = await relogin_jnt_and_sync_cloud(false);
   if (loginRes && loginRes.ok) {
@@ -21653,14 +21608,8 @@ async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb) {
   if (data && data.ok) return data;
   if (!is_jnt_auth_error_obj(data)) return data;
 
-  const cloudSync = await sync_jnt_token_with_cloud(true).catch(() => null);
-  if (cloudSync && cloudSync.updatedFromCloud) {
-    data = await doBatch();
-    if (data && data.ok) return data;
-  }
-
   if (typeof onStatusCb === "function") {
-    try { onStatusCb("🔑 Phiên J&T hết hạn — hãy đăng nhập J&T Express ở cửa sổ mới mở..."); } catch (e) {}
+    try { onStatusCb("🔑 Phiên J&T trên máy này đã hết hạn — hãy đăng nhập J&T Express ở cửa sổ mới mở..."); } catch (e) {}
   }
   const loginRes = await relogin_jnt_and_sync_cloud(false);
   if (loginRes && loginRes.ok) {
