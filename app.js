@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.788";
+const APP_FRONTEND_VERSION = "8.6.789";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6582,8 +6582,41 @@ function set_global_smoke_source() {
   // Đã bỏ thanh tiến trình mép trên & hiệu ứng phủ toàn màn hình
 }
 
-function toggle_reloading_smoke_class(el, isActive, immediateOff = false) {
-  set_skeleton_loading_state(el, Boolean(isActive), Boolean(immediateOff));
+const _smoothBtnTimers = new WeakMap();
+
+function set_smooth_button_state(btn, isLoading, nextText) {
+  if (!btn) return;
+  const active = Boolean(isLoading);
+  const prevText = btn.textContent;
+  const changed = (nextText !== undefined && prevText !== nextText) || btn.disabled !== active;
+  btn.disabled = active;
+  btn.classList.toggle("is-loading", active);
+  if (nextText !== undefined) {
+    btn.textContent = nextText;
+  }
+  if (changed) {
+    const prevT = _smoothBtnTimers.get(btn);
+    if (prevT) clearTimeout(prevT);
+    btn.classList.remove("is-btn-text-swap");
+    void btn.offsetWidth;
+    btn.classList.add("is-btn-text-swap");
+    const t = setTimeout(() => {
+      btn.classList.remove("is-btn-text-swap");
+      _smoothBtnTimers.delete(btn);
+    }, 300);
+    _smoothBtnTimers.set(btn, t);
+  }
+}
+
+function toggle_reloading_smoke_class(el, isActive, immediateOff = false, mode = "") {
+  const active = Boolean(isActive);
+  const hasVisibleContent = Boolean(
+    active &&
+      el &&
+      (mode === "refresh" ||
+        (el.querySelector && el.querySelector("tbody tr, .export-ship-preview-row, .vtp-sync-item, .vtp-sync-row")))
+  );
+  set_skeleton_loading_state(el, active, Boolean(immediateOff), hasVisibleContent);
 }
 
 let _od_loading_depth = 0;
@@ -6596,11 +6629,11 @@ function set_od_table_reloading(on) {
   }
   const active = _od_loading_depth > 0;
   const wrap = document.getElementById("odTableWrapper");
-  set_skeleton_loading_state(wrap, active);
+  const hasRows = Boolean(active && wrap && wrap.querySelector && wrap.querySelector("tbody tr"));
+  set_skeleton_loading_state(wrap, active, false, hasRows);
   const reloadBtn = document.getElementById("btnOdReloadData");
   if (reloadBtn) {
-    reloadBtn.disabled = active;
-    reloadBtn.textContent = active ? "Đang tải..." : "↻ Tải lại";
+    set_smooth_button_state(reloadBtn, active, active ? "Đang tải..." : "↻ Tải lại");
   }
 }
 
@@ -10995,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.788";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.789";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -18766,8 +18799,7 @@ function init_export_ship_modal() {
       set_global_smoke_source("expShip", true);
     }
     if (btnEl) {
-      btnEl.disabled = true;
-      btnEl.textContent = "Đang tải...";
+      set_smooth_button_state(btnEl, true, "Đang tải...");
     }
     try {
       await tai_va_cap_nhat_theo_ngay(false, false, true);
@@ -18799,8 +18831,7 @@ function init_export_ship_modal() {
       toggle_reloading_smoke_class(expBody, false);
       set_global_smoke_source("expShip", false);
       if (btnEl) {
-        btnEl.disabled = false;
-        btnEl.textContent = origHtml || "↻ Tải lại";
+        set_smooth_button_state(btnEl, false, origHtml || "↻ Tải lại");
       }
     }
   }
@@ -21953,8 +21984,7 @@ async function scan_combined_status_sync_modal() {
   const scanBtn = document.getElementById("btnVtpSyncScan");
   const origScanTxt = scanBtn ? scanBtn.textContent : "";
   if (scanBtn) {
-    scanBtn.disabled = true;
-    scanBtn.textContent = "⏳ Đang quét...";
+    set_smooth_button_state(scanBtn, true, "⏳ Đang quét...");
   }
   render_vtp_sync_modal();
 
@@ -22179,8 +22209,7 @@ async function scan_combined_status_sync_modal() {
   } finally {
     _vtp_sync_busy = false;
     if (scanBtn) {
-      scanBtn.disabled = false;
-      scanBtn.textContent = origScanTxt || "↻ Quét lại";
+      set_smooth_button_state(scanBtn, false, origScanTxt || "↻ Quét lại");
     }
     render_vtp_sync_modal();
   }
@@ -22195,8 +22224,7 @@ async function scan_jnt_status_sync_modal() {
   const scanBtn = document.getElementById("btnVtpSyncScan");
   const origScanTxt = scanBtn ? scanBtn.textContent : "";
   if (scanBtn) {
-    scanBtn.disabled = true;
-    scanBtn.textContent = "⏳ Đang quét...";
+    set_smooth_button_state(scanBtn, true, "⏳ Đang quét...");
   }
   render_vtp_sync_modal();
 
@@ -22470,8 +22498,7 @@ async function scan_jnt_status_sync_modal() {
   } finally {
     _vtp_sync_busy = false;
     if (scanBtn) {
-      scanBtn.disabled = false;
-      scanBtn.textContent = origScanTxt || "↻ Quét lại";
+      set_smooth_button_state(scanBtn, false, origScanTxt || "↻ Quét lại");
     }
     render_vtp_sync_modal();
   }
@@ -22486,8 +22513,7 @@ async function scan_vtp_status_sync_modal() {
   const scanBtn = document.getElementById("btnVtpSyncScan");
   const origScanTxt = scanBtn ? scanBtn.textContent : "";
   if (scanBtn) {
-    scanBtn.disabled = true;
-    scanBtn.textContent = "⏳ Đang quét...";
+    set_smooth_button_state(scanBtn, true, "⏳ Đang quét...");
   }
   render_vtp_sync_modal();
 
@@ -22891,8 +22917,7 @@ async function scan_vtp_status_sync_modal() {
   } finally {
     _vtp_sync_busy = false;
     if (scanBtn) {
-      scanBtn.disabled = false;
-      scanBtn.textContent = origScanTxt || "↻ Quét lại";
+      set_smooth_button_state(scanBtn, false, origScanTxt || "↻ Quét lại");
     }
     render_vtp_sync_modal();
   }

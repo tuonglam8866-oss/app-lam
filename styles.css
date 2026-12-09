@@ -9422,6 +9422,45 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   white-space: nowrap;
 }
 
+/* Chuyển màu, độ mờ & chữ mượt đồng bộ cho toàn bộ nút ở màn hình chính và các modal */
+.rounded-btn,
+.btn-default,
+.btn-choco,
+.btn-date-picker,
+.quick-preset-btn,
+.export-ship-reload-btn,
+.od-sync-vtp-btn,
+.od-export-xl-btn,
+.export-cp-btn,
+.export-ship-v2-ai-btn,
+.vtp-sync-day-btn,
+.vtp-sync-filter-pill,
+.export-ship-carrier-btn,
+#btnOdReloadData,
+#btnExpShipReloadData,
+#btnVtpSyncScan,
+#btnDoCommitVtpSync,
+#btnOdExportExcel,
+#btnOdCopySelection,
+#btnOdDupMktCheck,
+#btnOdLandingMktCheck,
+#btnExpShipResolveOnline,
+#btnHeaderUpdate,
+#btnReconnectJnt,
+#btnReconnectVtp {
+  transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              filter 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.is-btn-text-swap {
+  animation: cozyNumReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 #btnRefresh.is-loading .refresh-icon {
   display: none;
 }
@@ -9560,7 +9599,17 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .is-skeleton-entering #badgeHolder .metric-value,
 .is-skeleton-entering #badgeHolder .cpds-pill,
 .is-skeleton-entering .cr-rate-pill,
-.is-skeleton-entering .export-cp-kpi-val {
+.is-skeleton-entering .export-cp-kpi-val,
+.od-table-wrapper.is-skeleton-entering .od-table tbody td,
+#mcTableWrapper.is-skeleton-entering #mcTableBody td,
+#orderDetailCard:has(#odTableWrapper.is-skeleton-entering) #odFooterSummary,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-entering) #mcFooterSummary,
+.export-ship-v2-body.is-skeleton-entering .export-ship-preview-row,
+.export-ship-v2-body.is-skeleton-entering .export-cp-kpi-val,
+.vtp-sync-hgrid.is-skeleton-entering .vtp-sync-item,
+.vtp-sync-hgrid.is-skeleton-entering .vtp-sync-row,
+.vtp-sync-hgrid.is-skeleton-entering .export-cp-kpi-val,
+.vtp-sync-hgrid.is-skeleton-entering #vtpSyncBreakdown {
   animation: cozyContentFadeOut 180ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
 }
 
@@ -9743,7 +9792,8 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 #orderDetailCard:has(#odTableWrapper.is-skeleton-leaving) #odFooterSummary::after,
 #mktCampCard:has(#mcTableWrapper.is-skeleton-leaving) #mcFooterSummary::after,
 .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
-.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-row::after {
   animation: softPulseOut 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
 }
 
@@ -9778,7 +9828,15 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .is-skeleton-revealed .export-cp-kpi-val,
 .is-skeleton-revealed #contentBox .card-share-bar-track,
 .od-table-wrapper.is-skeleton-revealed .od-table tbody td,
-#mcTableWrapper.is-skeleton-revealed #mcTableBody td {
+#mcTableWrapper.is-skeleton-revealed #mcTableBody td,
+#orderDetailCard:has(#odTableWrapper.is-skeleton-revealed) #odFooterSummary,
+#mktCampCard:has(#mcTableWrapper.is-skeleton-revealed) #mcFooterSummary,
+.export-ship-v2-body.is-skeleton-revealed .export-ship-preview-row,
+.export-ship-v2-body.is-skeleton-revealed .export-cp-kpi-val,
+.vtp-sync-hgrid.is-skeleton-revealed .vtp-sync-item,
+.vtp-sync-hgrid.is-skeleton-revealed .vtp-sync-row,
+.vtp-sync-hgrid.is-skeleton-revealed .export-cp-kpi-val,
+.vtp-sync-hgrid.is-skeleton-revealed #vtpSyncBreakdown {
   animation: cozyNumReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -9899,21 +9957,27 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row > *,
 .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row > *,
 .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item > *,
-.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item > * {
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item > *,
+.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-row > *,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-row > * {
   visibility: hidden !important;
 }
 
 .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row,
 .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row,
 .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item,
-.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item {
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item,
+.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-row,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-row {
   position: relative;
 }
 
 .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row::after,
 .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
 .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after,
-.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after,
+.vtp-sync-hgrid.is-skeleton-loading .vtp-sync-row::after,
+.vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-row::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -9930,7 +9994,9 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 [data-theme="dark"] .export-ship-v2-body.is-skeleton-loading .export-ship-preview-row::after,
 [data-theme="dark"] .export-ship-v2-body.is-skeleton-leaving .export-ship-preview-row::after,
 [data-theme="dark"] .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-item::after,
-[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after {
+[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-item::after,
+[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-loading .vtp-sync-row::after,
+[data-theme="dark"] .vtp-sync-hgrid.is-skeleton-leaving .vtp-sync-row::after {
   background: #3A312B;
 }
 
