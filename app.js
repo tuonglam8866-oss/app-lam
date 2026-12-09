@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.792";
+const APP_FRONTEND_VERSION = "8.6.797";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11028,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.792";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.797";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12146,6 +12146,66 @@ window.addEventListener("DOMContentLoaded", async () => {
     return loggedIn;
   }
   window.refresh_jnt_settings_status = refresh_jnt_settings_status;
+
+  async function open_jnt_web_in_app(btn) {
+    const origTxt = btn ? btn.textContent : "";
+    if (btn) set_smooth_button_state(btn, true, "Đang mở...");
+    try {
+      const resp = await fetch("/api/jnt-open-web", { method: "POST" });
+      if (resp.ok) {
+        const d = await resp.json().catch(() => null);
+        if (d && d.ok) return true;
+        if (d && d.message) alert(d.message);
+        return false;
+      }
+      window.open("https://khachhang.jtexpress.vn/", "_blank", "noopener,noreferrer");
+      return true;
+    } catch (e) {
+      window.open("https://khachhang.jtexpress.vn/", "_blank", "noopener,noreferrer");
+      return false;
+    } finally {
+      if (btn) set_smooth_button_state(btn, false, origTxt || "Mở web J&T");
+    }
+  }
+  window.open_jnt_web_in_app = open_jnt_web_in_app;
+
+  async function open_vtp_web_in_app(btn) {
+    const origTxt = btn ? btn.textContent : "";
+    if (btn) set_smooth_button_state(btn, true, "Đang mở...");
+    try {
+      const resp = await fetch("/api/vtp-open-web", { method: "POST" });
+      if (resp.ok) {
+        const d = await resp.json().catch(() => null);
+        if (d && d.ok) return true;
+        if (d && d.message) alert(d.message);
+        return false;
+      }
+      window.open("https://viettelpost.vn/quan-ly-van-don", "_blank", "noopener,noreferrer");
+      return true;
+    } catch (e) {
+      window.open("https://viettelpost.vn/quan-ly-van-don", "_blank", "noopener,noreferrer");
+      return false;
+    } finally {
+      if (btn) set_smooth_button_state(btn, false, origTxt || "Mở web VTP");
+    }
+  }
+  window.open_vtp_web_in_app = open_vtp_web_in_app;
+
+  document.getElementById("btnOpenVtpWebSettings")?.addEventListener("click", (e) => {
+    open_vtp_web_in_app(e.currentTarget);
+  });
+
+  document.getElementById("btnOpenJntWebSettings")?.addEventListener("click", (e) => {
+    open_jnt_web_in_app(e.currentTarget);
+  });
+
+  window.addEventListener("focus", () => {
+    const sm = document.getElementById("settingsModal");
+    if (sm && !sm.classList.contains("hidden")) {
+      if (typeof refresh_jnt_settings_status === "function") refresh_jnt_settings_status();
+      if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
+    }
+  });
 
   document.getElementById("btnReconnectJnt")?.addEventListener("click", async () => {
     const btn = document.getElementById("btnReconnectJnt");
@@ -15746,6 +15806,17 @@ function validate_vtp_order_geo(r) {
       reason: `Lệch tỉnh: địa chỉ ghi "${rawProv.name}" nhưng mã đẩy là "${prov.name}"`,
     };
   }
+  if (rawProv && rawProv.vtpId) {
+    const uniqueOld = find_unique_old_ward_across_merged_provs(r.addr || "", rawProv);
+    if (uniqueOld && uniqueOld.exactUniqueOldWard && uniqueOld.oldProv && uniqueOld.oldDist) {
+      if (Number(uniqueOld.oldProv.vtpId) !== pId || Number(uniqueOld.oldDist.id) !== dId) {
+        return {
+          ok: false,
+          reason: `Lệch địa bàn: địa chỉ ghi "${uniqueOld.exactUniqueOldWard.full}" thuộc ${uniqueOld.oldDist.name}, ${uniqueOld.oldProv.name} (không phải ${dist.name}, ${prov.name})`,
+        };
+      }
+    }
+  }
   return { ok: true, prov, dist, ward };
 }
 
@@ -15859,6 +15930,10 @@ function match_national_ward(addr, province, district) {
   if (field && (!hit || hit.ambiguous || hit.matchKey !== segment)) {
     // Địa chỉ ba cấp thường có tên huyện ở sau tên phường.
     if (district.id && district.matchKey && segment.endsWith(" " + district.matchKey)) return null;
+    // Khách viết địa chỉ 2 cấp bằng tên Phường/Xã CŨ (vd: "phường Bình Chiểu, HCM"):
+    // kiểm tra khớp duy nhất trong toàn bộ phường/xã cũ của tỉnh (và các tỉnh gộp) trước khi báo review.
+    const oldUnique = find_unique_old_ward_across_merged_provs(addr, province);
+    if (oldUnique) return oldUnique;
     return review;
   }
   if (!hit || hit.ambiguous) return hit ? review : null;
@@ -15895,7 +15970,7 @@ function match_national_ward(addr, province, district) {
 function find_unique_old_ward_across_merged_provs(addrRaw, provInfo) {
   if (!addrRaw || !provInfo || !provInfo.vtpId) return null;
   const candProvs = get_2025_candidate_old_provs(provInfo.vtpId);
-  if (candProvs.length <= 1) return null;
+  if (candProvs.length === 0) return null;
   const norm = " " + norm_vn_geo_fuzzy(addrRaw) + " ";
   const beforeProv =
     typeof provInfo.matchIdx === "number" && provInfo.matchIdx > 0
@@ -18598,12 +18673,18 @@ function init_export_ship_modal() {
   const setStatus = (text, state = "done") => {
     const box = document.getElementById("expShipStatusBox");
     const txt = document.getElementById("expShipStatusText");
+    const msg = String(text || "").trim();
+    if (txt) txt.textContent = msg;
     if (box) {
-      box.classList.remove("hidden", "is-done", "is-error");
-      if (state === "done") box.classList.add("is-done");
-      else if (state === "error") box.classList.add("is-error");
+      box.classList.remove("is-done", "is-error");
+      if (!msg) {
+        box.classList.add("hidden");
+      } else {
+        box.classList.remove("hidden");
+        if (state === "done") box.classList.add("is-done");
+        else if (state === "error") box.classList.add("is-error");
+      }
     }
-    if (txt) txt.textContent = text;
   };
 
   document.getElementById("btnOdExportShip")?.addEventListener("click", (e) => {

@@ -1971,12 +1971,14 @@ button, input, select, textarea, optgroup {
 
 .settings-jnt-action-row {
   display: flex;
+  gap: 8px;
   width: 100%;
 }
 
 .settings-jnt-full-btn {
-  width: 100% !important;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0 !important;
+  width: auto !important;
 }
 
 .settings-mini-action-btn {
@@ -8492,6 +8494,13 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   flex-shrink: 0;
 }
 
+#exportShipModal .export-ship-v2-toolbar {
+  width: 100%;
+  margin-top: 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
 .export-ship-header-date-btn {
   height: 32px !important;
   padding: 0 10px 0 6px !important;
@@ -9147,10 +9156,28 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 #exportShipModal .export-ship-v2-head-top {
+  gap: 0 !important;
+}
+
+#exportShipModal .export-cp-title-col {
   padding-right: 42px;
 }
 
 #btnCloseExportShip {
+  position: absolute;
+  top: 13px;
+  right: 16px;
+}
+
+#vtpStatusSyncModal .export-ship-v2-header {
+  position: relative;
+}
+
+#vtpStatusSyncModal .export-ship-v2-head-top {
+  padding-right: 42px;
+}
+
+#btnCloseVtpSync {
   position: absolute;
   top: 13px;
   right: 16px;
@@ -9344,12 +9371,21 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   opacity: 0.9;
 }
 
-#btnOdReloadData,
-#btnExpShipReloadData {
+#btnOdReloadData {
   width: 104px !important;
   min-width: 104px !important;
   max-width: 104px !important;
   padding: 0 10px !important;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+#btnExpShipReloadData {
+  width: 92px !important;
+  min-width: 92px !important;
+  max-width: 92px !important;
+  padding: 0 9px !important;
   justify-content: center;
   flex-shrink: 0;
   box-sizing: border-box;
