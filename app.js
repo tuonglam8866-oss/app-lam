@@ -15928,12 +15928,17 @@ function match_national_ward(addr, province, district) {
     geo_suffix_match(" " + segment, scope, r => [r.bare, r.alternate], r => r.name);
   const review = {review: "Cần xác nhận phường/xã và mã địa bàn giao hàng"};
   if (field && (!hit || hit.ambiguous || hit.matchKey !== segment)) {
-    // Địa chỉ ba cấp thường có tên huyện ở sau tên phường.
+    // Địa chỉ ba cấp thường có tên huyện ở sau tên phường (kể cả huyện thuộc tỉnh cũ gộp vào tỉnh mới).
     if (district.id && district.matchKey && segment.endsWith(" " + district.matchKey)) return null;
+    for (const op of get_2025_candidate_old_provs(province.vtpId)) {
+      if (Number(op.vtpId) === Number(province.vtpId)) continue;
+      const altD = detect_vtp_district_info(addr, op.vtpId, province);
+      if (altD && altD.id && altD.matchKey && segment.endsWith(" " + altD.matchKey)) return null;
+    }
     // Khách viết địa chỉ 2 cấp bằng tên Phường/Xã CŨ (vd: "phường Bình Chiểu, HCM"):
-    // kiểm tra khớp duy nhất trong toàn bộ phường/xã cũ của tỉnh (và các tỉnh gộp) trước khi báo review.
+    // chỉ trả về thẳng khi khớp DUY NHẤT 1 phường/xã cũ trong tỉnh (và các tỉnh gộp).
     const oldUnique = find_unique_old_ward_across_merged_provs(addr, province);
-    if (oldUnique) return oldUnique;
+    if (oldUnique && oldUnique.exactUniqueOldWard) return oldUnique;
     return review;
   }
   if (!hit || hit.ambiguous) return hit ? review : null;
@@ -16347,10 +16352,9 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
     const normAddr = " " + norm_vn_geo_fuzzy(txt) + " ";
     const explicitOldHits = candWards.filter(
       (w) =>
-        w.bareKey &&
         w.bareKey !== m2025.newWardKey &&
         ((w.explicitKeys && w.explicitKeys.some((ek) => normAddr.indexOf(" " + ek + " ") !== -1)) ||
-          normAddr.indexOf(" " + w.bareKey + " ") !== -1)
+          (w.bareKey && normAddr.indexOf(" " + w.bareKey + " ") !== -1))
     );
     if (explicitOldHits.length === 1) {
       return {
