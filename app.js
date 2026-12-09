@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.783";
+const APP_FRONTEND_VERSION = "8.6.784";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6125,23 +6125,51 @@ function parse_order_ymd(order) {
   return tach_ngay_ymd_tu_chuoi(order?.ngay_only || "");
 }
 
+function format_date_vn_short(ymdStr) {
+  const s = String(ymdStr || "").trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1].slice(-2)}` : s || "--/--/--";
+}
+
+function should_use_compact_date_range() {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  const w = Number(window.innerWidth || 0);
+  const h = Number(window.innerHeight || 0);
+  const isMobilePwaPortrait =
+    document.documentElement.classList.contains("is-mobile-pwa") &&
+    h >= w &&
+    w <= 560;
+  return isMobilePwaPortrait || (w > 0 && w <= 520);
+}
+
 function cap_nhat_nut_khoang_ngay_ui(startEl, sepEl, endEl, st, en, emptyLabel = "Chọn ngày") {
   if (!startEl) return;
+  const btnEl = startEl.closest("button");
+  const isRange = Boolean(st && en && st !== en);
+  if (btnEl) {
+    btnEl.classList.toggle("is-range-selected", isRange);
+  }
   if (st && en && st === en) {
-    startEl.textContent = format_date_vn_display(st);
+    const full = format_date_vn_display(st);
+    startEl.textContent = full;
     if (sepEl) sepEl.classList.add("hidden");
     if (endEl) endEl.classList.add("hidden");
-  } else if (st && en) {
-    startEl.textContent = format_date_vn_display(st);
+    if (btnEl) btnEl.setAttribute("aria-label", full);
+  } else if (isRange) {
+    const compact = should_use_compact_date_range();
+    const fmt = compact ? format_date_vn_short : format_date_vn_display;
+    startEl.textContent = fmt(st);
     if (endEl) {
-      endEl.textContent = format_date_vn_display(en);
+      endEl.textContent = fmt(en);
       endEl.classList.remove("hidden");
     }
     if (sepEl) sepEl.classList.remove("hidden");
+    if (btnEl) btnEl.setAttribute("aria-label", `${format_date_vn_display(st)} đến ${format_date_vn_display(en)}`);
   } else {
     startEl.textContent = emptyLabel;
     if (sepEl) sepEl.classList.add("hidden");
     if (endEl) endEl.classList.add("hidden");
+    if (btnEl) btnEl.setAttribute("aria-label", emptyLabel);
   }
 }
 
@@ -10920,7 +10948,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.783";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.784";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -11845,6 +11873,24 @@ window.addEventListener("DOMContentLoaded", async () => {
     e.stopPropagation();
     toggle_calendar_popup("end", btnEndDate);
   });
+
+  if (typeof window !== "undefined") {
+    let lastCompactDateMode = should_use_compact_date_range();
+    const syncCompactDateBtnsOnViewportChange = () => {
+      const nextCompactMode = should_use_compact_date_range();
+      if (nextCompactMode === lastCompactDateMode) return;
+      lastCompactDateMode = nextCompactMode;
+      update_date_buttons_text();
+      update_od_date_btn_ui();
+      update_mc_date_btn_ui();
+      if (typeof update_exp_cp_date_btn_ui === "function") update_exp_cp_date_btn_ui();
+      if (typeof update_exp_ship_date_btn_ui === "function") update_exp_ship_date_btn_ui();
+    };
+    window.addEventListener("resize", syncCompactDateBtnsOnViewportChange, { passive: true });
+    window.addEventListener("orientationchange", () => {
+      setTimeout(syncCompactDateBtnsOnViewportChange, 80);
+    }, { passive: true });
+  }
 
   document.getElementById("calPrevBtn")?.addEventListener("click", (e) => {
     e.stopPropagation();

@@ -2594,6 +2594,17 @@ button, input, select, textarea, optgroup {
     min-height: 100vh;
     padding: 12px 14px;
   }
+  .date-range-group,
+  .date-range-group > .popover-anchor {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #btnStartDate,
+  .od-date-range-btn {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
   .cozy-card {
     height: auto;
     gap: 8px;
@@ -11833,48 +11844,100 @@ html.is-mobile-pwa .cr-rate-pill {
 /* Thanh công cụ ngày & hành động gọn 1 hàng (đã ẩn cụm Lọc đơn trên Mobile) */
 html.is-mobile-pwa .date-control-frame {
   width: 100% !important;
+  max-width: 100% !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 6px !important;
+  gap: 5px !important;
   flex-wrap: nowrap !important;
   margin: 0 !important;
 }
 
 html.is-mobile-pwa .action-btn-group {
   width: 100% !important;
+  max-width: 100% !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 6px !important;
+  gap: 5px !important;
   flex-wrap: nowrap !important;
   min-width: 0 !important;
 }
 
 html.is-mobile-pwa .date-range-group,
 html.is-mobile-pwa .date-range-group > .popover-anchor {
-  flex: 1 1 auto !important;
+  flex: 1 1 0 !important;
   min-width: 0 !important;
+  max-width: 100% !important;
+  display: block !important;
+}
+
+html.is-mobile-pwa #btnStartDate,
+html.is-mobile-pwa .od-date-range-btn {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
 }
 
 html.is-mobile-pwa #btnStartDate {
   width: 100% !important;
   justify-content: center !important;
+  gap: 4px !important;
+  padding: 0 8px 0 6px !important;
+}
+
+html.is-mobile-pwa #btnStartDate .cal-icon-badge,
+html.is-mobile-pwa .od-date-range-btn .cal-icon-badge {
+  width: 19px !important;
+  height: 19px !important;
+  border-radius: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+html.is-mobile-pwa #btnStartDate .cal-svg-icon,
+html.is-mobile-pwa .od-date-range-btn .cal-svg-icon {
+  width: 11.5px !important;
+  height: 11.5px !important;
+}
+
+html.is-mobile-pwa #btnStartDate .date-range-val,
+html.is-mobile-pwa .od-date-range-btn .date-range-val {
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0 !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  min-width: 0 !important;
+}
+
+html.is-mobile-pwa #btnStartDate .date-range-sep,
+html.is-mobile-pwa .od-date-range-btn .date-range-sep {
+  padding: 1px 4px !important;
+  font-size: 10px !important;
+  line-height: 1.15 !important;
+  flex-shrink: 0 !important;
 }
 
 html.is-mobile-pwa .date-control-frame .rounded-btn {
   height: 34px !important;
-  padding: 0 11px !important;
-  font-size: 12px !important;
+  padding: 0 9px !important;
+  font-size: 11.5px !important;
   border-radius: 10px !important;
   white-space: nowrap !important;
 }
 
 html.is-mobile-pwa #btnRefresh {
-  width: 98px !important;
-  min-width: 98px !important;
-  max-width: 98px !important;
-  padding: 0 8px !important;
+  width: 84px !important;
+  min-width: 84px !important;
+  max-width: 84px !important;
+  padding: 0 6px !important;
+  flex-shrink: 0 !important;
+}
+
+html.is-mobile-pwa #btnSettings {
+  flex-shrink: 0 !important;
+  padding: 0 9px !important;
 }
 
 html.is-mobile-pwa .col-header-right-actions:not(:has(button:not(.hidden))) {
@@ -12637,6 +12700,42 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
   html.is-mobile-pwa .cr-rate-pill {
     font-size: 10.5px !important;
     padding: 2px 6px !important;
+  }
+
+  html.is-mobile-pwa #btnStartDate.is-range-selected {
+    gap: 3px !important;
+    padding: 0 6px 0 5px !important;
+  }
+
+  html.is-mobile-pwa #btnStartDate.is-range-selected .date-range-val {
+    font-size: 11px !important;
+  }
+
+  html.is-mobile-pwa #btnStartDate.is-range-selected .date-range-sep {
+    padding: 1px 3px !important;
+    font-size: 9.5px !important;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 345px) {
+  html.is-mobile-pwa .action-btn-group {
+    flex-wrap: wrap !important;
+  }
+
+  html.is-mobile-pwa .date-range-group {
+    flex: 1 0 100% !important;
+  }
+
+  html.is-mobile-pwa #btnRefresh,
+  html.is-mobile-pwa .action-btn-group > .popover-anchor {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  html.is-mobile-pwa #btnSettings {
+    width: 100% !important;
   }
 }
 
