@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.807";
+const APP_FRONTEND_VERSION = "8.6.809";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1236,6 +1236,16 @@ function unlock_app(deferReveal) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ apiKey: get_apps_script_api_key() }),
     }).catch(() => {});
+  }
+  if (typeof sync_gemini_key_with_cloud === "function") {
+    sync_gemini_key_with_cloud(true).catch(() => {});
+  }
+  if (!window._vtp_logged_out_local && typeof sync_vtp_token_with_cloud === "function") {
+    sync_vtp_token_with_cloud()
+      .then(() => {
+        if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
+      })
+      .catch(() => {});
   }
 
   if (deferReveal && !_openingRevealDone) {
@@ -10505,6 +10515,12 @@ function toggle_settings_popup(anchorBtn) {
   if (typeof refresh_vtp_settings_status === "function") {
     refresh_vtp_settings_status();
   }
+  if (typeof update_gemini_key_settings_ui === "function") {
+    update_gemini_key_settings_ui();
+  }
+  if (typeof sync_gemini_key_with_cloud === "function") {
+    sync_gemini_key_with_cloud(true).catch(() => {});
+  }
   const rect = anchorBtn.getBoundingClientRect();
   const popupWidth = settingsPopup.offsetWidth || 356;
   const popupHeight = settingsPopup.offsetHeight || 440;
@@ -11054,7 +11070,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.807";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.809";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12245,6 +12261,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (typeof sync_gemini_key_with_cloud === "function") {
     sync_gemini_key_with_cloud(true).catch(() => {});
   }
+  if (!window._vtp_logged_out_local && typeof sync_vtp_token_with_cloud === "function") {
+    sync_vtp_token_with_cloud()
+      .then(() => {
+        if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
+      })
+      .catch(() => {});
+  }
 
   document.getElementById("btnOpenVtpWebSettings")?.addEventListener("click", (e) => {
     open_vtp_web_in_app(e.currentTarget);
@@ -12255,10 +12278,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
 
   window.addEventListener("focus", () => {
-    const sm = document.getElementById("settingsModal");
+    const sm = document.getElementById("settingsPopup");
     if (sm && !sm.classList.contains("hidden")) {
       if (typeof refresh_jnt_settings_status === "function") refresh_jnt_settings_status();
       if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
+      if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
     }
   });
 
@@ -12304,12 +12328,22 @@ window.addEventListener("DOMContentLoaded", async () => {
       badge.classList.remove("is-logged-in", "is-logged-out");
       badge.textContent = "Đang kiểm tra...";
     }
+    if (!window._vtp_logged_out_local && typeof sync_vtp_token_with_cloud === "function") {
+      await sync_vtp_token_with_cloud().catch(() => false);
+    }
     let loggedIn = false;
     try {
       const r = await fetch("/api/vtp-web-status");
       if (r.ok) {
         const d = await r.json().catch(() => null);
         loggedIn = Boolean(d && d.ok && d.valid);
+      }
+      if (!loggedIn && !window._vtp_logged_out_local) {
+        const rt = await fetch("/api/vtp-token");
+        if (rt.ok) {
+          const dt = await rt.json().catch(() => null);
+          loggedIn = Boolean(dt && dt.ok && dt.hasToken);
+        }
       }
     } catch (e) {}
     if (badge) {
@@ -19470,6 +19504,7 @@ function init_export_ship_modal() {
   }
 
   async function sync_vtp_token_with_cloud() {
+    if (window._vtp_logged_out_local) return false;
     let localHas = false;
     let localToken = "";
     let freshCaptureMs = 0;
