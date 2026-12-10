@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.804";
+const APP_FRONTEND_VERSION = "8.6.805";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -828,7 +828,9 @@ function la_don_hop_le_de_dem(trang_thai_raw) {
     noDau.includes("KIEN VAN DE") ||
     noDau.includes("DOI LAY HANG") ||
     noDau.includes("PHAT TIEP") ||
-    noDau.includes("GIAO 1 PHAN")
+    noDau.includes("GIAO 1 PHAN") ||
+    noDau.includes("KHACH MUA VP") ||
+    noDau.includes("KHACH MUA HN")
   );
 }
 
@@ -886,7 +888,12 @@ function parse_entered_cod_thu_ve(r, codIdx) {
 function la_don_da_giao_khach(trang_thai_raw) {
   if (!trang_thai_raw) return false;
   const noDau = bo_dau_tieng_viet(String(trang_thai_raw).trim()).toUpperCase();
-  return noDau.includes("GIAO THANH CONG") || noDau.includes("GIAO 1 PHAN");
+  return (
+    noDau.includes("GIAO THANH CONG") ||
+    noDau.includes("GIAO 1 PHAN") ||
+    noDau.includes("KHACH MUA VP") ||
+    noDau.includes("KHACH MUA HN")
+  );
 }
 
 let last_return_rate_stats = {
@@ -4951,7 +4958,7 @@ const OD_XL_COL_META = {
 function get_status_pill_cls(statusRaw) {
   const s = bo_dau_tieng_viet(String(statusRaw || "").trim()).toUpperCase();
   if (!s) return "pill-status-default";
-  if (s.includes("DA LEN DON") || s.includes("THANH CONG")) return "pill-status-ok";
+  if (s.includes("DA LEN DON") || s.includes("THANH CONG") || s.includes("KHACH MUA VP") || s.includes("KHACH MUA HN")) return "pill-status-ok";
   if (
     s.includes("CHUA LEN DON") ||
     s.includes("CHOT CHUA CO HANG") ||
@@ -11047,7 +11054,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.804";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.805";
   let winSizeMb = "";
   let macSizeMb = "";
 
