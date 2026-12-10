@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.803";
+const APP_FRONTEND_VERSION = "8.6.804";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9683,8 +9683,11 @@ let _syncRequestId = 0;
 async function tai_va_cap_nhat_theo_ngay(
   isAutoRetry = false,
   skipSheetsIfLoaded = false,
-  bypassServerCache = false
+  bypassServerCache = false,
+  silentBackground = false
 ) {
+  const isSilentBg = Boolean(silentBackground && Array.isArray(data_hien_tai) && data_hien_tai.length > 0);
+  if (isSilentBg && _isDashboardSyncRunning) return;
   const mySyncId = ++_syncRequestId;
   const isStartupSync = _isFirstDashboardSync;
   _isFirstDashboardSync = false;
@@ -9726,6 +9729,18 @@ async function tai_va_cap_nhat_theo_ngay(
   };
 
   const finishDashboardSkeletonAndRender = async () => {
+    if (isSilentBg) {
+      if (mySyncId !== _syncRequestId) return;
+      window._silentDashboardRerender = true;
+      ve_noi_dung_dashboard(
+        current_start_date,
+        current_end_date,
+        cached_fb_chi_tiet,
+        cached_fb_tong
+      );
+      window._silentDashboardRerender = false;
+      return;
+    }
     await ensure_min_skeleton_ms();
     if (mySyncId !== _syncRequestId) return;
     const appContainerEl = document.getElementById("appContainer");
@@ -9749,13 +9764,14 @@ async function tai_va_cap_nhat_theo_ngay(
     trigger_opening_reveal();
   };
 
-  hide_all_popups();
-
-  // Kích hoạt Soft-Pulse Skeleton ngay lập tức khi mở app, đổi ngày, hoặc bấm nút Tải Lại thủ công
-  if (loadingOverlay) loadingOverlay.classList.add("hidden");
-  setDashboardReloadBlur(true);
+  if (!isSilentBg) {
+    hide_all_popups();
+    // Kích hoạt Soft-Pulse Skeleton ngay lập tức khi mở app, đổi ngày, hoặc bấm nút Tải Lại thủ công
+    if (loadingOverlay) loadingOverlay.classList.add("hidden");
+    setDashboardReloadBlur(true);
+    set_refresh_button_loading(true);
+  }
   set_last_sync_status("Đang cập nhật...", true);
-  set_refresh_button_loading(true);
 
   if (current_start_date > current_end_date) {
     const tmp = current_start_date;
@@ -9914,16 +9930,18 @@ async function tai_va_cap_nhat_theo_ngay(
           clearInterval(auto_retry_timer);
           auto_retry_timer = null;
         }
-        if (loadingOverlay) loadingOverlay.classList.add("hidden");
-        setDashboardReloadBlur(false);
-        set_refresh_button_loading(false);
+        if (!isSilentBg) {
+          if (loadingOverlay) loadingOverlay.classList.add("hidden");
+          setDashboardReloadBlur(false);
+          set_refresh_button_loading(false);
+        }
       }
     }
   }
 
   if (mySyncId !== _syncRequestId) return;
 
-  if (!gsSuccess) {
+  if (!gsSuccess && !isSilentBg) {
     if (auto_retry_count < 10) {
       auto_retry_count++;
       let remainingSeconds = Math.min(3 * auto_retry_count, 10);
@@ -10586,8 +10604,9 @@ async function quet_don_dinh_ky() {
             }
             if (ev.newOrder) {
               try {
-                if (typeof tai_va_cap_nhat_theo_ngay === "function") {
-                  tai_va_cap_nhat_theo_ngay(true, false, true);
+                if (typeof tai_va_cap_nhat_theo_ngay === "function" && !_isDashboardSyncRunning) {
+                  // Đồng bộ ngầm hoàn toàn khi có đơn mới (không bật Skeleton hay làm giật màn hình khi người dùng không bấm Tải lại)
+                  tai_va_cap_nhat_theo_ngay(true, false, true, true);
                 }
               } catch (eRef) {}
             }
@@ -10662,7 +10681,7 @@ function is_mobile_pwa_safe_to_auto_reload() {
   try {
     const active = document.activeElement;
     if (active && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName || "")) return false;
-    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal"];
+    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal"];
     for (const sel of modalSelectors) {
       const el = document.querySelector(sel);
       if (el && !el.classList.contains("hidden")) return false;
@@ -11028,7 +11047,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.803";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.804";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13008,7 +13027,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (hasCachedData) {
       const lastSyncEl = document.getElementById("lastSyncText");
       if (lastSyncEl) lastSyncEl.textContent = "⏳ Đã có Wi-Fi, đang đồng bộ ngầm...";
-      tai_va_cap_nhat_theo_ngay(false);
+      tai_va_cap_nhat_theo_ngay(false, false, false, true);
     } else {
       const lastSyncEl = document.getElementById("lastSyncText");
       if (lastSyncEl) lastSyncEl.textContent = "⏳ Đã có mạng Wi-Fi, đang tải dữ liệu...";
@@ -19005,7 +19024,7 @@ function init_export_ship_modal() {
       set_smooth_button_state(btnEl, true, "Đang tải...");
     }
     try {
-      await tai_va_cap_nhat_theo_ngay(false, false, true);
+      await tai_va_cap_nhat_theo_ngay(false, false, true, true);
       if (current_od_mode === "all_table" && typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function") {
         current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
         const dateRangeText = document.getElementById("odDateRangeText");
@@ -19573,7 +19592,7 @@ function init_export_ship_modal() {
       });
       const gsJson = gsResp.ok ? await gsResp.json().catch(() => null) : null;
       if (gsJson && gsJson.ok) {
-        await tai_va_cap_nhat_theo_ngay(false, false, true).catch(() => {});
+        await tai_va_cap_nhat_theo_ngay(false, false, true, true).catch(() => {});
         if (current_od_mode === "all_table" && typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function") {
           current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
           if (typeof apply_od_filters_and_render === "function") apply_od_filters_and_render(false);
@@ -23182,7 +23201,7 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
   save_carrier_verified_entries(committedCacheUpdates);
 
   set_vtp_sync_status_msg(`⏳ Đã ghi ${sd.updatedRows || actionCount} dòng! Đang đồng bộ lại bảng APPLAM...`, "done");
-  await tai_va_cap_nhat_theo_ngay(false, false, true);
+  await tai_va_cap_nhat_theo_ngay(false, false, true, true);
 
   const summaryParts = Object.keys(counts || {}).map((k) => `${counts[k]} ${k}`);
   const hadOldDaHuy = changedItems.some((it) => !it.isRsOnly && bo_dau_tieng_viet(String(it.oldStatus || "")).toUpperCase().trim() === "DA HUY");
