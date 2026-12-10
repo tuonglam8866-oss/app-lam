@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.799";
+const APP_FRONTEND_VERSION = "8.6.801";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11028,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.799";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.801";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15913,15 +15913,29 @@ function match_national_ward(addr, province, district) {
   const norm = " " + norm_vn_geo_fuzzy(addr) + " ";
   const rawTailBeforeProv = norm.slice(0, province.matchIdx + 1).trimEnd();
   // Tránh cắt nhầm chữ "Tĩnh/Tịnh/Tình" ở cuối tên phường/xã (vd: "Xã Tuệ Tĩnh, Hải Phòng", "Xã Sơn Tịnh, Quảng Ngãi")
+  // Chỉ kiểm tra đúng từ đứng ngay trước tên tỉnh (không bị ảnh hưởng bởi "Vinhomes Hà Tĩnh" ở đầu địa chỉ)
   const rawLowerAddr = String(addr || "").normalize("NFC").toLocaleLowerCase("vi");
+  const rawWords = rawLowerAddr.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/).filter(Boolean);
+  const tailWords = rawTailBeforeProv.trim().split(/\s+/).filter(Boolean);
+  const rawLastTailWord = tailWords.length > 0 ? (rawWords[tailWords.length - 1] || "") : "";
   let tail = rawTailBeforeProv;
   if (/\s+(?:thanh pho|tp)$/.test(tail)) {
     tail = tail.replace(/\s+(?:thanh pho|tp)$/, "");
-  } else if (/\s+tinh$/.test(tail)) {
-    const hasNonProvTinh = /(?:tĩnh|tịnh|tình)(?=[\s,;.\-\/]+[^\p{L}\p{N}]*[\p{L}\p{N}])/u.test(rawLowerAddr);
-    if (!hasNonProvTinh) tail = tail.replace(/\s+tinh$/, "");
+  } else if (/\s+tinh$/.test(tail) && (rawLastTailWord === "tỉnh" || rawLastTailWord === "tinh")) {
+    tail = tail.replace(/\s+tinh$/, "");
   }
-  const field = tail.match(/(?:^|\s)(phuong|xa|dac khu|p|x)\s+((?:(?!\s(?:phuong|xa|dac khu|p|x)\s).)+)$/);
+  let field = tail.match(/(?:^|\s)(phuong|xa|dac khu|p|x)\s+((?:(?!\s(?:phuong|xa|dac khu|p|x)\s).)+)$/);
+  // Tránh nhận nhầm "Nghĩa Xá", "Ninh Xá", "Phương Mai", "Đan Phượng"... làm tiền tố "Xã"/"Phường"
+  if (field && (field[1] === "xa" || field[1] === "phuong")) {
+    const beforeField = tail.slice(0, field.index).trim();
+    const fieldWordIdx = beforeField ? beforeField.split(/\s+/).filter(Boolean).length : 0;
+    const rawFieldWord = rawWords[fieldWordIdx] || "";
+    const isInvalidXa = field[1] === "xa" && rawFieldWord && rawFieldWord !== "xã" && rawFieldWord !== "xa";
+    const isInvalidPhuong = field[1] === "phuong" && rawFieldWord && rawFieldWord !== "phường" && rawFieldWord !== "phuong";
+    if (isInvalidXa || isInvalidPhuong) {
+      field = null;
+    }
+  }
   if (!field && (district.id || district.ambiguous)) return null;
   const type = field && ({p:"phuong",x:"xa"}[field[1]] || field[1]);
   const segment = field ? field[2] : tail.trim();
@@ -15943,11 +15957,11 @@ function match_national_ward(addr, province, district) {
   const review = {review: "Cần xác nhận phường/xã và mã địa bàn giao hàng"};
   if (field && (!hit || hit.ambiguous || hit.matchKey !== segment)) {
     // Địa chỉ ba cấp thường có tên huyện ở sau tên phường (kể cả huyện thuộc tỉnh cũ gộp vào tỉnh mới).
-    if (district.id && district.matchKey && segment.endsWith(" " + district.matchKey)) return null;
+    if (district.id && district.matchKey && (segment === district.matchKey || segment.endsWith(" " + district.matchKey))) return null;
     for (const op of get_2025_candidate_old_provs(province.vtpId)) {
       if (Number(op.vtpId) === Number(province.vtpId)) continue;
       const altD = detect_vtp_district_info(addr, op.vtpId, province);
-      if (altD && altD.id && altD.matchKey && segment.endsWith(" " + altD.matchKey)) return null;
+      if (altD && altD.id && altD.matchKey && (segment === altD.matchKey || segment.endsWith(" " + altD.matchKey))) return null;
     }
     // Khách viết địa chỉ 2 cấp bằng tên Phường/Xã CŨ (vd: "phường Bình Chiểu, HCM"):
     // chỉ trả về thẳng khi khớp DUY NHẤT 1 phường/xã cũ trong tỉnh (và các tỉnh gộp).
@@ -19104,8 +19118,26 @@ function init_export_ship_modal() {
     return false;
   }
 
+  function get_jwt_exp_sec_local(tokenStr) {
+    try {
+      const parts = String(tokenStr || "").trim().split(".");
+      if (parts.length < 2) return 0;
+      let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      const json = JSON.parse(atob(b64));
+      return Number(json && json.exp) || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  let _lastPushedVtpCaptureMs = 0;
+  let _lastPushedVtpToken = "";
+
   async function push_vtp_token_to_cloud(tokenStr) {
     try {
+      const clean = String(tokenStr || "").trim();
+      if (!clean) return false;
       const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
       if (!apiKey) return false;
       const url = build_apps_script_url("mode=set_vtp_token");
@@ -19113,11 +19145,14 @@ function init_export_ship_modal() {
       const resp = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ mode: "set_vtp_token", key: apiKey, token: String(tokenStr || "").trim() }),
+        body: JSON.stringify({ mode: "set_vtp_token", key: apiKey, token: clean }),
       });
       if (resp.ok) {
         const d = await resp.json().catch(() => null);
-        return Boolean(d && d.ok);
+        if (d && d.ok) {
+          _lastPushedVtpToken = clean;
+          return true;
+        }
       }
     } catch (e) {}
     return false;
@@ -19126,14 +19161,23 @@ function init_export_ship_modal() {
   async function sync_vtp_token_with_cloud() {
     let localHas = false;
     let localToken = "";
+    let freshCaptureMs = 0;
     try {
       const rLoc = await fetch("/api/vtp-token?sync=1");
       if (rLoc.ok) {
         const dLoc = await rLoc.json();
         localHas = Boolean(dLoc && dLoc.hasToken);
         localToken = String((dLoc && dLoc.token) || "").trim();
+        freshCaptureMs = Number((dLoc && dLoc.freshCaptureMs) || 0);
       }
     } catch (e) {}
+
+    // Nếu máy này vừa đăng nhập VTP trên web trong phiên hiện tại -> ưu tiên đẩy token mới lên Cloud cho cả team dùng
+    if (localHas && localToken && freshCaptureMs > _lastPushedVtpCaptureMs) {
+      const pushed = await push_vtp_token_to_cloud(localToken);
+      if (pushed) _lastPushedVtpCaptureMs = freshCaptureMs;
+      return true;
+    }
 
     let cloudToken = "";
     try {
@@ -19149,25 +19193,50 @@ function init_export_ship_modal() {
       }
     } catch (e) {}
 
-    // Máy nhân viên chưa có Token (hoặc Token trên Cloud mới hơn) -> tự tải từ Apps Script về lưu máy
-    if (cloudToken && (!localHas || (localToken && localToken !== cloudToken))) {
+    const localExp = get_jwt_exp_sec_local(localToken);
+    const cloudExp = get_jwt_exp_sec_local(cloudToken);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const localValid = localHas && Boolean(localToken) && (localExp === 0 || localExp > nowSec + 60);
+    const cloudValid = Boolean(cloudToken) && (cloudExp === 0 || cloudExp > nowSec + 60);
+
+    // Nếu local mới hơn Cloud (JWT exp lớn hơn) hoặc Cloud chưa có/hết hạn -> đẩy local lên Cloud
+    if (localValid && (!cloudValid || (localExp > 0 && cloudExp > 0 && localExp > cloudExp))) {
+      if (localToken !== _lastPushedVtpToken) {
+        await push_vtp_token_to_cloud(localToken);
+      }
+      return true;
+    }
+
+    // Máy nhân viên chưa có Token, hoặc Token trên Cloud mới hơn -> tự tải từ Apps Script về lưu máy
+    if (cloudToken && (!localHas || !localValid || (cloudToken !== localToken && cloudExp >= localExp))) {
       try {
         const sr = await fetch("/api/vtp-token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: cloudToken }),
+          body: JSON.stringify({ token: cloudToken, source: "cloud" }),
         });
         if (sr.ok) return true;
       } catch (e) {}
     }
 
-    // Máy chính đã có Token sẵn nhưng Cloud chưa có -> tự đẩy lên Apps Script để các máy khác cùng dùng
-    if (localHas && localToken && !cloudToken) {
-      await push_vtp_token_to_cloud(localToken);
-    }
     return localHas || Boolean(cloudToken);
   }
   window.sync_vtp_token_with_cloud = sync_vtp_token_with_cloud;
+
+  // Theo dõi nhẹ khi người dùng vừa đăng nhập xong trong cửa sổ Web VTP -> đẩy lên Cloud ngay cho cả team
+  setInterval(async () => {
+    try {
+      const r = await fetch("/api/vtp-token?sync=1");
+      if (!r.ok) return;
+      const d = await r.json().catch(() => null);
+      const capMs = Number((d && d.freshCaptureMs) || 0);
+      const tk = String((d && d.token) || "").trim();
+      if (capMs > _lastPushedVtpCaptureMs && tk && tk !== _lastPushedVtpToken) {
+        const ok = await push_vtp_token_to_cloud(tk);
+        if (ok) _lastPushedVtpCaptureMs = capMs;
+      }
+    } catch (e) {}
+  }, 5000);
 
   document.getElementById("btnEditVtpToken")?.addEventListener("click", async () => {
     try {
