@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.797";
+const APP_FRONTEND_VERSION = "8.6.799";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11028,7 +11028,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.797";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.799";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15911,7 +15911,16 @@ function match_national_ward(addr, province, district) {
   }
   const rows = nationalWardCache.get(province.vtpId);
   const norm = " " + norm_vn_geo_fuzzy(addr) + " ";
-  const tail = norm.slice(0, province.matchIdx + 1).trimEnd().replace(/\s+(?:tinh|thanh pho|tp)$/, "");
+  const rawTailBeforeProv = norm.slice(0, province.matchIdx + 1).trimEnd();
+  // Tránh cắt nhầm chữ "Tĩnh/Tịnh/Tình" ở cuối tên phường/xã (vd: "Xã Tuệ Tĩnh, Hải Phòng", "Xã Sơn Tịnh, Quảng Ngãi")
+  const rawLowerAddr = String(addr || "").normalize("NFC").toLocaleLowerCase("vi");
+  let tail = rawTailBeforeProv;
+  if (/\s+(?:thanh pho|tp)$/.test(tail)) {
+    tail = tail.replace(/\s+(?:thanh pho|tp)$/, "");
+  } else if (/\s+tinh$/.test(tail)) {
+    const hasNonProvTinh = /(?:tĩnh|tịnh|tình)(?=[\s,;.\-\/]+[^\p{L}\p{N}]*[\p{L}\p{N}])/u.test(rawLowerAddr);
+    if (!hasNonProvTinh) tail = tail.replace(/\s+tinh$/, "");
+  }
   const field = tail.match(/(?:^|\s)(phuong|xa|dac khu|p|x)\s+((?:(?!\s(?:phuong|xa|dac khu|p|x)\s).)+)$/);
   if (!field && (district.id || district.ambiguous)) return null;
   const type = field && ({p:"phuong",x:"xa"}[field[1]] || field[1]);
@@ -15919,12 +15928,17 @@ function match_national_ward(addr, province, district) {
   if (!segment) return null;
   const scope = type ? rows.filter(r => r.type === type) : rows;
   const exact = field ? scope.filter(r => r.bare === segment) : [];
+  let matchedExact = exact.length === 1 ? exact[0] : null;
+  let disambiguatedByDiacritic = false;
   if (exact.length > 1) {
     const literal = " " + addr.normalize("NFC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
     const marked = exact.filter(r => literal.includes(" " + r.name.toLocaleLowerCase("vi") + " "));
-    if (marked.length === 1) return {review: marked[0].name + ", " + province.name + " — cần xác nhận mã địa bàn của hãng"};
+    if (marked.length === 1) {
+      matchedExact = marked[0];
+      disambiguatedByDiacritic = true;
+    }
   }
-  const hit = exact.length === 1 ? {item:exact[0],matchKey:segment,score:0} :
+  const hit = matchedExact ? {item:matchedExact,matchKey:segment,score:0} :
     geo_suffix_match(" " + segment, scope, r => [r.bare, r.alternate], r => r.name);
   const review = {review: "Cần xác nhận phường/xã và mã địa bàn giao hàng"};
   if (field && (!hit || hit.ambiguous || hit.matchKey !== segment)) {
@@ -15944,6 +15958,11 @@ function match_national_ward(addr, province, district) {
   if (!hit || hit.ambiguous) return hit ? review : null;
   if (!field && (hit.score || /(?:^|\s)(?:duong|pho|thon|xom|ap|hem|ngo)\s*$/.test(tail.slice(0,hit.matchIdx+1)))) return review;
   const ward = hit.item;
+  // Nếu phân biệt bằng dấu tiếng Việt (vd: Xã Thanh An vs Xã Thạnh An), ưu tiên tìm đúng phường/xã cũ theo dấu trước
+  if (disambiguatedByDiacritic) {
+    const oldUniqueDiac = find_unique_old_ward_across_merged_provs(addr, province);
+    if (oldUniqueDiac && oldUniqueDiac.exactUniqueOldWard) return oldUniqueDiac;
+  }
   const mappings = get_vtp_merger_2025_for_prov(province.vtpId).filter(m => m.wKey === ward.bare);
   const allGroups = mappings.reduce((acc, m) => acc.concat(m.groups || []), []);
   const unresolved = {
@@ -15955,16 +15974,37 @@ function match_national_ward(addr, province, district) {
     newProvId: province.vtpId,
     candidateGroups: allGroups,
   };
-  if (mappings.length !== 1 || mappings[0].groups.length !== 1) return unresolved;
+  if (mappings.length !== 1 || mappings[0].groups.length !== 1) {
+    // Fallback: nhiều phường/xã giữ nguyên tên cũ hoặc sáp nhập 2024 chưa có trong bảng VTP_MERGER_2025 (vd: Kim Long, Vỹ Dạ, Long Điền, Bạch Long Vĩ...)
+    const oldUniqueFallback = find_unique_old_ward_across_merged_provs(addr, province);
+    if (oldUniqueFallback && oldUniqueFallback.exactUniqueOldWard) return oldUniqueFallback;
+    return unresolved;
+  }
   const g = mappings[0].groups[0];
   const oldProv = find_vtp_prov_by_id(g.oldProvId);
   const oldDist = find_vtp_dist_by_id(g.oldProvId, g.oldDistId);
-  if (!oldProv || !oldDist || !g.wardIds.length) return unresolved;
+  if (!oldProv || !oldDist) return unresolved;
+  let resolvedWardIds = Array.isArray(g.wardIds) ? g.wardIds.slice() : [];
+  if (!resolvedWardIds.length) {
+    // Một số đặc khu / phường xã mới có oldProv & oldDist trong bảng nhưng wardIds rỗng (vd: Đặc khu Côn Đảo, Phường Tân An...)
+    const distWards = get_vtp_wards_for_dist(oldDist.id) || [];
+    if (distWards.length === 1) {
+      resolvedWardIds = [String(distWards[0].id)];
+    } else {
+      const sameNameWards = distWards.filter(w => w.bareKey && w.bareKey === ward.bare);
+      if (sameNameWards.length === 1) {
+        resolvedWardIds = [String(sameNameWards[0].id)];
+      } else if (distWards.length > 0) {
+        resolvedWardIds = distWards.map(w => String(w.id));
+      }
+    }
+  }
+  if (!resolvedWardIds.length) return unresolved;
   return {
     oldProv,
     oldDist,
-    candidateWardIds: g.wardIds,
-    candidateGroups: [g],
+    candidateWardIds: resolvedWardIds,
+    candidateGroups: [{ oldProvId: g.oldProvId, oldDistId: g.oldDistId, wardIds: resolvedWardIds }],
     newWardKey: ward.bare,
     newProvName: province.name,
     newProvId: province.vtpId,
@@ -16006,18 +16046,27 @@ function find_unique_old_ward_across_merged_provs(addrRaw, provInfo) {
   if (hits.length === 0) return null;
   hits.sort((a, b) => b.matchedIdx - a.matchedIdx || b.matchedKey.length - a.matchedKey.length);
   const top = hits[0];
-  const sameBest = hits.filter((h) => h.matchedIdx === top.matchedIdx && h.matchedKey === top.matchedKey);
+  let sameBest = hits.filter((h) => h.matchedIdx === top.matchedIdx && h.matchedKey === top.matchedKey);
+  if (sameBest.length > 1) {
+    const literal = " " + String(addrRaw || "").normalize("NFC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+    const accented = sameBest.filter((h) => {
+      const wf = String(h.ward.full || "").normalize("NFC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      return wf && literal.includes(" " + wf + " ");
+    });
+    if (accented.length === 1) sameBest = accented;
+  }
   if (sameBest.length === 1) {
+    const winner = sameBest[0];
     return {
-      oldProv: top.oldProv,
-      oldDist: top.oldDist,
-      candidateWardIds: [String(top.ward.id)],
-      candidateGroups: [{ oldProvId: top.oldProv.vtpId, oldDistId: String(top.oldDist.id), wardIds: [String(top.ward.id)] }],
-      newWardKey: top.ward.bareKey || "",
+      oldProv: winner.oldProv,
+      oldDist: winner.oldDist,
+      candidateWardIds: [String(winner.ward.id)],
+      candidateGroups: [{ oldProvId: winner.oldProv.vtpId, oldDistId: String(winner.oldDist.id), wardIds: [String(winner.ward.id)] }],
+      newWardKey: winner.ward.bareKey || "",
       newProvName: provInfo.name,
       newProvId: provInfo.vtpId,
-      officialName: top.ward.full,
-      exactUniqueOldWard: top.ward,
+      officialName: winner.ward.full,
+      exactUniqueOldWard: winner.ward,
     };
   }
   const uniqueGroups = [];
@@ -16362,6 +16411,15 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
         provInfo: pInfo,
         distInfo: dInfo,
         wardInfo: { name: explicitOldHits[0].full, id: explicitOldHits[0].id, isDefault: false, isManual: true },
+      };
+    }
+    const sameNameHits = candWards.filter((w) => w.bareKey && w.bareKey === m2025.newWardKey);
+    if (sameNameHits.length === 1) {
+      return {
+        wardOnly: false,
+        provInfo: pInfo,
+        distInfo: dInfo,
+        wardInfo: { name: sameNameHits[0].full, id: sameNameHits[0].id, isDefault: false, isManual: true },
       };
     }
     return { partial: true, provInfo: pInfo, distInfo: dInfo, merged2025: m2025 };
@@ -17083,22 +17141,36 @@ function detect_vn_province_info(addrRaw) {
   const raw = String(addrRaw || "").trim();
   if (!raw) return { name: "", vtpId: "", vtpCode: "", matchIdx: -1, matchKey: "" };
   const norm = " " + norm_vn_geo_fuzzy(raw) + " ";
-  // Ưu tiên khớp ở phần cuối địa chỉ trước (tránh nhầm tên đường "Nguyễn Thái Bình", "Lê Văn Hưu"...)
+  // Ưu tiên khớp ở phần cuối địa chỉ trước (theo vị trí KẾT THÚC rồi đến độ dài key, tránh "la" trong "son la" thắng "son la")
   let best = null;
   let bestPos = -1;
+  let bestEndPos = -1;
   let bestKey = "";
+  const normTail = norm_vn_geo_fuzzy(raw);
+  const rawTrimmedEnd = raw.replace(/[\s,.;:\-\/|)\]]+$/g, "");
+  const rawLastSeg = (rawTrimmedEnd.split(/[,;\-\/|]/).pop() || "").trim();
+  const rawLastWord = (rawLastSeg.split(/\s+/).pop() || "").trim();
+  const MAJOR_TWO_LETTER_PROVS = new Set(["hn", "sg", "hp", "dn", "ct"]);
   for (const prov of VN_PROVINCES_CATALOG) {
     for (const kRaw of prov.keys) {
       const k = norm_vn_geo_fuzzy(kRaw);
       if (!k) continue;
       if (k.length <= 2) {
+        // Mã tỉnh viết tắt 2 chữ cái (vd: LA, NA, HY, HN, SG...) tuyệt đối KHÔNG mang dấu tiếng Việt
+        // (tránh "Xã Bà Nà" -> Nghệ An, "Xã Đồng Hỷ" -> Hưng Yên, "Xã Mường La" -> Long An)
+        if (!/^[a-z]{2}$/i.test(rawLastWord)) continue;
+        const isStandaloneSeg =
+          rawLastSeg.toLowerCase() === rawLastWord.toLowerCase() ||
+          /^(?:tinh|tỉnh|tp\.?|thanh pho|thành phố)\s+[a-z]{2}$/i.test(rawLastSeg);
+        if (!MAJOR_TWO_LETTER_PROVS.has(k) && !isStandaloneSeg) continue;
         const reEnd = new RegExp(`(?:^|[,\\-\\s])${k}$`);
-        const normTail = norm_vn_geo_fuzzy(raw);
         if (reEnd.test(normTail)) {
           const idxShort = norm.lastIndexOf(` ${k} `);
-          const pos = idxShort !== -1 ? idxShort : norm.length - 1;
-          if (pos > bestPos || (pos === bestPos && k.length > bestKey.length)) {
+          const pos = idxShort !== -1 ? idxShort : norm.length - 1 - k.length;
+          const endPos = pos + k.length;
+          if (endPos > bestEndPos || (endPos === bestEndPos && k.length > bestKey.length)) {
             bestPos = pos;
+            bestEndPos = endPos;
             bestKey = k;
             best = prov;
           }
@@ -17107,10 +17179,14 @@ function detect_vn_province_info(addrRaw) {
       }
       const token = ` ${k} `;
       const idx = norm.lastIndexOf(token);
-      if (idx !== -1 && (idx > bestPos || (idx === bestPos && k.length > bestKey.length))) {
-        bestPos = idx;
-        bestKey = k;
-        best = prov;
+      if (idx !== -1) {
+        const endPos = idx + k.length;
+        if (endPos > bestEndPos || (endPos === bestEndPos && k.length > bestKey.length)) {
+          bestPos = idx;
+          bestEndPos = endPos;
+          bestKey = k;
+          best = prov;
+        }
       }
     }
   }
@@ -17871,7 +17947,12 @@ function prepare_ship_export_rows(orders, opts) {
       } else if (candWards.length === 1) {
         wardInfo = { name: candWards[0].full, id: candWards[0].id, isDefault: false, isMerged2025: true };
       } else if (candWards.length > 1) {
-        wardInfo = { name: candWards[0].full, id: candWards[0].id, isDefault: true, isMerged2025: true };
+        const sameNameWards = candWards.filter((w) => w.bareKey && w.bareKey === merged2025.newWardKey);
+        if (sameNameWards.length === 1) {
+          wardInfo = { name: sameNameWards[0].full, id: sameNameWards[0].id, isDefault: false, isMerged2025: true };
+        } else {
+          wardInfo = { name: candWards[0].full, id: candWards[0].id, isDefault: true, isMerged2025: true };
+        }
       } else {
         wardInfo = detect_vtp_ward_info(addr, distInfo.id, distInfo, provInfo);
         if (!wardInfo.ambiguous && !wardInfo.name && distInfo.id) wardInfo = pick_default_vtp_ward(distInfo.id);
@@ -18899,7 +18980,10 @@ function init_export_ship_modal() {
       set_od_table_reloading(true);
     }
     if (expModalOpen) {
-      const expHasContent = Boolean(document.getElementById("expShipPreviewBody")?.children?.length > 0 || (expShipLastPreviewRows && expShipLastPreviewRows.length > 0));
+      const expHasContent = Boolean(
+        document.getElementById("expShipPreviewBody")?.children?.length > 0 ||
+        (_exp_ship_last_prepared && Array.isArray(_exp_ship_last_prepared.rows) && _exp_ship_last_prepared.rows.length > 0)
+      );
       toggle_reloading_smoke_class(expBody, true, false, expHasContent ? "refresh" : "redacted");
       set_global_smoke_source("expShip", true);
     }
