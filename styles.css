@@ -1798,17 +1798,59 @@ button, input, select, textarea, optgroup {
   color: #FFF8EE;
 }
 
-.top-camp-card .card-top-row {
-  align-items: flex-start;
-  gap: 8px;
+.card-badges-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin: 6px 0 8px 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
-.top-camp-title-col {
-  min-width: 0;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+#contentBox .cozy-card:has(.card-badges-row) .card-top-row {
+  margin-bottom: 0;
+  align-items: center;
+}
+
+#contentBox .card-badges-row > * {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#contentBox .card-badges-row .card-camp-hint,
+#contentBox .card-badges-row .card-return-rate-hint,
+#contentBox .card-badges-row .card-view-orders-hint,
+#contentBox .card-badges-row .card-export-cp-hint,
+#contentBox .card-badges-row .sp-cr-pill,
+#contentBox .card-badges-row .mc-mkt-owner-tag,
+#contentBox .card-badges-row .mc-sp-tag,
+#contentBox .card-badges-row .mc-status-pill {
+  padding: 1.5px 6px;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+#contentBox .card-badges-row .mc-copy-link-btn,
+#contentBox .card-badges-row .top-camp-orders-btn {
+  padding: 1.5px 7px;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.is-skeleton-loading #contentBox .card-badges-row,
+.is-skeleton-leaving #contentBox .card-badges-row {
+  visibility: hidden;
+  opacity: 0;
+}
+
+html.is-mobile-pwa .card-badges-row {
+  flex-wrap: wrap !important;
+}
+
+.top-camp-card .card-top-row {
+  align-items: center;
+  gap: 8px;
 }
 
 .top-camp-name-row {
@@ -1816,6 +1858,7 @@ button, input, select, textarea, optgroup {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .top-camp-name {
@@ -1829,15 +1872,12 @@ button, input, select, textarea, optgroup {
 }
 
 .top-camp-badges-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
 .top-camp-badges-row .mc-status-pill {
-  padding: 1px 7px;
-  font-size: 10.5px;
+  padding: 1.5px 6px;
+  font-size: 10px;
   gap: 4px;
 }
 
@@ -13340,7 +13380,7 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
     padding-bottom: 12px !important;
   }
 
-  html.is-mobile-pwa .col-top-camp {
+  html.is-mobile-pwa .col-sp {
     grid-column: 1 / -1 !important;
   }
 

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.825";
+const APP_FRONTEND_VERSION = "8.6.827";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4873,10 +4873,6 @@ function create_mkt_table_card(
     <div class="card-title-group">
       <span class="rank-pill ${pillCls}">${icon ? icon + " " : ""}#${rank}</span>
       <span class="card-name">${name_str}</span>
-      ${build_card_camp_pill_html(name_str, "")}
-      ${build_card_return_rate_pill_html(name_str, null, "js-btn-view-return-orders")}
-      ${build_card_view_orders_pill_html(name_str, null)}
-      <span class="card-export-cp-hint clickable-hint js-btn-export-cp" title="Xuất bản chi phí (Excel &amp; Google Sheets) cho ${name_str}">Xuất bản CP</span>
     </div>
     <div class="card-count-group">
       <span class="card-count-val js-count" style="color: ${color}">0</span>
@@ -4884,7 +4880,17 @@ function create_mkt_table_card(
     </div>
   `;
 
+  const badgesRow = document.createElement("div");
+  badgesRow.className = "card-badges-row";
+  badgesRow.innerHTML = `
+    ${build_card_camp_pill_html(name_str, "")}
+    ${build_card_return_rate_pill_html(name_str, null, "js-btn-view-return-orders")}
+    ${build_card_view_orders_pill_html(name_str, null)}
+    <span class="card-export-cp-hint clickable-hint js-btn-export-cp" title="Xuất bản chi phí (Excel &amp; Google Sheets) cho ${name_str}">Xuất bản CP</span>
+  `;
+
   card.appendChild(topRow);
+  card.appendChild(badgesRow);
   card.appendChild(
     create_metrics_grid_dom(spend, doanh_so, count, dict.noOrdersYet)
   );
@@ -4908,7 +4914,7 @@ function create_mkt_table_card(
   const countEl = topRow.querySelector(".js-count");
   animate_number(countEl, count, (v) => String(Math.round(v)), 520);
 
-  const btnViewCardCamps = topRow.querySelector(".js-btn-view-card-camps");
+  const btnViewCardCamps = badgesRow.querySelector(".js-btn-view-card-camps");
   if (btnViewCardCamps) {
     btnViewCardCamps.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -4916,9 +4922,9 @@ function create_mkt_table_card(
     });
   }
 
-  bind_card_order_detail_buttons(topRow, name_str, null);
+  bind_card_order_detail_buttons(badgesRow, name_str, null);
 
-  const btnExportCp = topRow.querySelector(".js-btn-export-cp");
+  const btnExportCp = badgesRow.querySelector(".js-btn-export-cp");
   if (btnExportCp) {
     btnExportCp.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9359,10 +9365,6 @@ function create_sp_detail_card(idx, ma_str, count, spend, doanh_so, maxCount) {
   topRow.innerHTML = `
     <div class="card-title-group">
       <span class="card-name">👟 ${ma_str}</span>
-      ${build_sp_closing_rate_pill_html(ma_str, current_mkt_detail)}
-      ${build_card_camp_pill_html(current_mkt_detail, ma_str)}
-      ${build_card_return_rate_pill_html(current_mkt_detail, ma_str, "js-btn-view-return-orders")}
-      ${build_card_view_orders_pill_html(current_mkt_detail, ma_str)}
     </div>
     <div class="card-count-group">
       <span class="card-count-val js-count" style="color: var(--color-highlight)">0</span>
@@ -9370,7 +9372,17 @@ function create_sp_detail_card(idx, ma_str, count, spend, doanh_so, maxCount) {
     </div>
   `;
 
+  const badgesRow = document.createElement("div");
+  badgesRow.className = "card-badges-row";
+  badgesRow.innerHTML = `
+    ${build_sp_closing_rate_pill_html(ma_str, current_mkt_detail)}
+    ${build_card_camp_pill_html(current_mkt_detail, ma_str)}
+    ${build_card_return_rate_pill_html(current_mkt_detail, ma_str, "js-btn-view-return-orders")}
+    ${build_card_view_orders_pill_html(current_mkt_detail, ma_str)}
+  `;
+
   card.appendChild(topRow);
+  card.appendChild(badgesRow);
   card.appendChild(
     create_metrics_grid_dom(spend, doanh_so, count, dict.noOrdersYet)
   );
@@ -9390,10 +9402,10 @@ function create_sp_detail_card(idx, ma_str, count, spend, doanh_so, maxCount) {
   const countEl = topRow.querySelector(".js-count");
   animate_number(countEl, count, (v) => String(Math.round(v)), 520);
 
-  bind_card_order_detail_buttons(topRow, current_mkt_detail, ma_str);
+  bind_card_order_detail_buttons(badgesRow, current_mkt_detail, ma_str);
 
   // Click vào pill Camp hoặc vào card SP để hiện danh sách Camp của riêng mã SP đó
-  const btnViewSpCamps = topRow.querySelector(".js-btn-view-card-camps");
+  const btnViewSpCamps = badgesRow.querySelector(".js-btn-view-card-camps");
   if (btnViewSpCamps) {
     btnViewSpCamps.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9425,10 +9437,6 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
     <div class="card-title-group">
       <span class="rank-pill ${pillCls}">${icon ? icon + " " : ""}#${rank}</span>
       <span class="card-name">${name_str}</span>
-      ${build_sp_closing_rate_pill_html(name_str, null)}
-      ${build_card_camp_pill_html("__ALL__", name_str)}
-      ${build_card_return_rate_pill_html(null, name_str, "js-btn-view-return-orders")}
-      ${build_card_view_orders_pill_html(null, name_str)}
     </div>
     <div class="card-count-group">
       <span class="card-count-val js-count" style="color: ${color}">0</span>
@@ -9436,7 +9444,17 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
     </div>
   `;
 
+  const badgesRow = document.createElement("div");
+  badgesRow.className = "card-badges-row";
+  badgesRow.innerHTML = `
+    ${build_sp_closing_rate_pill_html(name_str, null)}
+    ${build_card_camp_pill_html("__ALL__", name_str)}
+    ${build_card_return_rate_pill_html(null, name_str, "js-btn-view-return-orders")}
+    ${build_card_view_orders_pill_html(null, name_str)}
+  `;
+
   card.appendChild(topRow);
+  card.appendChild(badgesRow);
   card.appendChild(
     create_metrics_grid_dom(spend, doanh_so, count, dict.noOrdersYet)
   );
@@ -9460,9 +9478,9 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
   const countEl = topRow.querySelector(".js-count");
   animate_number(countEl, count, (v) => String(Math.round(v)), 520);
 
-  bind_card_order_detail_buttons(topRow, null, name_str);
+  bind_card_order_detail_buttons(badgesRow, null, name_str);
 
-  const btnViewCardCamps = topRow.querySelector(".js-btn-view-card-camps");
+  const btnViewCardCamps = badgesRow.querySelector(".js-btn-view-card-camps");
   if (btnViewCardCamps) {
     btnViewCardCamps.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9821,12 +9839,9 @@ function create_top_camp_card(rank, camp, kq, chot, ds, maxCount) {
   const topRow = document.createElement("div");
   topRow.className = "card-top-row";
   topRow.innerHTML = `
-    <div class="top-camp-title-col">
-      <div class="top-camp-name-row">
-        <span class="rank-pill ${pillCls}">${icon ? icon + " " : ""}#${rank}</span>
-        <span class="top-camp-name" title="${escape_html(campNameRaw)}">${escape_html(campNameRaw)}</span>
-      </div>
-      ${badgesHtml ? `<div class="top-camp-badges-row">${badgesHtml}</div>` : ""}
+    <div class="top-camp-name-row">
+      <span class="rank-pill ${pillCls}">${icon ? icon + " " : ""}#${rank}</span>
+      <span class="top-camp-name" title="${escape_html(campNameRaw)}">${escape_html(campNameRaw)}</span>
     </div>
     <div class="card-count-group">
       <span class="card-count-val js-count" style="color: ${color}">0</span>
@@ -9834,7 +9849,12 @@ function create_top_camp_card(rank, camp, kq, chot, ds, maxCount) {
     </div>
   `;
 
+  const badgesRow = document.createElement("div");
+  badgesRow.className = "card-badges-row top-camp-badges-row";
+  badgesRow.innerHTML = badgesHtml;
+
   card.appendChild(topRow);
+  if (badgesHtml) card.appendChild(badgesRow);
   card.appendChild(create_metrics_grid_dom(spend, ds, kq, dict.noOrdersYet));
 
   const sharePct = maxCount > 0 ? Math.min(100, Math.round((kq / maxCount) * 100)) : 0;
@@ -9855,7 +9875,7 @@ function create_top_camp_card(rank, camp, kq, chot, ds, maxCount) {
   const countEl = topRow.querySelector(".js-count");
   animate_number(countEl, kq, (v) => String(Math.round(v)), 520);
 
-  const openBtn = topRow.querySelector(".mc-copy-link-btn");
+  const openBtn = badgesRow.querySelector(".mc-copy-link-btn");
   if (openBtn) {
     openBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9863,7 +9883,7 @@ function create_top_camp_card(rank, camp, kq, chot, ds, maxCount) {
     });
   }
 
-  const viewOrdersBtn = topRow.querySelector(".top-camp-orders-btn");
+  const viewOrdersBtn = badgesRow.querySelector(".top-camp-orders-btn");
   if (viewOrdersBtn) {
     viewOrdersBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9945,7 +9965,7 @@ function render_top_10_camps_panel(start_str, end_str) {
   const top10 = candidates.slice(0, 10);
   const headerTopCampMeta = document.getElementById("headerTopCampMeta");
   if (headerTopCampMeta) {
-    headerTopCampMeta.textContent = candidates.length > 0 ? `${candidates.length} Camp · Theo lãi` : "";
+    headerTopCampMeta.textContent = candidates.length > 0 ? `${candidates.length} Camp` : "";
   }
   if (top10.length === 0) {
     const empty = document.createElement("div");
@@ -11377,7 +11397,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.825";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.827";
   let winSizeMb = "";
   let macSizeMb = "";
 
