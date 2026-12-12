@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.828";
+const APP_FRONTEND_VERSION = "8.6.829";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9962,20 +9962,20 @@ function render_top_10_camps_panel(start_str, end_str) {
     return String(a.camp.campaign_name || "").localeCompare(String(b.camp.campaign_name || ""));
   });
 
-  const top10 = candidates.slice(0, 10);
+  const top20 = candidates.slice(0, 20);
   const headerTopCampMeta = document.getElementById("headerTopCampMeta");
   if (headerTopCampMeta) {
     headerTopCampMeta.textContent = candidates.length > 0 ? `${candidates.length} Camp` : "";
   }
-  if (top10.length === 0) {
+  if (top20.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-state-msg";
     empty.textContent = "Chưa có dữ liệu Camp trong khoảng ngày này.";
     listEl.appendChild(empty);
   } else {
-    const maxCount = top10.reduce((mx, x) => Math.max(mx, x.kq), 1);
+    const maxCount = top20.reduce((mx, x) => Math.max(mx, x.kq), 1);
     const frag = document.createDocumentFragment();
-    top10.forEach((x, idx) => {
+    top20.forEach((x, idx) => {
       frag.appendChild(create_top_camp_card(idx + 1, x.camp, x.kq, x.chot, x.ds, maxCount));
     });
     listEl.appendChild(frag);
@@ -11397,7 +11397,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.828";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.829";
   let winSizeMb = "";
   let macSizeMb = "";
 
