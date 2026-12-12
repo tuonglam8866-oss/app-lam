@@ -4457,6 +4457,48 @@ input::-ms-clear {
   background: rgba(245, 176, 65, 0.16);
   color: #F5B041;
 }
+.mc-copy-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  flex-shrink: 0;
+  cursor: pointer;
+  background: rgba(180, 83, 9, 0.12);
+  color: #B45309;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+.mc-copy-link-btn:hover:not(:disabled) {
+  background: rgba(180, 83, 9, 0.22);
+}
+.mc-copy-link-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.mc-copy-link-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.mc-copy-link-btn.is-copied {
+  background: rgba(22, 163, 74, 0.15);
+  color: #15803D;
+}
+[data-theme="dark"] .mc-copy-link-btn {
+  background: rgba(245, 176, 65, 0.16);
+  color: #F5B041;
+}
+[data-theme="dark"] .mc-copy-link-btn:hover:not(:disabled) {
+  background: rgba(245, 176, 65, 0.26);
+}
+[data-theme="dark"] .mc-copy-link-btn.is-copied {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ADE80;
+}
 .mc-id-badge {
   font-family: Consolas, monospace;
   font-size: 10.5px;

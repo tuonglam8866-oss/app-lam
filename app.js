@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.814";
+const APP_FRONTEND_VERSION = "8.6.815";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2877,6 +2877,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
       const lifetime_budget = parseFloat(item.lifetime_budget || 0.0) || 0.0;
       const budget_type = String(item.budget_type || "").trim();
       const effective_status = String(item.effective_status || "").trim();
+      const post_url = String(item.post_url || "").trim();
 
       rawFbSpends.push({
         actId,
@@ -2892,6 +2893,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
         lifetime_budget,
         budget_type,
         effective_status,
+        post_url,
       });
     }
   };
@@ -2991,6 +2993,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
       lifetime_budget,
       budget_type,
       effective_status,
+      post_url,
     } = item;
     const ten_mau = trich_xuat_ten_mau_thong_minh(camp_name);
     const targetMkt = xac_dinh_mkt_tu_camp_fb(actId, camp_name);
@@ -3013,6 +3016,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
         if (!existing.lifetime_budget && lifetime_budget > 0) existing.lifetime_budget = lifetime_budget;
         if (!existing.budget_type && budget_type) existing.budget_type = budget_type;
         if (effective_status && (!existing.effective_status || existing.effective_status === "ACTIVE")) existing.effective_status = effective_status;
+        if (!existing.post_url && post_url) existing.post_url = post_url;
       } else {
         listCamps.push({
           campaign_id: camp_id,
@@ -3028,6 +3032,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
           lifetime_budget,
           budget_type,
           effective_status,
+          post_url,
         });
       }
     }
@@ -7999,6 +8004,75 @@ function is_fb_camp_paused(camp) {
   return Boolean(eff && eff !== "ACTIVE");
 }
 
+const _mc_camp_post_url_cache = new Map();
+
+async function copy_camp_post_link(campId, btnEl, ev) {
+  const cid = String(campId || "").trim();
+  if (!cid) return;
+
+  const flashCopied = () => {
+    if (!btnEl) return;
+    btnEl.classList.add("is-copied");
+    btnEl.textContent = "Đã copy";
+    if (btnEl._copyTimer) clearTimeout(btnEl._copyTimer);
+    btnEl._copyTimer = setTimeout(() => {
+      btnEl.classList.remove("is-copied");
+      btnEl.textContent = "Copy link";
+    }, 1500);
+  };
+
+  const campObj = last_mc_camps_by_id && last_mc_camps_by_id[cid];
+  let postUrl = String((campObj && campObj.post_url) || _mc_camp_post_url_cache.get(cid) || "").trim();
+  if (postUrl) {
+    await show_toast_copy(postUrl, "Đã copy link bài viết!", ev?.clientX, ev?.clientY);
+    flashCopied();
+    return;
+  }
+
+  const url = typeof build_apps_script_url === "function"
+    ? build_apps_script_url(`fb_camp_post=${encodeURIComponent(cid)}`)
+    : "";
+  if (!url) {
+    show_toast_copy("", "Chưa có kết nối Apps Script", ev?.clientX, ev?.clientY);
+    return;
+  }
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Đang lấy...";
+  }
+  try {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 15000) : null;
+    const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+    if (timer) clearTimeout(timer);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const txt = await resp.text();
+    let json = null;
+    try { json = JSON.parse(txt); } catch (e) {}
+    if (!json || typeof json.ok !== "boolean") {
+      show_toast_copy("", "Cần cập nhật Apps Script v8.6.815 để lấy link bài viết", ev?.clientX, ev?.clientY);
+      return;
+    }
+    if (json.ok && json.post_url) {
+      postUrl = String(json.post_url).trim();
+      _mc_camp_post_url_cache.set(cid, postUrl);
+      if (campObj) campObj.post_url = postUrl;
+      await show_toast_copy(postUrl, "Đã copy link bài viết!", ev?.clientX, ev?.clientY);
+      flashCopied();
+    } else {
+      show_toast_copy("", json.error || "Không tìm thấy link bài viết của Camp này", ev?.clientX, ev?.clientY);
+    }
+  } catch (err) {
+    show_toast_copy("", "Lỗi lấy link bài viết, thử lại sau", ev?.clientX, ev?.clientY);
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      if (!btnEl.classList.contains("is-copied")) btnEl.textContent = "Copy link";
+    }
+  }
+}
+
 function render_mc_table_rows() {
   const ten_mkt = current_mc_mkt;
   if (!ten_mkt) return;
@@ -8244,6 +8318,7 @@ function render_mc_table_rows() {
     const subTagsHtml = [
       isAllMkt && c._ownerMkt ? `<span class="mc-mkt-owner-tag">${escape_html(c._ownerMkt)}</span>` : "",
       c.sp ? `<span class="mc-sp-tag">${escape_html(c.sp)}</span>` : "",
+      c.campaign_id ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(c.campaign_id)}" title="Copy link bài viết Facebook của Camp này">Copy link</button>` : "",
     ].filter(Boolean).join("");
 
     tr.innerHTML = `
@@ -8507,6 +8582,7 @@ function render_mc_mobile_view(ctx) {
     const tagsHtml = [
       isAllMkt && c._ownerMkt ? `<span class="mc-mkt-owner-tag">${escape_html(c._ownerMkt)}</span>` : "",
       c.sp ? `<span class="mc-sp-tag">${escape_html(c.sp)}</span>` : "",
+      c.campaign_id ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(c.campaign_id)}" title="Copy link bài viết Facebook của Camp này">Copy link</button>` : "",
     ].filter(Boolean).join("");
 
     const card = document.createElement("div");
@@ -11072,7 +11148,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.814";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.815";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13018,12 +13094,26 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   });
   document.getElementById("mcTableBody")?.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest(".mc-copy-link-btn");
+    if (copyBtn) {
+      e.stopPropagation();
+      const cid = copyBtn.dataset.copyCampId || "";
+      if (cid) copy_camp_post_link(cid, copyBtn, e);
+      return;
+    }
     const row = e.target.closest("tr.mc-row-clickable");
     if (!row) return;
     const cid = row.dataset.campId || "";
     if (cid) mo_bang_khach_hang_camp(cid);
   });
   document.getElementById("mcMobileCards")?.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest(".mc-copy-link-btn");
+    if (copyBtn) {
+      e.stopPropagation();
+      const cid = copyBtn.dataset.copyCampId || "";
+      if (cid) copy_camp_post_link(cid, copyBtn, e);
+      return;
+    }
     const card = e.target.closest(".mc-mcard");
     if (!card) return;
     const cid = card.dataset.campId || "";
