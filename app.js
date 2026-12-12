@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.809";
+const APP_FRONTEND_VERSION = "8.6.810";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11070,7 +11070,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.809";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.810";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17005,8 +17005,282 @@ async function resolve_vtp_ward_online(warnItem) {
 }
 
 const GEMINI_API_KEY_STORAGE = "applam_gemini_api_key";
-const GEMINI_ADDR_MODELS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview"];
+const GEMINI_ADDR_CACHE_KEY = "applam_gemini_addr_cache_v1";
+const GEMINI_ADDR_CACHE_MAX = 800;
+const GEMINI_BATCH_SIZE = 18;
+const GEMINI_ADDR_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash",
+];
 let _geminiMemKey = "";
+const _geminiModelStatusMap = new Map();
+
+function build_gemini_addr_cache_key(rawAddr) {
+  let s = bo_dau_tieng_viet(String(rawAddr || "")).toLowerCase();
+  s = s
+    .replace(/^(?:so\s*nha|sn|nha\s*so|so)\s*[\w\/\-]+[\s,.-]*/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return s;
+}
+
+function read_gemini_addr_cache(rawAddr) {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const key = build_gemini_addr_cache_key(rawAddr);
+    if (!key || key.length < 4) return null;
+    const raw = JSON.parse(localStorage.getItem(GEMINI_ADDR_CACHE_KEY) || "{}");
+    const hit = raw && raw[key];
+    if (!hit || !hit.provId || !hit.distId || !hit.wardId) return null;
+    const provInfo = find_vtp_prov_by_id(hit.provId);
+    const distInfo = provInfo ? find_vtp_dist_by_id(hit.provId, hit.distId) : null;
+    const wList = distInfo ? get_vtp_wards_for_dist(hit.distId) : [];
+    const wardObj = wList.find((w) => Number(w.id) === Number(hit.wardId));
+    if (!provInfo || !distInfo || !wardObj) return null;
+    const check = validate_vtp_order_geo({
+      addr: rawAddr,
+      vtpProvId: provInfo.vtpId,
+      vtpDistId: distInfo.id,
+      vtpWardId: wardObj.id,
+      district: distInfo.name,
+      ward: wardObj.full,
+    });
+    if (!check.ok) return null;
+    return {
+      wardOnly: false,
+      provInfo,
+      distInfo,
+      wardInfo: { name: wardObj.full, id: wardObj.id, isDefault: false, isCached: true, isGemini: true },
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function write_gemini_addr_cache(rawAddr, provId, distId, wardId) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const key = build_gemini_addr_cache_key(rawAddr);
+    if (!key || key.length < 4 || !provId || !distId || !wardId) return;
+    let raw = {};
+    try {
+      raw = JSON.parse(localStorage.getItem(GEMINI_ADDR_CACHE_KEY) || "{}") || {};
+    } catch (e) {
+      raw = {};
+    }
+    raw[key] = { provId: Number(provId), distId: Number(distId), wardId: Number(wardId), ts: Date.now() };
+    const keys = Object.keys(raw);
+    if (keys.length > GEMINI_ADDR_CACHE_MAX) {
+      keys
+        .sort((a, b) => Number(raw[a]?.ts || 0) - Number(raw[b]?.ts || 0))
+        .slice(0, keys.length - GEMINI_ADDR_CACHE_MAX)
+        .forEach((k) => delete raw[k]);
+    }
+    localStorage.setItem(GEMINI_ADDR_CACHE_KEY, JSON.stringify(raw));
+  } catch (e) {}
+}
+
+function is_gemini_model_available(model) {
+  const st = _geminiModelStatusMap.get(model);
+  if (!st) return true;
+  if (st.permanentSkip) return false;
+  if (st.cooldownUntil && Date.now() < st.cooldownUntil) return false;
+  return true;
+}
+
+function mark_gemini_model_error(model, httpStatus, errText = "") {
+  const prev = _geminiModelStatusMap.get(model) || { permanentSkip: false, cooldownUntil: 0, hit429Count: 0, reason: "" };
+  const code = Number(httpStatus || 0);
+  if (code === 404 || code === 400) {
+    _geminiModelStatusMap.set(model, {
+      permanentSkip: true,
+      cooldownUntil: Infinity,
+      hit429Count: prev.hit429Count,
+      reason: `HTTP ${code}`,
+    });
+    return;
+  }
+  if (code === 429) {
+    const nextCount = (prev.hit429Count || 0) + 1;
+    const lowerErr = String(errText || "").toLowerCase();
+    const isDailyExhausted =
+      nextCount >= 2 ||
+      (lowerErr.includes("resource_exhausted") && (lowerErr.includes("day") || lowerErr.includes("rpd") || lowerErr.includes("perday")));
+    const cooldownMs = isDailyExhausted ? 15 * 60 * 1000 : 65 * 1000;
+    _geminiModelStatusMap.set(model, {
+      permanentSkip: false,
+      cooldownUntil: Date.now() + cooldownMs,
+      hit429Count: nextCount,
+      reason: isDailyExhausted ? "429_daily_15m" : "429_rpm_65s",
+    });
+  }
+}
+
+function are_all_gemini_models_rate_limited() {
+  let has429 = false;
+  for (const m of GEMINI_ADDR_MODELS) {
+    if (is_gemini_model_available(m)) return false;
+    const st = _geminiModelStatusMap.get(m);
+    if (st && !st.permanentSkip && st.hit429Count > 0) has429 = true;
+  }
+  return has429;
+}
+
+function validate_and_map_gemini_addr_obj(rawAddr, obj) {
+  if (!obj || !obj.province || !obj.district || !obj.ward) return null;
+  if (String(obj.confidence || "").toLowerCase() === "low") return null;
+
+  const gProv = detect_vn_province_info(String(obj.province || ""));
+  if (!gProv || !gProv.vtpId) return null;
+
+  const syntheticDistAddr = `${obj.district}, ${gProv.name}`;
+  let gDist = detect_vtp_district_info(syntheticDistAddr, gProv.vtpId, gProv);
+  if (!gDist || !gDist.id) {
+    const dList = get_vtp_districts_for_prov(gProv.vtpId);
+    const dFuzzy = fuzzy_find_geo_best(String(obj.district || ""), dList, (d) => d.bareKey || norm_vn_geo_fuzzy(d.full), 0.78);
+    if (dFuzzy && dFuzzy.item) {
+      gDist = { name: dFuzzy.item.full, id: dFuzzy.item.id, matchIdx: -1, matchKey: "" };
+    }
+  }
+  if (!gDist || !gDist.id) return null;
+
+  let gWard = fuzzy_find_vtp_ward_in_dist(String(obj.ward || ""), gDist.id);
+  if (!gWard) {
+    gWard = fuzzy_find_vtp_ward_in_dist(`${obj.ward}, ${obj.district}`, gDist.id);
+  }
+  if (!gWard || !gWard.id) return null;
+
+  const check = validate_vtp_order_geo({
+    addr: rawAddr,
+    vtpProvId: gProv.vtpId,
+    vtpDistId: gDist.id,
+    vtpWardId: gWard.id,
+    district: gDist.name,
+    ward: gWard.full,
+  });
+  if (!check.ok) return null;
+
+  write_gemini_addr_cache(rawAddr, gProv.vtpId, gDist.id, gWard.id);
+  write_vtp_addr_resolve_cache(rawAddr, gProv.vtpId, gDist.id, gWard.id);
+  return {
+    wardOnly: false,
+    provInfo: gProv,
+    distInfo: gDist,
+    wardInfo: { name: gWard.full, id: gWard.id, isDefault: false, isManual: true, isGemini: true },
+    confidence: obj.confidence || "high",
+  };
+}
+
+async function call_gemini_generate_json(promptText, timeoutMs = 20000) {
+  let apiKey = get_applam_gemini_api_key();
+  if (!apiKey && typeof sync_gemini_key_with_cloud === "function") {
+    apiKey = await sync_gemini_key_with_cloud(false).catch(() => "");
+  }
+  if (!apiKey) return { ok: false, data: null, allRateLimited: false, noKey: true };
+  if (are_all_gemini_models_rate_limited()) {
+    return { ok: false, data: null, allRateLimited: true };
+  }
+
+  const reqBody = JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: promptText }] }],
+    generationConfig: {
+      temperature: 0,
+      responseMimeType: "application/json",
+    },
+  });
+
+  for (const model of GEMINI_ADDR_MODELS) {
+    if (!is_gemini_model_available(model)) continue;
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: reqBody,
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      if (timer) clearTimeout(timer);
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => "");
+        mark_gemini_model_error(model, resp.status, errTxt);
+        continue;
+      }
+      const data = await resp.json().catch(() => null);
+      const text =
+        data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+          ? data.candidates[0].content.parts.map((p) => p.text || "").join("").trim()
+          : "";
+      if (!text) continue;
+      const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+      const parsed = JSON.parse(cleaned);
+      return { ok: true, data: parsed, model, allRateLimited: false };
+    } catch (e) {}
+  }
+
+  return { ok: false, data: null, allRateLimited: are_all_gemini_models_rate_limited() };
+}
+
+async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
+  const resultsMap = new Map();
+  if (!Array.isArray(batchItems) || batchItems.length === 0) {
+    return { resultsMap, missingItems: [], allRateLimited: false };
+  }
+
+  const payloadList = batchItems.map((it) => {
+    const entry = { id: it.id, addr: it.addr };
+    if (it.candHint) entry.candidates = it.candHint;
+    return entry;
+  });
+
+  const promptText =
+    `Bạn là chuyên gia địa chỉ hành chính Việt Nam cho Viettel Post & J&T Express (hệ 3 cấp cũ: 63 Tỉnh/Thành phố, Quận/Huyện/Thị xã/TP thuộc tỉnh, Phường/Xã/Thị trấn).\n` +
+    `Hãy quy đổi TẤT CẢ địa chỉ trong danh sách JSON sau sang địa chỉ 3 cấp cũ chuẩn xác:\n` +
+    `${JSON.stringify(payloadList)}\n` +
+    `Quy tắc:\n` +
+    `- Nhận diện chính xác khu đô thị, chung cư, tòa nhà, tên đường, địa danh và bảng sáp nhập 2 cấp 07/2025 -> 3 cấp cũ.\n` +
+    `- Nếu mục nào có trường "candidates", BẮT BUỘC chọn đúng 1 địa bàn trong danh sách candidates đó.\n` +
+    `- Nếu địa chỉ không đủ thông tin để xác định chắc chắn thì đặt "confidence": "low".\n` +
+    `- Trả về ĐÚNG 1 JSON array chứa đủ từng phần tử với đúng "id" đầu vào: [{"id":"...","province":"...","district":"...","ward":"...","confidence":"high"|"medium"|"low"}].`;
+
+  const res = await call_gemini_generate_json(promptText, 24000);
+  if (!res.ok) {
+    return { resultsMap, missingItems: batchItems.slice(), allRateLimited: Boolean(res.allRateLimited) };
+  }
+
+  const arr = Array.isArray(res.data) ? res.data : (res.data && Array.isArray(res.data.results) ? res.data.results : null);
+  if (!arr) {
+    return { resultsMap, missingItems: batchItems.slice(), allRateLimited: false };
+  }
+
+  const byId = new Map();
+  for (const row of arr) {
+    if (row && row.id !== undefined && row.id !== null) {
+      byId.set(String(row.id), row);
+    }
+  }
+
+  const missingItems = [];
+  for (const it of batchItems) {
+    const obj = byId.get(String(it.id));
+    if (!obj) {
+      missingItems.push(it);
+      continue;
+    }
+    const mapped = validate_and_map_gemini_addr_obj(it.addr, obj);
+    if (mapped) {
+      resultsMap.set(String(it.id), mapped);
+    } else if (String(obj.confidence || "").toLowerCase() !== "low") {
+      // Nếu Gemini trả về nhưng chưa khớp được bảng mã -> đưa vào missingItems để retry/fallback
+      missingItems.push(it);
+    }
+  }
+  return { resultsMap, missingItems, allRateLimited: false };
+}
 
 function get_applam_gemini_api_key() {
   if (_geminiMemKey) return _geminiMemKey;
@@ -17172,94 +17446,19 @@ async function resolve_vtp_addr_via_gemini(rawAddr, candGroups = null, newWardNa
     `- Nếu địa chỉ không đủ thông tin để xác định chắc chắn tỉnh/huyện/xã thì đặt "confidence": "low".\n` +
     `- Chỉ trả về JSON hợp lệ đúng 4 trường: {"province": "...", "district": "...", "ward": "...", "confidence": "high"|"medium"|"low"}.`;
 
-  const reqBody = JSON.stringify({
-    contents: [{ role: "user", parts: [{ text: promptText }] }],
-    generationConfig: {
-      temperature: 0,
-      responseMimeType: "application/json",
-    },
-  });
-
-  let parsed = null;
-  for (const model of GEMINI_ADDR_MODELS) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 12000) : null;
-      const resp = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: reqBody,
-        signal: ctrl ? ctrl.signal : undefined,
-      });
-      if (timer) clearTimeout(timer);
-      if (!resp.ok) continue;
-      const data = await resp.json().catch(() => null);
-      const text = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
-        ? data.candidates[0].content.parts.map((p) => p.text || "").join("").trim()
-        : "";
-      if (!text) continue;
-      const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-      const obj = JSON.parse(cleaned);
-      if (obj && obj.province && obj.district && obj.ward) {
-        parsed = obj;
-        break;
-      }
-    } catch (e) {}
-  }
-
-  if (!parsed || String(parsed.confidence || "").toLowerCase() === "low") return null;
-
-  // Khớp ngược kết quả Gemini vào đúng bảng mã 3 cấp VTP/J&T (không bao giờ chấp nhận tên bịa)
-  const gProv = detect_vn_province_info(String(parsed.province || ""));
-  if (!gProv || !gProv.vtpId) return null;
-
-  const syntheticDistAddr = `${parsed.district}, ${gProv.name}`;
-  let gDist = detect_vtp_district_info(syntheticDistAddr, gProv.vtpId, gProv);
-  if (!gDist || !gDist.id) {
-    const dList = get_vtp_districts_for_prov(gProv.vtpId);
-    const dFuzzy = fuzzy_find_geo_best(String(parsed.district || ""), dList, (d) => d.bareKey || norm_vn_geo_fuzzy(d.full), 0.78);
-    if (dFuzzy && dFuzzy.item) {
-      gDist = { name: dFuzzy.item.full, id: dFuzzy.item.id, matchIdx: -1, matchKey: "" };
-    }
-  }
-  if (!gDist || !gDist.id) return null;
-
-  let gWard = fuzzy_find_vtp_ward_in_dist(String(parsed.ward || ""), gDist.id);
-  if (!gWard) {
-    gWard = fuzzy_find_vtp_ward_in_dist(`${parsed.ward}, ${parsed.district}`, gDist.id);
-  }
-  if (!gWard || !gWard.id) return null;
-
-  // Kiểm tra chéo với địa chỉ gốc để chắc chắn không lệch tỉnh/phường rõ ràng trên đơn
-  const check = validate_vtp_order_geo({
-    addr: rawAddr,
-    vtpProvId: gProv.vtpId,
-    vtpDistId: gDist.id,
-    vtpWardId: gWard.id,
-    district: gDist.name,
-    ward: gWard.full,
-  });
-  if (!check.ok) return null;
-
-  write_vtp_addr_resolve_cache(rawAddr, gProv.vtpId, gDist.id, gWard.id);
-  return {
-    wardOnly: false,
-    provInfo: gProv,
-    distInfo: gDist,
-    wardInfo: { name: gWard.full, id: gWard.id, isDefault: false, isManual: true, isGemini: true },
-    confidence: parsed.confidence || "high",
-  };
+  const res = await call_gemini_generate_json(promptText, 14000);
+  if (!res.ok || !res.data) return null;
+  return validate_and_map_gemini_addr_obj(rawAddr, res.data);
 }
 
-async function resolve_vtp_full_addr_online(warnItem) {
+async function resolve_vtp_full_addr_online(warnItem, opts = {}) {
   if (!warnItem || !warnItem.addr) return null;
   const rawAddr = String(warnItem.addr || "").trim();
   const provHint = String(warnItem.province || "").trim();
   const inputProv = detect_vn_province_info(rawAddr);
 
-  // Tầng 0: Kiểm tra Cache localStorage đã quy đổi chuẩn trước đó
-  const cached = read_vtp_addr_resolve_cache(rawAddr);
+  // Tầng 0: Kiểm tra Cache localStorage đã quy đổi chuẩn trước đó (ưu tiên Gemini cache rồi đến VTP cache)
+  const cached = read_gemini_addr_cache(rawAddr) || read_vtp_addr_resolve_cache(rawAddr);
   if (cached) {
     return { wardOnly: false, provInfo: cached.provInfo, distInfo: cached.distInfo, wardInfo: cached.wardInfo };
   }
@@ -17277,10 +17476,12 @@ async function resolve_vtp_full_addr_online(warnItem) {
     }
   }
 
-  // Tầng 0.2 (ƯU TIÊN CAO NHẤT): Dùng Gemini AI thật (gemini-3.5-flash-lite) + khóa chuẩn bảng mã VTP/J&T
-  const geminiRes = await resolve_vtp_addr_via_gemini(rawAddr, candGroups, newWardName, newProvName);
-  if (geminiRes && geminiRes.provInfo && geminiRes.distInfo && geminiRes.wardInfo) {
-    return geminiRes;
+  // Tầng 0.2 (ƯU TIÊN CAO NHẤT): Dùng Gemini AI thật + khóa chuẩn bảng mã VTP/J&T
+  if (!opts || !opts.skipGemini) {
+    const geminiRes = await resolve_vtp_addr_via_gemini(rawAddr, candGroups, newWardName, newProvName);
+    if (geminiRes && geminiRes.provInfo && geminiRes.distInfo && geminiRes.wardInfo) {
+      return geminiRes;
+    }
   }
 
   // Tầng 0.5 (Fallback nếu Gemini tạm bận): dùng Photon/OSM đối chiếu candidateGroups 2025
@@ -19282,35 +19483,143 @@ function init_export_ship_modal() {
     if (btn) btn.disabled = true;
     let resolvedCount = 0;
     const resolvedSamples = [];
+    let rateLimitedStopped = false;
+
+    const applyResolved = (w, resOnline) => {
+      if (!resOnline) return false;
+      if (resOnline.wardOnly && resOnline.ward && resOnline.ward.id) {
+        _exp_ship_ward_overrides[w.orderKey] = {
+          name: resOnline.ward.full,
+          id: resOnline.ward.id,
+          distId: w.vtpDistId,
+        };
+        resolvedCount += 1;
+        if (resolvedSamples.length < 5) resolvedSamples.push(`${w.name || "Khách"}: ${resOnline.ward.full}`);
+        return true;
+      }
+      if (!resOnline.wardOnly && resOnline.provInfo && resOnline.distInfo) {
+        _exp_ship_addr_overrides[w.orderKey] = {
+          provInfo: resOnline.provInfo,
+          distInfo: resOnline.distInfo,
+          wardInfo: resOnline.wardInfo,
+        };
+        resolvedCount += 1;
+        if (resolvedSamples.length < 5) {
+          resolvedSamples.push(`${w.name || "Khách"}: ${resOnline.wardInfo?.name || ""} - ${resOnline.distInfo.name} - ${resOnline.provInfo.name}`);
+        }
+        return true;
+      }
+      return false;
+    };
+
     try {
-      for (let i = 0; i < targets.length; i++) {
-        const w = targets[i];
-        if (btn) btn.textContent = `⏳ Đang tra ${i + 1}/${targets.length}...`;
-        const resOnline = await resolve_vtp_full_addr_online(w);
-        if (resOnline) {
-          if (resOnline.wardOnly && resOnline.ward && resOnline.ward.id) {
-            _exp_ship_ward_overrides[w.orderKey] = {
-              name: resOnline.ward.full,
-              id: resOnline.ward.id,
-              distId: w.vtpDistId,
-            };
-            resolvedCount += 1;
-            if (resolvedSamples.length < 3) resolvedSamples.push(resOnline.ward.full);
-          } else if (!resOnline.wardOnly && resOnline.provInfo && resOnline.distInfo) {
-            _exp_ship_addr_overrides[w.orderKey] = {
-              provInfo: resOnline.provInfo,
-              distInfo: resOnline.distInfo,
-              wardInfo: resOnline.wardInfo,
-            };
-            resolvedCount += 1;
-            if (resolvedSamples.length < 5) {
-              resolvedSamples.push(`${w.name || "Khách"}: ${resOnline.wardInfo?.name || ""} - ${resOnline.distInfo.name} - ${resOnline.provInfo.name}`);
+      // Bước 1: Áp dụng ngay các đơn đã có trong Cache localStorage hoặc khớp cục bộ không cần gọi Gemini
+      const needGemini = [];
+      for (const w of targets) {
+        const rawAddr = String(w.addr || "").trim();
+        const cached = read_gemini_addr_cache(rawAddr) || read_vtp_addr_resolve_cache(rawAddr);
+        if (cached && applyResolved(w, cached)) continue;
+        const localHit = resolve_vtp_addr_local_smart(rawAddr, String(w.province || "").trim(), "");
+        if (localHit && !localHit.partial && localHit.provInfo && localHit.distInfo && localHit.wardInfo) {
+          write_gemini_addr_cache(rawAddr, localHit.provInfo.vtpId, localHit.distInfo.id, localHit.wardInfo.id);
+          if (applyResolved(w, localHit)) continue;
+        }
+        needGemini.push(w);
+      }
+
+      // Bước 2 & 3: Gom batch tối đa 18 đơn/request gửi Gemini (kèm 1 lần retry cho phần bị sót)
+      const stillUnresolved = [];
+      let processedAi = 0;
+      for (let start = 0; start < needGemini.length; start += GEMINI_BATCH_SIZE) {
+        const chunk = needGemini.slice(start, start + GEMINI_BATCH_SIZE);
+        processedAi = Math.min(start + chunk.length, needGemini.length);
+        if (btn) btn.textContent = `⏳ Đang tra AI ${processedAi}/${needGemini.length} đơn...`;
+
+        const buildBatchEntries = (list) =>
+          list.map((w, idx) => {
+            const rawAddr = String(w.addr || "").trim();
+            const inputProv = detect_vn_province_info(rawAddr);
+            let candGroups = Array.isArray(w.candidateGroups) ? w.candidateGroups : null;
+            if ((!candGroups || candGroups.length === 0) && inputProv && inputProv.vtpId) {
+              const det = detect_vtp_2025_merged_address(rawAddr, inputProv, {});
+              if (det && Array.isArray(det.candidateGroups) && det.candidateGroups.length > 0) {
+                candGroups = det.candidateGroups;
+              }
             }
+            const candNames = [];
+            if (Array.isArray(candGroups) && candGroups.length > 0) {
+              for (const g of candGroups) {
+                const op = find_vtp_prov_by_id(g.oldProvId);
+                const od = op ? find_vtp_dist_by_id(g.oldProvId, g.oldDistId) : null;
+                if (!op || !od) continue;
+                const wList = get_vtp_wards_for_dist(od.id) || [];
+                const ids = Array.isArray(g.wardIds) && g.wardIds.length > 0 ? new Set(g.wardIds.map(String)) : null;
+                const wards = ids ? wList.filter((wd) => ids.has(String(wd.id))) : wList;
+                for (const wd of wards.slice(0, 15)) {
+                  candNames.push(`${wd.full}, ${od.name}, ${op.name}`);
+                }
+              }
+            }
+            return {
+              id: String(w.orderKey || `idx_${start + idx}`),
+              addr: rawAddr,
+              candHint: candNames.length > 0 ? candNames.slice(0, 25) : null,
+              warnRef: w,
+            };
+          });
+
+        const entries = buildBatchEntries(chunk);
+        const batchRes = await resolve_vtp_addrs_batch_via_gemini(entries);
+        if (batchRes.allRateLimited) {
+          rateLimitedStopped = true;
+          break;
+        }
+
+        const entryById = new Map(entries.map((e) => [e.id, e]));
+        for (const [id, mapped] of batchRes.resultsMap.entries()) {
+          const ent = entryById.get(id);
+          if (ent) applyResolved(ent.warnRef, mapped);
+        }
+
+        // Nếu batch bị lỗi parse JSON hoặc sót đơn -> tự động retry đúng phần bị sót tối đa 1 lần
+        let remaining = batchRes.missingItems || [];
+        if (remaining.length > 0 && !are_all_gemini_models_rate_limited()) {
+          const retryRes = await resolve_vtp_addrs_batch_via_gemini(remaining);
+          if (retryRes.allRateLimited) {
+            rateLimitedStopped = true;
+            break;
           }
+          for (const [id, mapped] of retryRes.resultsMap.entries()) {
+            const ent = entryById.get(id);
+            if (ent) applyResolved(ent.warnRef, mapped);
+          }
+          remaining = retryRes.missingItems || [];
+        }
+
+        for (const miss of remaining) {
+          stillUnresolved.push(miss.warnRef);
         }
       }
+
+      // Bước 4: Fallback bản đồ (OSM/ArcGIS) cho số ít đơn Gemini chưa nhận diện được (nếu chưa bị rate-limit toàn bộ)
+      if (!rateLimitedStopped && stillUnresolved.length > 0) {
+        for (let i = 0; i < stillUnresolved.length; i++) {
+          const w = stillUnresolved[i];
+          if (btn) btn.textContent = `⏳ Đang tra dự phòng ${i + 1}/${stillUnresolved.length}...`;
+          const fbRes = await resolve_vtp_full_addr_online(w, { skipGemini: true });
+          applyResolved(w, fbRes);
+        }
+      }
+
       refresh_export_ship_preview();
-      if (resolvedCount > 0) {
+      if (rateLimitedStopped) {
+        setStatus(
+          resolvedCount > 0
+            ? `Đã tìm chuẩn ${resolvedCount}/${targets.length} đơn. Gemini tạm hết lượt miễn phí, vui lòng thử lại sau ít phút.`
+            : "Gemini tạm hết lượt miễn phí, vui lòng thử lại sau ít phút.",
+          "error"
+        );
+      } else if (resolvedCount > 0) {
         setStatus(
           `Đã tự tìm chuẩn địa chỉ cho ${resolvedCount}/${targets.length} đơn (${resolvedSamples.join("; ")}).`,
           "done"
