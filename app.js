@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.829";
+const APP_FRONTEND_VERSION = "8.6.830";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11397,7 +11397,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.829";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.830";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -16274,10 +16274,29 @@ function validate_vtp_order_geo(r) {
     const uniqueOld = find_unique_old_ward_across_merged_provs(r.addr || "", rawProv);
     if (uniqueOld && uniqueOld.exactUniqueOldWard && uniqueOld.oldProv && uniqueOld.oldDist) {
       if (Number(uniqueOld.oldProv.vtpId) !== pId || Number(uniqueOld.oldDist.id) !== dId) {
-        return {
-          ok: false,
-          reason: `Lệch địa bàn: địa chỉ ghi "${uniqueOld.exactUniqueOldWard.full}" thuộc ${uniqueOld.oldDist.name}, ${uniqueOld.oldProv.name} (không phải ${dist.name}, ${prov.name})`,
-        };
+        const m2025 = detect_vtp_2025_merged_address(r.addr || "", rawProv, {});
+        const allowedBy2025 = Boolean(
+          m2025 &&
+          ((m2025.oldProv && Number(m2025.oldProv.vtpId) === pId && m2025.oldDist && Number(m2025.oldDist.id) === dId) ||
+            (Array.isArray(m2025.candidateGroups) &&
+              m2025.candidateGroups.some((g) => Number(g.oldProvId) === pId && String(g.oldDistId) === String(dId))))
+        );
+        const explDist = detect_vtp_district_info(r.addr || "", pId, prov);
+        const hasExplicitTargetDist = Boolean(
+          explDist &&
+            Number(explDist.id) === dId &&
+            (rawProv.matchIdx <= 0 ||
+              (typeof explDist.matchIdx === "number" && explDist.matchIdx >= 0 && explDist.matchIdx < rawProv.matchIdx))
+        );
+        const isGenericNumberedWard = /^(?:PHƯỜNG|XÃ|THỊ TRẤN|P\.?|X\.?|TT\.?)\s*\d+[A-Z]?$/i.test(
+          String(uniqueOld.exactUniqueOldWard.full || "").trim()
+        );
+        if (!allowedBy2025 && !(hasExplicitTargetDist && isGenericNumberedWard)) {
+          return {
+            ok: false,
+            reason: `Lệch địa bàn: địa chỉ ghi "${uniqueOld.exactUniqueOldWard.full}" thuộc ${uniqueOld.oldDist.name}, ${uniqueOld.oldProv.name} (không phải ${dist.name}, ${prov.name})`,
+          };
+        }
       }
     }
   }
@@ -16500,7 +16519,20 @@ function find_unique_old_ward_across_merged_provs(addrRaw, provInfo) {
       ? norm.slice(0, provInfo.matchIdx + 1)
       : norm;
 
-  const hits = [];
+  const explicitDistKeys = new Set();
+  for (const op of candProvs) {
+    const dHit = detect_vtp_district_info(addrRaw, op.vtpId, provInfo);
+    if (
+      dHit &&
+      dHit.id &&
+      (provInfo.matchIdx <= 0 ||
+        (typeof dHit.matchIdx === "number" && dHit.matchIdx >= 0 && dHit.matchIdx < provInfo.matchIdx))
+    ) {
+      explicitDistKeys.add(`${op.vtpId}|${dHit.id}`);
+    }
+  }
+
+  let hits = [];
   for (const op of candProvs) {
     const dists = get_vtp_districts_for_prov(op.vtpId);
     for (const d of dists) {
@@ -16522,8 +16554,33 @@ function find_unique_old_ward_across_merged_provs(addrRaw, provInfo) {
     }
   }
   if (hits.length === 0) return null;
+  if (explicitDistKeys.size > 0) {
+    const inExplicit = hits.filter((h) => explicitDistKeys.has(`${h.oldProv.vtpId}|${h.oldDist.id}`));
+    if (inExplicit.length > 0) {
+      hits = inExplicit;
+    } else {
+      // Địa chỉ đã nêu rõ quận/huyện khác (vd: "Phường 3, Bảo Lộc, Lâm Đồng") -> không gán nhầm Phường số của Đà Lạt
+      const nonNumeric = hits.filter((h) => !/^(?:p|phuong|x|xa|tt|thi tran)\s*\d+[a-z]?$/i.test(String(h.matchedKey || "")));
+      if (nonNumeric.length === 0) return null;
+    }
+  }
   hits.sort((a, b) => b.matchedIdx - a.matchedIdx || b.matchedKey.length - a.matchedKey.length);
   const top = hits[0];
+
+  // Nếu token khớp (vd "phuong 3") thực chất là phần đầu của tên phường/xã sáp nhập 2025 dài hơn (vd "phuong 3 bao loc") -> nhường cho bảng 2025
+  const mergerItems = get_vtp_merger_2025_for_prov(provInfo.vtpId);
+  const mergerPrefixes = ["phuong ", "xa ", "thi tran ", "dac khu ", "p ", "x ", "tt "];
+  for (const mItem of mergerItems) {
+    if (!mItem || !mItem.wKey || mItem.wKey.length + 2 <= top.matchedKey.length) continue;
+    for (const pf of mergerPrefixes) {
+      const mTok = pf + mItem.wKey;
+      if (mTok.length <= top.matchedKey.length) continue;
+      const mIdx = beforeProv.lastIndexOf(` ${mTok} `);
+      if (mIdx !== -1 && mIdx <= top.matchedIdx && mIdx + mTok.length >= top.matchedIdx + top.matchedKey.length) {
+        return null;
+      }
+    }
+  }
   let sameBest = hits.filter((h) => h.matchedIdx === top.matchedIdx && h.matchedKey === top.matchedKey);
   if (sameBest.length > 1) {
     const literal = " " + String(addrRaw || "").normalize("NFC").toLocaleLowerCase("vi").replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
@@ -16574,20 +16631,58 @@ function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
   if (national) return national;
   const entries = get_vtp_merger_2025_for_prov(provInfo.vtpId);
 
-  // Nếu địa chỉ đã có Quận/Huyện cũ rõ ràng nằm TRƯỚC tên tỉnh -> không phải địa chỉ 2 cấp mới
+  const norm = " " + norm_vn_geo_fuzzy(raw) + " ";
+  const beforeProv =
+    typeof provInfo.matchIdx === "number" && provInfo.matchIdx > 0
+      ? norm.slice(0, provInfo.matchIdx + 1)
+      : norm;
+
+  // Nếu địa chỉ đã có Quận/Huyện cũ rõ ràng nằm TRƯỚC tên tỉnh -> chỉ xét 2025 khi có dạng "<Phường/Xã>, TP/TX <Huyện>" không khớp xã cũ nào trong huyện đó (vd "Phường 3, TP Bảo Lộc" -> "Phường 3 Bảo Lộc")
   const hasExplicitOldDist = Boolean(
     distInfo &&
       distInfo.id &&
       (provInfo.matchIdx <= 0 ||
         (typeof distInfo.matchIdx === "number" && distInfo.matchIdx >= 0 && distInfo.matchIdx < provInfo.matchIdx))
   );
-  if (hasExplicitOldDist) return null;
-
-  const norm = " " + norm_vn_geo_fuzzy(raw) + " ";
-  const beforeProv =
-    typeof provInfo.matchIdx === "number" && provInfo.matchIdx > 0
-      ? norm.slice(0, provInfo.matchIdx + 1)
-      : norm;
+  if (hasExplicitOldDist) {
+    const oldWardDirect = typeof detect_vtp_ward_info === "function" ? detect_vtp_ward_info(raw, distInfo.id, distInfo, provInfo) : null;
+    if (oldWardDirect && !oldWardDirect.isDefault) return null;
+    const strippedBeforeProv =
+      " " +
+      beforeProv
+        .replace(/\b(?:tp|thanh pho|tx|thi xa|huyen|quan)\s+(?=[a-z0-9])/g, "")
+        .replace(/\s+/g, " ")
+        .trim() +
+      " ";
+    const pfs = ["phuong ", "xa ", "thi tran ", "dac khu ", "p ", "x ", "tt "];
+    let hitCompound = null;
+    for (const item of entries) {
+      if (!item.wKey || !Array.isArray(item.groups)) continue;
+      const hasDistGrp = item.groups.some((g) => String(g.oldDistId) === String(distInfo.id));
+      if (!hasDistGrp) continue;
+      for (const pf of pfs) {
+        if (strippedBeforeProv.includes(` ${pf}${item.wKey} `)) {
+          hitCompound = item;
+          break;
+        }
+      }
+      if (hitCompound) break;
+    }
+    if (!hitCompound) return null;
+    const grp = hitCompound.groups.find((g) => String(g.oldDistId) === String(distInfo.id)) || hitCompound.groups[0];
+    const op = find_vtp_prov_by_id(grp.oldProvId);
+    const od = op ? find_vtp_dist_by_id(op.vtpId, grp.oldDistId) : null;
+    if (!op || !od) return null;
+    return {
+      oldProv: op,
+      oldDist: od,
+      candidateWardIds: grp.wardIds || [],
+      candidateGroups: [grp],
+      newWardKey: hitCompound.wKey,
+      newProvName: provInfo.name,
+      newProvId: provInfo.vtpId,
+    };
+  }
 
   const prefixes = ["phuong ", "xa ", "thi tran ", "dac khu ", "p ", "x ", "tt "];
   let best = null;
