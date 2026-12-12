@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.817" />
+  <link rel="stylesheet" href="styles.css?v=8.6.821" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -232,27 +232,28 @@
       <div class="dashboard-columns" id="contentBox">
         <!-- Left Column: Marketer Report / Marketer Detail -->
         <section class="dashboard-col col-mkt" id="colMkt">
-          <div class="col-sticky-top" id="colMktStickyTop">
-            <div class="col-header-row">
-              <div class="col-header-left-group">
-                <div class="cozy-header-card section-header-card" id="headerMktCard">
-                  <span id="headerMktText">BÁO CÁO MKT</span>
+          <div class="cards-list-frame" id="frameMkt">
+            <div class="col-sticky-top" id="colMktStickyTop">
+              <div class="col-header-row">
+                <div class="col-header-left-group">
+                  <div class="cozy-header-card section-header-card" id="headerMktCard">
+                    <span id="headerMktText">BÁO CÁO MKT</span>
+                    <span class="section-header-meta" id="headerMktMeta"></span>
+                  </div>
+                  <button type="button" id="btnBackMkt" class="rounded-btn btn-default btn-back hidden" title="Quay lại danh sách MKT">
+                    <span id="btnBackMktText">← Quay lại</span>
+                  </button>
                 </div>
-                <button type="button" id="btnBackMkt" class="rounded-btn btn-default btn-back hidden" title="Quay lại danh sách MKT">
-                  <span id="btnBackMktText">← Quay lại</span>
-                </button>
-              </div>
-              <div class="col-header-right-actions">
-                <button type="button" id="btnMktViewCampInline" class="rounded-btn btn-mkt-view-camp-pill hidden" title="Xem danh sách chiến dịch (Camp) đang chạy của MKT này">
-                  Xem Camp
-                </button>
-                <button type="button" id="btnMktViewAllInline" class="rounded-btn btn-mkt-view-all-pill hidden" title="Xem danh sách tất cả đơn hàng của MKT này">
-                  Xem 0 đơn
-                </button>
+                <div class="col-header-right-actions">
+                  <button type="button" id="btnMktViewCampInline" class="rounded-btn btn-mkt-view-camp-pill hidden" title="Xem danh sách chiến dịch (Camp) đang chạy của MKT này">
+                    Xem Camp
+                  </button>
+                  <button type="button" id="btnMktViewAllInline" class="rounded-btn btn-mkt-view-all-pill hidden" title="Xem danh sách tất cả đơn hàng của MKT này">
+                    Xem 0 đơn
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="cards-list-frame" id="frameMkt">
             <div class="cards-list" id="containerMkt">
               <!-- Skeleton cards (Soft-Pulse) -->
               <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
@@ -263,15 +264,35 @@
           </div>
         </section>
 
-        <!-- Right Column: Top 10 Products -->
+        <!-- Middle Column: Top Products -->
         <section class="dashboard-col col-sp" id="colSp">
-          <div class="col-header-row">
-            <div class="cozy-header-card section-header-card sp-header-card">
-              <span id="headerSpText">TOP SẢN PHẨM</span>
+          <div class="cards-list-frame" id="frameSp">
+            <div class="col-header-row">
+              <div class="cozy-header-card section-header-card sp-header-card">
+                <span id="headerSpText">TOP SẢN PHẨM</span>
+                <span class="section-header-meta" id="headerSpMeta"></span>
+              </div>
+            </div>
+            <div class="cards-list" id="listSp">
+              <!-- Skeleton cards (Soft-Pulse) -->
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
+              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
             </div>
           </div>
-          <div class="cards-list-frame" id="frameSp">
-            <div class="cards-list" id="listSp">
+        </section>
+
+        <!-- Right Column: Top 10 Camps -->
+        <section class="dashboard-col col-top-camp" id="colTopCamp">
+          <div class="cards-list-frame" id="frameTopCamp">
+            <div class="col-header-row">
+              <div class="cozy-header-card section-header-card top-camp-header-card">
+                <span id="headerTopCampText">TOP 10 CAMP</span>
+                <span class="section-header-meta" id="headerTopCampMeta"></span>
+              </div>
+            </div>
+            <div class="cards-list" id="listTopCamp">
               <!-- Skeleton cards (Soft-Pulse) -->
               <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
               <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
@@ -473,7 +494,7 @@
       <div class="settings-section settings-inline-row settings-footer-span">
         <div class="settings-version-left">
           <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.817</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.821</span>
         </div>
         <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
           <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1301,7 +1322,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.817</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.821</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1514,6 +1535,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.817" defer></script>
+  <script src="app.js?v=8.6.821" defer></script>
 </body>
 </html>

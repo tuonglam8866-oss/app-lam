@@ -1578,7 +1578,7 @@ button, input, select, textarea, optgroup {
 
 .outer-content-frame::-webkit-scrollbar,
 .cards-list::-webkit-scrollbar {
-  width: 9px;
+  width: 6px;
 }
 
 .outer-content-frame::-webkit-scrollbar-track,
@@ -1608,8 +1608,8 @@ button, input, select, textarea, optgroup {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 18px;
 }
 
 .dashboard-col {
@@ -1624,10 +1624,32 @@ button, input, select, textarea, optgroup {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 0;
+  padding: 0;
   gap: 10px;
   flex-shrink: 0;
-  min-height: 42px;
+  min-height: 38px;
+}
+
+.col-sticky-top {
+  flex-shrink: 0;
+}
+
+.cards-list-frame > .col-header-row,
+.cards-list-frame > .col-sticky-top {
+  margin: 2px 8px 10px 2px;
+}
+
+.col-mkt.is-mkt-detail .col-header-row {
+  justify-content: space-between;
+}
+
+.col-mkt:not(.is-mkt-detail) .col-header-left-group {
+  width: 100%;
+}
+
+.col-mkt:not(.is-mkt-detail) .col-header-right-actions {
+  display: none;
 }
 
 .col-header-left-group {
@@ -1646,11 +1668,50 @@ button, input, select, textarea, optgroup {
 }
 
 .section-header-card {
-  height: 42px;
+  width: 100%;
+  height: 38px;
   min-width: 0;
-  padding: 0 18px;
-  font-size: 15px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.section-header-meta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  flex-shrink: 0;
+  white-space: nowrap;
+  background: rgba(92, 61, 40, 0.11);
+  color: #5C3D28;
+}
+
+.section-header-meta:empty {
+  display: none;
+}
+
+#headerMktCard .section-header-meta {
+  background: rgba(255, 253, 249, 0.18);
+  color: #FFFDF9;
+}
+
+[data-theme="dark"] .section-header-meta {
+  background: rgba(245, 230, 211, 0.12);
+  color: #EBD7BE;
+}
+
+.is-skeleton-loading .section-header-meta {
+  opacity: 0;
 }
 
 #headerMktCard {
@@ -1658,7 +1719,7 @@ button, input, select, textarea, optgroup {
   border-color: #422B1C;
   color: #FFFDF9;
   box-shadow:
-    0 4px 12px rgba(66, 43, 28, 0.2),
+    0 3px 10px rgba(66, 43, 28, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
@@ -1669,6 +1730,7 @@ button, input, select, textarea, optgroup {
 }
 
 .col-mkt.is-mkt-detail .section-header-card {
+  width: auto;
   min-width: 0;
   flex: 0 1 auto;
   height: 36px;
@@ -1678,6 +1740,10 @@ button, input, select, textarea, optgroup {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.col-mkt.is-mkt-detail #headerMktMeta {
+  display: none;
 }
 
 .col-mkt.is-mkt-detail #headerMktText {
@@ -1690,13 +1756,11 @@ button, input, select, textarea, optgroup {
 }
 
 .sp-header-card {
+  width: 100%;
   min-width: 0;
-  width: max-content;
-  flex: 0 0 auto;
-  padding-left: 18px;
-  padding-right: 18px;
-  background: linear-gradient(135deg, #EFE0CC 0%, #DFC8AA 100%);
-  border-color: #C5A684;
+  flex: 1 1 auto;
+  background: linear-gradient(135deg, #F1E3D0 0%, #E3CEB3 100%);
+  border-color: #CAAE8E;
   color: #4A2E1B;
 }
 
@@ -1704,6 +1768,82 @@ button, input, select, textarea, optgroup {
   background: linear-gradient(135deg, #3B2B21 0%, #2E2119 100%);
   border-color: #5E4636;
   color: #F5E6D3;
+}
+
+.top-camp-header-card {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  background: linear-gradient(135deg, #EFE0CC 0%, #DEC6A7 100%);
+  border-color: #C3A482;
+  color: #4A2E1B;
+}
+
+[data-theme="dark"] .top-camp-header-card {
+  background: linear-gradient(135deg, #3D2D22 0%, #2F221A 100%);
+  border-color: #634938;
+  color: #F5E6D3;
+}
+
+.top-camp-card .card-top-row {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.top-camp-title-col {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.top-camp-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.top-camp-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.top-camp-badges-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.top-camp-badges-row .mc-status-pill {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  gap: 4px;
+}
+
+@media (max-width: 1460px) and (min-width: 1181px) {
+  .dashboard-columns {
+    gap: 14px;
+  }
+  #contentBox .cozy-card {
+    padding: 11px 13px;
+  }
+  #contentBox .card-name {
+    font-size: 14px;
+  }
+  #contentBox .metric-value {
+    font-size: 13px;
+  }
+  .top-camp-name {
+    font-size: 12.5px;
+  }
 }
 
 .btn-back {
@@ -1726,7 +1866,7 @@ button, input, select, textarea, optgroup {
   border-radius: 16px;
   border: 1.5px solid rgba(205, 183, 163, 0.72);
   background: rgba(255, 253, 249, 0.56);
-  padding: 10px 6px 6px 10px;
+  padding: 12px 6px 6px 12px;
   margin-bottom: 4px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.78),
@@ -1739,10 +1879,10 @@ button, input, select, textarea, optgroup {
 .cards-list-frame::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 14px;
-  height: 22px;
+  top: 56px;
+  left: 10px;
+  right: 12px;
+  height: 18px;
   pointer-events: none;
   z-index: 4;
   opacity: 0;
@@ -1781,7 +1921,7 @@ button, input, select, textarea, optgroup {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 2px 6px 14px 2px;
+  padding: 2px 2px 14px 2px;
 }
 
 .cards-list-frame.is-scrolled::before {
@@ -2563,7 +2703,8 @@ button, input, select, textarea, optgroup {
     display: none;
   }
   .col-mkt.is-mkt-detail .col-sticky-top,
-  .col-sp > .col-header-row {
+  .col-sp .col-header-row,
+  .col-top-camp .col-header-row {
     position: sticky;
     top: 0;
     z-index: 25;
@@ -12239,7 +12380,8 @@ html.is-mobile-pwa .section-header-card {
 
 /* Màn hình Chi tiết MKT trên Mobile: lấp đầy 100% chiều ngang, bỏ khoảng trống thừa bên phải Quay lại & Xem xx đơn */
 html.is-mobile-pwa #colMkt:not(.is-mkt-detail) .section-header-card,
-html.is-mobile-pwa .sp-header-card {
+html.is-mobile-pwa .sp-header-card,
+html.is-mobile-pwa .top-camp-header-card {
   width: 100% !important;
 }
 
@@ -13133,6 +13275,10 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
     gap: 10px !important;
     flex: none !important;
     padding-bottom: 12px !important;
+  }
+
+  html.is-mobile-pwa .col-top-camp {
+    grid-column: 1 / -1 !important;
   }
 
   html.is-mobile-pwa .cozy-card {

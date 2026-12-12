@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.817";
+const APP_FRONTEND_VERSION = "8.6.821";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9572,6 +9572,11 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
       return a.mkt.localeCompare(b.mkt);
     });
 
+    const headerMktMeta = document.getElementById("headerMktMeta");
+    if (headerMktMeta) {
+      headerMktMeta.textContent = mkt_hien_thi.length > 0 ? `${mkt_hien_thi.length} MKT` : "";
+    }
+
     if (mkt_hien_thi.length === 0) {
       const empty = document.createElement("div");
       empty.className = "empty-state-msg";
@@ -9742,6 +9747,11 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     return a.sp.localeCompare(b.sp);
   });
 
+  const headerSpMeta = document.getElementById("headerSpMeta");
+  if (headerSpMeta) {
+    headerSpMeta.textContent = sp_hien_thi.length > 0 ? `${sp_hien_thi.length} mã` : "";
+  }
+
   if (sp_hien_thi.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-state-msg";
@@ -9765,6 +9775,177 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
   }
   const frameSp = document.getElementById("frameSp");
   if (frameSp) frameSp.classList.toggle("is-scrolled", listSp.scrollTop > 4);
+
+  // 4. Cột TOP 10 CAMP
+  render_top_10_camps_panel(start_str, end_str);
+}
+
+let last_top_camp_snapshot = {
+  start: "",
+  end: "",
+  campsById: {},
+  ordersByCamp: {},
+  revenueByCamp: {},
+};
+
+function create_top_camp_card(rank, camp, kq, chot, ds, maxCount) {
+  const dict = t();
+  const { cls, pillCls, icon, color, barColor } = get_rank_style(rank);
+  const spend = Number(camp.spend || 0) || 0;
+  const cid = String(camp.campaign_id || "").trim();
+  const isPaused = is_fb_camp_paused(camp);
+  const campNameRaw = String(camp.campaign_name || "(Không tên)").trim();
+  const ownerMkt = String(camp._ownerMkt || "").trim();
+  const spCode = String(camp.sp || "").trim();
+
+  const card = document.createElement("div");
+  card.className = `cozy-card ${cls} camp-primary-card top-camp-card`;
+  card.style.setProperty("--card-index", String(rank));
+  card.style.cursor = "pointer";
+  card.title = `${campNameRaw} — Bấm để xem danh sách khách hàng của Camp này`;
+
+  const badgesHtml = [
+    ownerMkt ? `<span class="mc-mkt-owner-tag">${escape_html(ownerMkt)}</span>` : "",
+    spCode ? `<span class="mc-sp-tag">${escape_html(spCode)}</span>` : "",
+    cid ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(cid)}" title="Mở bài viết Facebook của Camp này trên Chrome">Mở bài viết</button>` : "",
+    `<span class="mc-status-pill ${isPaused ? "is-paused" : "is-active"}"><span class="mc-status-dot"></span>${isPaused ? "Đang tắt" : "Đang bật"}</span>`,
+  ].filter(Boolean).join("");
+
+  const topRow = document.createElement("div");
+  topRow.className = "card-top-row";
+  topRow.innerHTML = `
+    <div class="top-camp-title-col">
+      <div class="top-camp-name-row">
+        <span class="rank-pill ${pillCls}">${icon ? icon + " " : ""}#${rank}</span>
+        <span class="top-camp-name" title="${escape_html(campNameRaw)}">${escape_html(campNameRaw)}</span>
+      </div>
+      ${badgesHtml ? `<div class="top-camp-badges-row">${badgesHtml}</div>` : ""}
+    </div>
+    <div class="card-count-group">
+      <span class="card-count-val js-count" style="color: ${color}">0</span>
+      <span class="card-count-unit">${dict.ordersUnit}</span>
+    </div>
+  `;
+
+  card.appendChild(topRow);
+  card.appendChild(create_metrics_grid_dom(spend, ds, kq, dict.noOrdersYet));
+
+  const sharePct = maxCount > 0 ? Math.min(100, Math.round((kq / maxCount) * 100)) : 0;
+  const barTrack = document.createElement("div");
+  barTrack.className = "card-share-bar-track";
+  const isSilentBar = Boolean(window._silentDashboardRerender);
+  const initWidth = isSilentBar ? sharePct : 0;
+  barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${initWidth}%; background: ${barColor}"></div>`;
+  card.appendChild(barTrack);
+
+  if (!isSilentBar) {
+    requestAnimationFrame(() => {
+      const fill = barTrack.querySelector(".card-share-bar-fill");
+      if (fill) fill.style.width = `${sharePct}%`;
+    });
+  }
+
+  const countEl = topRow.querySelector(".js-count");
+  animate_number(countEl, kq, (v) => String(Math.round(v)), 520);
+
+  const openBtn = topRow.querySelector(".mc-copy-link-btn");
+  if (openBtn) {
+    openBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (cid) open_camp_post_link(cid, openBtn, e);
+    });
+  }
+
+  card.addEventListener("click", () => {
+    if (!cid) return;
+    current_mc_mkt = "__ALL__";
+    mc_date_start = last_top_camp_snapshot.start || current_start_date;
+    mc_date_end = last_top_camp_snapshot.end || current_end_date;
+    last_mc_camps_by_id = last_top_camp_snapshot.campsById || {};
+    last_mc_orders_by_camp = last_top_camp_snapshot.ordersByCamp || {};
+    last_mc_revenue_by_camp = last_top_camp_snapshot.revenueByCamp || {};
+    mo_bang_khach_hang_camp(cid);
+  });
+
+  attach_right_click_copy(card, spend);
+  return card;
+}
+
+function render_top_10_camps_panel(start_str, end_str) {
+  const listEl = document.getElementById("listTopCamp");
+  if (!listEl) return;
+
+  if ((!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) && thong_bao_fetch_promise) {
+    listEl.innerHTML = build_skeleton_list_html(4);
+    const frameElWait = document.getElementById("frameTopCamp");
+    if (frameElWait) frameElWait.classList.remove("is-scrolled");
+    return;
+  }
+
+  listEl.innerHTML = "";
+
+  const activeStart = start_str || current_start_date;
+  const activeEnd = end_str || current_end_date;
+  const allCamps = lay_tat_ca_camp_cong_ty(cached_fb_camps || {});
+  const { countsByCampId, closedByCampId, ordersByCampId, revenueByCampId } = tinh_ket_qua_camp_tu_tong_don(
+    "__ALL__",
+    allCamps,
+    activeStart,
+    activeEnd,
+    ""
+  );
+
+  const campsById = {};
+  for (const c of allCamps) {
+    if (c && c.campaign_id) campsById[c.campaign_id] = c;
+  }
+  last_top_camp_snapshot = {
+    start: activeStart,
+    end: activeEnd,
+    campsById,
+    ordersByCamp: ordersByCampId || {},
+    revenueByCamp: revenueByCampId || {},
+  };
+
+  const candidates = allCamps
+    .map((c) => {
+      const kq = countsByCampId[c.campaign_id] || 0;
+      const chot = closedByCampId[c.campaign_id] || 0;
+      const ds = (revenueByCampId && revenueByCampId[c.campaign_id]) || 0;
+      const spend = Number(c.spend || 0) || 0;
+      const loiNhuan = ds - spend;
+      return { camp: c, kq, chot, ds, spend, loiNhuan };
+    })
+    .filter((x) => x.kq > 0 || x.spend > 0 || x.ds > 0);
+
+  candidates.sort((a, b) => {
+    if (Math.abs(b.loiNhuan - a.loiNhuan) > 0.001) return b.loiNhuan - a.loiNhuan;
+    if (b.ds !== a.ds) return b.ds - a.ds;
+    if (a.spend !== b.spend) return a.spend - b.spend;
+    if (b.kq !== a.kq) return b.kq - a.kq;
+    return String(a.camp.campaign_name || "").localeCompare(String(b.camp.campaign_name || ""));
+  });
+
+  const top10 = candidates.slice(0, 10);
+  const headerTopCampMeta = document.getElementById("headerTopCampMeta");
+  if (headerTopCampMeta) {
+    headerTopCampMeta.textContent = candidates.length > 0 ? `${candidates.length} Camp · Theo lãi` : "";
+  }
+  if (top10.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state-msg";
+    empty.textContent = "Chưa có dữ liệu Camp trong khoảng ngày này.";
+    listEl.appendChild(empty);
+  } else {
+    const maxCount = top10.reduce((mx, x) => Math.max(mx, x.kq), 1);
+    const frag = document.createDocumentFragment();
+    top10.forEach((x, idx) => {
+      frag.appendChild(create_top_camp_card(idx + 1, x.camp, x.kq, x.chot, x.ds, maxCount));
+    });
+    listEl.appendChild(frag);
+  }
+  const frameEl = document.getElementById("frameTopCamp");
+  if (frameEl) frameEl.classList.toggle("is-scrolled", listEl.scrollTop > 4);
 }
 
 // ==============================================================
@@ -9818,9 +9999,11 @@ async function tai_va_cap_nhat_theo_ngay(
 
   const mktElInit = document.getElementById("containerMkt");
   const spElInit = document.getElementById("listSp");
+  const topCampElInit = document.getElementById("listTopCamp");
   const _hadRealCardsAtStart = Boolean(
     (mktElInit && mktElInit.querySelector(".cozy-card:not(.sk-sample-card)")) ||
-    (spElInit && spElInit.querySelector(".cozy-card:not(.sk-sample-card)"))
+    (spElInit && spElInit.querySelector(".cozy-card:not(.sk-sample-card)")) ||
+    (topCampElInit && topCampElInit.querySelector(".cozy-card:not(.sk-sample-card)"))
   );
 
   const setDashboardReloadBlur = (on, immediateOff = false) => {
@@ -9832,9 +10015,11 @@ async function tai_va_cap_nhat_theo_ngay(
     if (active) {
       const mktEl = document.getElementById("containerMkt");
       const spEl = document.getElementById("listSp");
+      const topCampEl = document.getElementById("listTopCamp");
       const skHtml = build_skeleton_list_html(4);
       if (mktEl && !mktEl.querySelector(".cozy-card:not(.sk-sample-card)")) mktEl.innerHTML = skHtml;
       if (spEl && !spEl.querySelector(".cozy-card:not(.sk-sample-card)")) spEl.innerHTML = skHtml;
+      if (topCampEl && !topCampEl.querySelector(".cozy-card:not(.sk-sample-card)")) topCampEl.innerHTML = skHtml;
     }
   };
 
@@ -9946,6 +10131,10 @@ async function tai_va_cap_nhat_theo_ngay(
 
     if (!canReuseSheets) {
       fb_range_cache.clear();
+    }
+
+    if (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) {
+      tai_du_lieu_thong_bao_ngam(false).catch(() => {});
     }
 
     const buildFbPromise = () =>
@@ -11172,7 +11361,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.817";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.821";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12996,6 +13185,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   };
   attachScrollFrameFade("containerMkt", "frameMkt");
   attachScrollFrameFade("listSp", "frameSp");
+  attachScrollFrameFade("listTopCamp", "frameTopCamp");
 
   const odSearchInput = document.getElementById("odSearchInput");
   const odClearBtn = document.getElementById("btnClearOdSearch");
