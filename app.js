@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.821";
+const APP_FRONTEND_VERSION = "8.6.822";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11361,7 +11361,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.821";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.822";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13186,6 +13186,39 @@ window.addEventListener("DOMContentLoaded", async () => {
   attachScrollFrameFade("containerMkt", "frameMkt");
   attachScrollFrameFade("listSp", "frameSp");
   attachScrollFrameFade("listTopCamp", "frameTopCamp");
+
+  // Tự động căn tỉ lệ giao diện trên trình duyệt web máy tính theo khung chuẩn Full HD 14" (1536x785)
+  // (Bản APPLAM.exe Windows dùng native WebView2 ZoomFactor nên không cần CSS zoom)
+  const sync_desktop_web_ui_scale = () => {
+    try {
+      const host = String(window.location && window.location.hostname || "").toLowerCase();
+      const isLocalExe = Boolean(native_exe_mode || host === "127.0.0.1" || host === "localhost");
+      if (isLocalExe || window.__APPLAM_IS_MOBILE_PWA__ || window.innerWidth < 960) {
+        document.documentElement.style.zoom = "";
+        document.documentElement.style.removeProperty("--web-ui-zoom");
+        return;
+      }
+      const scaleW = window.innerWidth / 1536;
+      const scaleH = window.innerHeight / 785;
+      let z = Math.min(scaleW, scaleH);
+      z = Math.max(0.75, Math.min(1.32, z));
+      if (Math.abs(z - 1) < 0.03) z = 1;
+      z = Math.round(z * 1000) / 1000;
+      if (z === 1) {
+        document.documentElement.style.zoom = "";
+        document.documentElement.style.removeProperty("--web-ui-zoom");
+      } else {
+        document.documentElement.style.zoom = String(z);
+        document.documentElement.style.setProperty("--web-ui-zoom", String(z));
+      }
+    } catch (e) {}
+  };
+  sync_desktop_web_ui_scale();
+  let _webZoomTimer = null;
+  window.addEventListener("resize", () => {
+    if (_webZoomTimer) clearTimeout(_webZoomTimer);
+    _webZoomTimer = setTimeout(sync_desktop_web_ui_scale, 80);
+  });
 
   const odSearchInput = document.getElementById("odSearchInput");
   const odClearBtn = document.getElementById("btnClearOdSearch");

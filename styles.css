@@ -174,9 +174,9 @@ button, input, select, textarea, optgroup {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  padding: 22px 48px;
-  max-width: 1920px;
+  height: calc(100vh / var(--web-ui-zoom, 1));
+  padding: clamp(14px, 2.2vh, 22px) clamp(20px, 3vw, 48px);
+  max-width: 1680px;
   margin: 0 auto;
 }
 
