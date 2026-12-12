@@ -4470,12 +4470,12 @@ input::-ms-clear {
   line-height: 1.4;
   flex-shrink: 0;
   cursor: pointer;
-  background: rgba(180, 83, 9, 0.12);
-  color: #B45309;
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369A1;
   transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 .mc-copy-link-btn:hover:not(:disabled) {
-  background: rgba(180, 83, 9, 0.22);
+  background: rgba(2, 132, 199, 0.22);
 }
 .mc-copy-link-btn:active:not(:disabled) {
   transform: scale(0.96);
@@ -4489,11 +4489,11 @@ input::-ms-clear {
   color: #15803D;
 }
 [data-theme="dark"] .mc-copy-link-btn {
-  background: rgba(245, 176, 65, 0.16);
-  color: #F5B041;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38BDF8;
 }
 [data-theme="dark"] .mc-copy-link-btn:hover:not(:disabled) {
-  background: rgba(245, 176, 65, 0.26);
+  background: rgba(56, 189, 248, 0.26);
 }
 [data-theme="dark"] .mc-copy-link-btn.is-copied {
   background: rgba(34, 197, 94, 0.2);
