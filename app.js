@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.836";
+const APP_FRONTEND_VERSION = "8.6.837";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11406,7 +11406,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.836";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.837";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17567,10 +17567,10 @@ function get_gemini_reset_countdown_info() {
     return {
       secLeft,
       vnClock,
-      text: `Reset sau ${hrsLeft}g ${String(minsLeft).padStart(2, "0")}p (${vnClock})`,
+      text: `Reset sau ${hrsLeft}g ${String(minsLeft).padStart(2, "0")}p`,
     };
   } catch (e) {
-    return { secLeft: 0, vnClock: "15:00", text: "Reset lúc 15:00" };
+    return { secLeft: 0, vnClock: "15:00", text: "Reset sau --g --p" };
   }
 }
 
@@ -18211,15 +18211,13 @@ function update_gemini_key_settings_ui() {
     qText.classList.toggle("is-exhausted", isExhausted);
     qText.classList.toggle("is-low", isLow);
     if (!k) {
-      qText.textContent = "0% — Chưa có Gemini Key (Sale sửa tay)";
+      qText.textContent = "0% hạn mức — Chưa có Gemini Key (Sale sửa tay)";
     } else if (qInfo.exhausted) {
-      qText.textContent = `0% còn lại — Hết lượt (đã dùng ${qInfo.displayUsed} lượt ${scopeLabel})`;
+      qText.textContent = `0% hạn mức còn lại — Hết lượt (đã dùng ${qInfo.displayUsed} lượt ${scopeLabel})`;
     } else if (qInfo.lastLiveStatus === "error" && qInfo.lastLiveError) {
       qText.textContent = `⚠️ Lỗi key: ${qInfo.lastLiveError.slice(0, 48)}`;
-    } else if (pctShow < 100) {
-      qText.textContent = `${pctShow}% khả dụng • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel}`;
     } else {
-      qText.textContent = `${pctShow}% khả dụng • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel}`;
+      qText.textContent = `${pctShow}% hạn mức khả dụng • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel}`;
     }
   }
 }
