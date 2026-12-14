@@ -2321,14 +2321,8 @@ html.is-mobile-pwa .card-badges-row {
   color: #C7B29F;
 }
 
-.gemini-quota-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .gemini-quota-bar-track {
-  flex: 1 1 auto;
+  width: 100%;
   height: 7px;
   border-radius: 999px;
   background: rgba(140, 110, 88, 0.16);

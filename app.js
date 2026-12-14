@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.835";
+const APP_FRONTEND_VERSION = "8.6.836";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10848,6 +10848,9 @@ function toggle_settings_popup(anchorBtn) {
   if (typeof update_gemini_key_settings_ui === "function") {
     update_gemini_key_settings_ui();
   }
+  if (typeof sync_gemini_quota_with_cloud === "function") {
+    sync_gemini_quota_with_cloud().catch(() => {});
+  }
   if (typeof sync_gemini_key_with_cloud === "function") {
     sync_gemini_key_with_cloud(true).catch(() => {});
   }
@@ -11403,7 +11406,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.835";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.836";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12591,33 +12594,18 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  document.getElementById("btnCheckGeminiQuota")?.addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    const orig = btn ? btn.textContent : "";
-    if (btn) { btn.disabled = true; btn.textContent = "Đang kiểm..."; }
-    try {
-      const [res] = await Promise.all([
-        check_gemini_live_status(),
-        typeof sync_gemini_quota_with_cloud === "function" ? sync_gemini_quota_with_cloud().catch(() => null) : null,
-      ]);
-      if (res && res.ok) {
-        const qInfo = get_gemini_quota_summary();
-        const usedLbl = qInfo.cloudSynced ? `${qInfo.cloudUsedToday} lượt (cả team)` : `${qInfo.usedToday} lượt (máy này)`;
-        setStatus(`Gemini Key hoạt động thực tế (${res.modelCount} model • Đã dùng: ${usedLbl}).`, "done");
-      } else {
-        setStatus(`Kiểm tra Gemini Key: ${(res && res.error) || "Chưa có key hoặc lỗi kết nối."}`, "error");
-      }
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = orig || "Kiểm tra"; }
-    }
-  });
-
   if (typeof sync_gemini_key_with_cloud === "function") {
     sync_gemini_key_with_cloud(true).catch(() => {});
   }
   if (typeof sync_gemini_quota_with_cloud === "function") {
     sync_gemini_quota_with_cloud().catch(() => {});
   }
+  setInterval(() => {
+    const sm = document.getElementById("settingsPopup");
+    if (sm && !sm.classList.contains("hidden") && typeof update_gemini_key_settings_ui === "function") {
+      update_gemini_key_settings_ui();
+    }
+  }, 30000);
   if (!window._vtp_logged_out_local && typeof sync_vtp_token_with_cloud === "function") {
     sync_vtp_token_with_cloud()
       .then(() => {
@@ -12640,6 +12628,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       if (typeof refresh_jnt_settings_status === "function") refresh_jnt_settings_status();
       if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
       if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
+      if (typeof sync_gemini_quota_with_cloud === "function") sync_gemini_quota_with_cloud().catch(() => {});
     }
   });
 
@@ -17880,6 +17869,7 @@ function mark_gemini_model_error(model, httpStatus, errText = "") {
       hit429Count: prev.hit429Count,
       reason: `HTTP ${code}`,
     });
+    if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
     return;
   }
   if (code === 429) {
@@ -17895,6 +17885,7 @@ function mark_gemini_model_error(model, httpStatus, errText = "") {
       hit429Count: nextCount,
       reason: isDailyExhausted ? "429_daily_15m" : "429_rpm_65s",
     });
+    if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
   }
 }
 
@@ -18225,8 +18216,10 @@ function update_gemini_key_settings_ui() {
       qText.textContent = `0% còn lại — Hết lượt (đã dùng ${qInfo.displayUsed} lượt ${scopeLabel})`;
     } else if (qInfo.lastLiveStatus === "error" && qInfo.lastLiveError) {
       qText.textContent = `⚠️ Lỗi key: ${qInfo.lastLiveError.slice(0, 48)}`;
+    } else if (pctShow < 100) {
+      qText.textContent = `${pctShow}% khả dụng • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel}`;
     } else {
-      qText.textContent = `${pctShow}% sẵn sàng (${qInfo.readyModels}/${qInfo.totalModels} model • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel})`;
+      qText.textContent = `${pctShow}% khả dụng • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel}`;
     }
   }
 }
