@@ -2321,8 +2321,14 @@ html.is-mobile-pwa .card-badges-row {
   color: #C7B29F;
 }
 
+.gemini-quota-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .gemini-quota-bar-track {
-  width: 100%;
+  flex: 1 1 auto;
   height: 7px;
   border-radius: 999px;
   background: rgba(140, 110, 88, 0.16);
@@ -2346,53 +2352,6 @@ html.is-mobile-pwa .card-badges-row {
 
 .gemini-quota-bar-fill.is-exhausted {
   background: linear-gradient(90deg, #DC2626, #EF4444);
-}
-
-.gemini-quota-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.gemini-quota-cap-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #6E5645;
-}
-
-[data-theme="dark"] .gemini-quota-cap-label {
-  color: #C7B29F;
-}
-
-.gemini-quota-cap-input {
-  width: 72px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid rgba(140, 110, 88, 0.3);
-  background: rgba(255, 252, 247, 0.9);
-  color: #3D2314;
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-}
-
-[data-theme="dark"] .gemini-quota-cap-input {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #E7D5C0;
-}
-
-.settings-gemini-quota-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
 }
 
 .gemini-quota-action-btn {
