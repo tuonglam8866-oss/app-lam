@@ -14240,3 +14240,309 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 [data-theme="dark"] .pwa-apple-footer {
   color: rgba(239, 226, 210, 0.55);
 }
+
+/* === RESPONSIVE MOBILE CHO MODAL KHACH HANG DAT TU CAMP (v8.6.831) === */
+@media (max-width: 960px), (orientation: landscape) and (max-height: 560px) {
+  .camp-cust-backdrop {
+    padding: max(6px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)) !important;
+  }
+
+  .camp-cust-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: min(94dvh, 100%) !important;
+    max-height: 94dvh !important;
+    border-radius: 16px !important;
+  }
+
+  .camp-cust-card .od-header {
+    position: relative !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    padding: 9px 44px 8px 12px !important;
+  }
+
+  .camp-cust-card .od-header-info {
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 4px !important;
+  }
+
+  .camp-cust-card .od-tag-row {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 5px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .camp-cust-card .od-tag-row::-webkit-scrollbar,
+  .camp-cust-card .od-meta-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .camp-cust-card .od-tag-pill,
+  .camp-cust-card .od-tag-sp,
+  .camp-cust-card .od-tag-count,
+  .camp-cust-card .cc-tag-closed,
+  .camp-cust-card .cc-tag-unclosed {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    font-size: 10.5px !important;
+    padding: 2px 8px !important;
+    line-height: 1.3 !important;
+  }
+
+  .camp-cust-card .od-title {
+    font-size: 14px !important;
+    line-height: 1.25 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  .camp-cust-card .od-meta-row {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 5px !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .camp-cust-card .od-meta-item,
+  .camp-cust-card .od-meta-divider {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .camp-cust-card .cc-header-actions {
+    width: calc(100% + 32px) !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+  }
+
+  .camp-cust-card .cc-filter-group {
+    flex-shrink: 0 !important;
+    padding: 2px !important;
+    gap: 2px !important;
+  }
+
+  .camp-cust-card .cc-filter-pill {
+    font-size: 11px !important;
+    padding: 4px 8px !important;
+  }
+
+  .camp-cust-card .cc-search-box {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 110px !important;
+    max-width: none !important;
+  }
+
+  .camp-cust-card .cc-search-box .od-search-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 30px !important;
+    font-size: 12px !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+
+  .camp-cust-card .od-close-btn {
+    position: absolute !important;
+    top: 8px !important;
+    right: 10px !important;
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 14px !important;
+    z-index: 5 !important;
+  }
+
+  .camp-cust-card .od-table-wrapper {
+    overflow: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .camp-cust-card .cc-table {
+    table-layout: auto !important;
+    width: 100% !important;
+    min-width: 640px !important;
+  }
+
+  .camp-cust-card .cc-table thead th {
+    font-size: 10px !important;
+    padding: 7px 6px !important;
+  }
+
+  .camp-cust-card .cc-table tbody td {
+    font-size: 11.5px !important;
+    padding: 7px 6px !important;
+  }
+
+  .camp-cust-card .cc-col-stt {
+    display: none !important;
+  }
+
+  .camp-cust-card .cc-col-time {
+    width: 11% !important;
+    font-size: 10.5px !important;
+    white-space: nowrap !important;
+  }
+
+  .camp-cust-card .cc-col-name {
+    width: 15% !important;
+  }
+
+  .camp-cust-card .cc-col-sdt {
+    width: 13% !important;
+  }
+
+  .camp-cust-card .cc-sdt-btn {
+    font-size: 11px !important;
+    padding: 2px 7px !important;
+  }
+
+  .camp-cust-card .cc-col-addr {
+    width: 24% !important;
+    font-size: 11px !important;
+  }
+
+  .camp-cust-card .cc-col-sp {
+    width: 14% !important;
+  }
+
+  .camp-cust-card .cc-col-status {
+    width: 23% !important;
+    padding-right: 10px !important;
+  }
+
+  .camp-cust-card .od-footer {
+    padding: 6px 12px !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .camp-cust-card .od-footer-summary {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  .camp-cust-card #btnBackToCampList {
+    padding: 5px 12px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .camp-cust-card .cc-header-actions {
+    flex-wrap: wrap !important;
+  }
+
+  .camp-cust-card .cc-filter-group {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .camp-cust-card .cc-filter-pill {
+    text-align: center !important;
+    padding: 5px 4px !important;
+  }
+
+  .camp-cust-card .cc-search-box {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  .camp-cust-card .cc-table,
+  .camp-cust-card .cc-table tbody {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .camp-cust-card .cc-table thead {
+    display: none !important;
+  }
+
+  .camp-cust-card .cc-table tbody tr {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    gap: 4px 8px !important;
+    margin: 8px 10px !important;
+    padding: 10px 12px !important;
+    border: 1px solid rgba(196, 171, 147, 0.45) !important;
+    border-radius: 12px !important;
+    background: rgba(255, 252, 247, 0.9) !important;
+  }
+
+  [data-theme="dark"] .camp-cust-card .cc-table tbody tr {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+  }
+
+  .camp-cust-card .cc-table tbody td {
+    display: block !important;
+    width: auto !important;
+    padding: 0 !important;
+    border: none !important;
+    text-align: left !important;
+  }
+
+  .camp-cust-card .cc-table tbody td.cc-col-name {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    font-size: 13px !important;
+  }
+
+  .camp-cust-card .cc-table tbody td.cc-col-sdt {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    text-align: right !important;
+  }
+
+  .camp-cust-card .cc-table tbody td.cc-col-time {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    font-size: 10.5px !important;
+    opacity: 0.72 !important;
+  }
+
+  .camp-cust-card .cc-table tbody td.cc-col-addr {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+    font-size: 11.5px !important;
+    margin-top: 2px !important;
+  }
+
+  .camp-cust-card .cc-table tbody td.cc-col-sp {
+    grid-column: 1 / -1 !important;
+    grid-row: 4 !important;
+    margin-top: 4px !important;
+  }
+
+  .camp-cust-card .cc-table tbody td.cc-col-status {
+    grid-column: 1 / -1 !important;
+    grid-row: 5 !important;
+    margin-top: 4px !important;
+    padding-top: 5px !important;
+    border-top: 1px dashed rgba(196, 171, 147, 0.4) !important;
+  }
+}

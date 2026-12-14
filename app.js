@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.830";
+const APP_FRONTEND_VERSION = "8.6.831";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11397,7 +11397,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.830";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.831";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -16311,7 +16311,7 @@ function format_clean_vtp_receiver_address(addrRaw) {
     .trim();
 }
 
-const STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE = "applam_vtp_addr_resolve_cache_v1";
+const STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE = "applam_vtp_addr_resolve_cache_v2";
 const VTP_ADDR_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 function build_vtp_addr_cache_key(addrRaw) {
@@ -17475,17 +17475,26 @@ async function resolve_vtp_ward_online(warnItem) {
 }
 
 const GEMINI_API_KEY_STORAGE = "applam_gemini_api_key";
-const GEMINI_ADDR_CACHE_KEY = "applam_gemini_addr_cache_v1";
+const GEMINI_ADDR_CACHE_KEY = "applam_gemini_addr_cache_v2";
 const GEMINI_ADDR_CACHE_MAX = 800;
 const GEMINI_BATCH_SIZE = 18;
+const GEMINI_SEARCH_BATCH_SIZE = 6;
 const GEMINI_ADDR_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
   "gemini-3-flash-preview",
   "gemini-3.5-flash",
+  "gemini-2.5-flash",
+];
+const GEMINI_ADDR_SEARCH_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
 ];
 let _geminiMemKey = "";
 const _geminiModelStatusMap = new Map();
+const _geminiSearchUnsupportedModels = new Set();
 
 function build_gemini_addr_cache_key(rawAddr) {
   let s = bo_dau_tieng_viet(String(rawAddr || "")).toLowerCase();
@@ -17643,7 +17652,34 @@ function validate_and_map_gemini_addr_obj(rawAddr, obj) {
   };
 }
 
-async function call_gemini_generate_json(promptText, timeoutMs = 20000) {
+function parse_gemini_json_text_safe(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch (e1) {}
+  // Khi bật Google Search Grounding, model đôi khi kèm lời dẫn trước/sau JSON array
+  const firstArr = cleaned.indexOf("[");
+  const lastArr = cleaned.lastIndexOf("]");
+  if (firstArr >= 0 && lastArr > firstArr) {
+    try {
+      return JSON.parse(cleaned.slice(firstArr, lastArr + 1));
+    } catch (e2) {}
+  }
+  const firstObj = cleaned.indexOf("{");
+  const lastObj = cleaned.lastIndexOf("}");
+  if (firstObj >= 0 && lastObj > firstObj) {
+    try {
+      return JSON.parse(cleaned.slice(firstObj, lastObj + 1));
+    } catch (e3) {}
+  }
+  return null;
+}
+
+async function call_gemini_generate_json(promptText, timeoutMs = 20000, opts = {}) {
   let apiKey = get_applam_gemini_api_key();
   if (!apiKey && typeof sync_gemini_key_with_cloud === "function") {
     apiKey = await sync_gemini_key_with_cloud(false).catch(() => "");
@@ -17653,45 +17689,76 @@ async function call_gemini_generate_json(promptText, timeoutMs = 20000) {
     return { ok: false, data: null, allRateLimited: true };
   }
 
-  const reqBody = JSON.stringify({
-    contents: [{ role: "user", parts: [{ text: promptText }] }],
-    generationConfig: {
-      temperature: 0,
-      responseMimeType: "application/json",
-    },
-  });
+  const useGoogleSearch = Boolean(opts && opts.useGoogleSearch);
 
-  for (const model of GEMINI_ADDR_MODELS) {
-    if (!is_gemini_model_available(model)) continue;
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
-      const resp = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: reqBody,
-        signal: ctrl ? ctrl.signal : undefined,
-      });
-      if (timer) clearTimeout(timer);
-      if (!resp.ok) {
-        const errTxt = await resp.text().catch(() => "");
-        mark_gemini_model_error(model, resp.status, errTxt);
-        continue;
-      }
-      const data = await resp.json().catch(() => null);
-      const text =
-        data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
-          ? data.candidates[0].content.parts.map((p) => p.text || "").join("").trim()
-          : "";
-      if (!text) continue;
-      const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
-      const parsed = JSON.parse(cleaned);
-      return { ok: true, data: parsed, model, allRateLimited: false };
-    } catch (e) {}
+  const runModelPass = async (modelsList, withSearch) => {
+    const bodyObj = {
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+      generationConfig: withSearch
+        ? { temperature: 0 }
+        : { temperature: 0, responseMimeType: "application/json" },
+    };
+    if (withSearch) {
+      bodyObj.tools = [{ google_search: {} }];
+    }
+    const reqBody = JSON.stringify(bodyObj);
+
+    for (const model of modelsList) {
+      if (!is_gemini_model_available(model)) continue;
+      if (withSearch && _geminiSearchUnsupportedModels.has(model)) continue;
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: reqBody,
+          signal: ctrl ? ctrl.signal : undefined,
+        });
+        if (timer) clearTimeout(timer);
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => "");
+          if (withSearch && resp.status === 400) {
+            _geminiSearchUnsupportedModels.add(model);
+          } else {
+            mark_gemini_model_error(model, resp.status, errTxt);
+          }
+          continue;
+        }
+        const data = await resp.json().catch(() => null);
+        const text =
+          data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+            ? data.candidates[0].content.parts.map((p) => p.text || "").join("").trim()
+            : "";
+        if (!text) continue;
+        const parsed = parse_gemini_json_text_safe(text);
+        if (parsed != null) {
+          return { ok: true, data: parsed, model, usedSearch: withSearch, allRateLimited: false };
+        }
+      } catch (e) {}
+    }
+    return null;
+  };
+
+  if (useGoogleSearch) {
+    const searchHit = await runModelPass(GEMINI_ADDR_SEARCH_MODELS, true);
+    if (searchHit) return searchHit;
   }
+  const plainHit = await runModelPass(GEMINI_ADDR_MODELS, false);
+  if (plainHit) return plainHit;
 
   return { ok: false, data: null, allRateLimited: are_all_gemini_models_rate_limited() };
+}
+
+function should_use_google_search_for_addr_item(it) {
+  if (!it) return false;
+  if (Array.isArray(it.candHint) && it.candHint.length > 1) return true;
+  const norm = bo_dau_tieng_viet(String(it.addr || "")).toLowerCase();
+  if (/\b(mb\s*\d+|mat\s*bang|kdt|khu\s*do\s*thi|chung\s*cu|toa\s*nha|block|sunsport|vinhomes|ecopark|sun\s*urban|landmark|times\s*city|royal\s*city|kcn|khu\s*cong\s*nghiep|cum\s*cn|kdc|khu\s*dan\s*cu)\b/i.test(norm)) {
+    return true;
+  }
+  return false;
 }
 
 async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
@@ -17700,58 +17767,90 @@ async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
     return { resultsMap, missingItems: [], lowConfidenceItems: [], allRateLimited: false };
   }
 
-  const payloadList = batchItems.map((it) => {
-    const entry = { id: it.id, addr: it.addr };
-    if (it.candHint) entry.candidates = it.candHint;
-    return entry;
-  });
-
-  const promptText =
-    `Bạn là chuyên gia địa chỉ hành chính Việt Nam cho Viettel Post & J&T Express (hệ 3 cấp cũ: 63 Tỉnh/Thành phố, Quận/Huyện/Thị xã/TP thuộc tỉnh, Phường/Xã/Thị trấn).\n` +
-    `Hãy quy đổi TẤT CẢ địa chỉ trong danh sách JSON sau sang địa chỉ 3 cấp cũ chuẩn xác:\n` +
-    `${JSON.stringify(payloadList)}\n` +
-    `Quy tắc:\n` +
-    `- Nhận diện chính xác khu đô thị, chung cư, tòa nhà, tên đường, địa danh và bảng sáp nhập 2 cấp 07/2025 -> 3 cấp cũ.\n` +
-    `- Nếu mục nào có trường "candidates", BẮT BUỘC chọn đúng 1 địa bàn trong danh sách candidates đó.\n` +
-    `- Nếu địa chỉ không đủ thông tin để xác định chắc chắn thì đặt "confidence": "low".\n` +
-    `- Trả về ĐÚNG 1 JSON array chứa đủ từng phần tử với đúng "id" đầu vào: [{"id":"...","province":"...","district":"...","ward":"...","confidence":"high"|"medium"|"low"}].`;
-
-  const res = await call_gemini_generate_json(promptText, 24000);
-  if (!res.ok) {
-    return { resultsMap, missingItems: batchItems.slice(), lowConfidenceItems: [], allRateLimited: Boolean(res.allRateLimited) };
-  }
-
-  const arr = Array.isArray(res.data) ? res.data : (res.data && Array.isArray(res.data.results) ? res.data.results : null);
-  if (!arr) {
-    return { resultsMap, missingItems: batchItems.slice(), lowConfidenceItems: [], allRateLimited: false };
-  }
-
-  const byId = new Map();
-  for (const row of arr) {
-    if (row && row.id !== undefined && row.id !== null) {
-      byId.set(String(row.id), row);
-    }
+  const searchItems = [];
+  const plainItems = [];
+  for (const it of batchItems) {
+    if (should_use_google_search_for_addr_item(it)) searchItems.push(it);
+    else plainItems.push(it);
   }
 
   const missingItems = [];
   const lowConfidenceItems = [];
-  for (const it of batchItems) {
-    const obj = byId.get(String(it.id));
-    if (!obj) {
-      missingItems.push(it);
-      continue;
+
+  const runChunk = async (items, useGoogleSearch) => {
+    const payloadList = items.map((it) => {
+      const entry = { id: it.id, addr: it.addr };
+      if (it.candHint) entry.candidates = it.candHint;
+      return entry;
+    });
+
+    const promptText =
+      `Bạn là chuyên gia địa chỉ hành chính Việt Nam cho Viettel Post & J&T Express (hệ 3 cấp cũ trước 01/07/2025: 63 Tỉnh/Thành phố, Quận/Huyện/Thị xã/TP thuộc tỉnh, Phường/Xã/Thị trấn).\n` +
+      `Hãy quy đổi TẤT CẢ địa chỉ trong danh sách JSON sau sang địa chỉ 3 cấp cũ chuẩn xác:\n` +
+      `${JSON.stringify(payloadList)}\n` +
+      `Quy tắc BẮT BUỘC:\n` +
+      (useGoogleSearch
+        ? `- SỬ DỤNG GOOGLE SEARCH để tra cứu chính xác tên đường, mặt bằng (MB), khu đô thị, chung cư, tòa nhà, địa danh, thôn/xóm trong địa chỉ xem trước 01/07/2025 thuộc ĐÚNG phường/xã CŨ nào (VD: MB 2125 SunSport ở Phường Hạc Thành mới -> trước 07/2025 thuộc Phường Đông Vệ, TP Thanh Hóa).\n`
+        : `- Nhận diện chính xác khu đô thị, chung cư, tòa nhà, tên đường, địa danh và bảng sáp nhập 2 cấp 07/2025 -> 3 cấp cũ.\n`) +
+      `- Nếu mục nào có trường "candidates", BẮT BUỘC chọn đúng 1 địa bàn trong danh sách candidates đó.\n` +
+      `- TUYỆT ĐỐI KHÔNG ĐOÁN MÒ phường đầu tiên hoặc phường trung tâm trong danh sách nếu chưa xác định chắc chắn; nếu không chắc chắn thì BẮT BUỘC đặt "confidence": "low".\n` +
+      `- CHỈ trả về ĐÚNG 1 JSON array thuần túy (không giải thích thêm) chứa đủ từng phần tử với đúng "id" đầu vào: [{"id":"...","province":"...","district":"...","ward":"...","confidence":"high"|"medium"|"low"}].`;
+
+    const res = await call_gemini_generate_json(promptText, useGoogleSearch ? 32000 : 24000, { useGoogleSearch });
+    if (!res.ok) {
+      for (const it of items) missingItems.push(it);
+      return Boolean(res.allRateLimited);
     }
-    const mapped = validate_and_map_gemini_addr_obj(it.addr, obj);
-    if (mapped) {
-      resultsMap.set(String(it.id), mapped);
-    } else if (String(obj.confidence || "").toLowerCase() === "low") {
-      // Gemini chưa chắc chắn (vd: thôn thuộc xã sáp nhập nào) -> chuyển sang tra cứu bản đồ OSM/ArcGIS ở Bước 4
-      lowConfidenceItems.push(it);
-    } else {
-      // Nếu Gemini trả về nhưng chưa khớp được bảng mã -> đưa vào missingItems để retry/fallback
-      missingItems.push(it);
+
+    const arr = Array.isArray(res.data) ? res.data : (res.data && Array.isArray(res.data.results) ? res.data.results : null);
+    if (!arr) {
+      for (const it of items) missingItems.push(it);
+      return false;
+    }
+
+    const byId = new Map();
+    for (const row of arr) {
+      if (row && row.id !== undefined && row.id !== null) {
+        byId.set(String(row.id), row);
+      }
+    }
+
+    for (const it of items) {
+      const obj = byId.get(String(it.id));
+      if (!obj) {
+        missingItems.push(it);
+        continue;
+      }
+      const mapped = validate_and_map_gemini_addr_obj(it.addr, obj);
+      if (mapped) {
+        resultsMap.set(String(it.id), mapped);
+      } else if (String(obj.confidence || "").toLowerCase() === "low") {
+        // Gemini chưa chắc chắn (vd: thôn thuộc xã sáp nhập nào) -> chuyển sang tra cứu bản đồ OSM/ArcGIS ở Bước 4
+        lowConfidenceItems.push(it);
+      } else {
+        // Nếu Gemini trả về nhưng chưa khớp được bảng mã -> đưa vào missingItems để retry/fallback
+        missingItems.push(it);
+      }
+    }
+    return false;
+  };
+
+  for (let i = 0; i < searchItems.length; i += GEMINI_SEARCH_BATCH_SIZE) {
+    const rateLim = await runChunk(searchItems.slice(i, i + GEMINI_SEARCH_BATCH_SIZE), true);
+    if (rateLim) {
+      for (let j = i + GEMINI_SEARCH_BATCH_SIZE; j < searchItems.length; j++) missingItems.push(searchItems[j]);
+      for (const p of plainItems) missingItems.push(p);
+      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: true };
     }
   }
+
+  if (plainItems.length > 0) {
+    const rateLim = await runChunk(plainItems, false);
+    if (rateLim) {
+      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: true };
+    }
+  }
+
   return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: false };
 }
 
@@ -20987,11 +21086,34 @@ function init_export_ship_modal() {
           },
         }),
       });
+      const parse_jnt_fee_num = (v) => {
+        if (v === null || v === undefined || v === "") return 0;
+        if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+        let s = String(v).trim().replace(/[^\d.,-]/g, "");
+        if (!s) return 0;
+        if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+        else if (/^\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+        else if (s.includes(",") && !s.includes(".")) s = s.replace(",", ".");
+        const n = Number(s);
+        return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+      };
       const feeJson = await feeResp.json().catch(() => null);
       const feeData = feeJson && feeJson.code === 1 && feeJson.data ? feeJson.data : null;
-      const jtFeeVal = feeData ? Math.round(Number(feeData.taxAfterFee || feeData.totalFreight || 0)) : 0;
-      const jtPreTax = feeData ? Number(feeData.totalFreight || feeData.standardTotalFreight || feeData.cost || 0) : 0;
-      const jtStdVal = feeData ? Number(feeData.standardTotalFreight || feeData.cost || jtPreTax) : 0;
+      const jtFeeVal = feeData
+        ? (parse_jnt_fee_num(feeData.taxAfterFee) ||
+           parse_jnt_fee_num(feeData.totalFreight) ||
+           parse_jnt_fee_num(feeData.standardTotalFreight) ||
+           parse_jnt_fee_num(feeData.cost))
+        : 0;
+      const jtPreTax = feeData
+        ? (parse_jnt_fee_num(feeData.totalFreight) ||
+           parse_jnt_fee_num(feeData.standardTotalFreight) ||
+           parse_jnt_fee_num(feeData.cost) ||
+           jtFeeVal)
+        : 0;
+      const jtStdVal = feeData
+        ? (parse_jnt_fee_num(feeData.standardTotalFreight) || parse_jnt_fee_num(feeData.cost) || jtPreTax)
+        : 0;
       const jtCodFee = feeData && feeData.codFee != null ? String(feeData.codFee) : "0";
       if (!feeData || jtFeeVal <= 0) {
         failList.push(`[J&T] ${r.name}: Không tính được cước phí (${(feeJson && feeJson.msg) || "kiểm tra khu vực/trọng lượng"})`);
@@ -21104,7 +21226,14 @@ function init_export_ship_modal() {
             : String(cd.data.waybillNo || cd.data.waybillId || cd.data.billCode || cd.data.logisticNo || cd.data.id || "").trim()
           : "";
       if (rawDataVal) {
-        const shipFeeVal = Math.round(Number((cd.data && (cd.data.amountAfterTax || cd.data.totalFreight)) || jtFeeVal));
+        const cdFeeVal =
+          cd && cd.data && typeof cd.data === "object"
+            ? (parse_jnt_fee_num(cd.data.amountAfterTax) ||
+               parse_jnt_fee_num(cd.data.taxAfterFee) ||
+               parse_jnt_fee_num(cd.data.totalFreight) ||
+               parse_jnt_fee_num(cd.data.cost))
+            : 0;
+        const shipFeeVal = cdFeeVal > 0 ? cdFeeVal : jtFeeVal;
         mark_vtp_row_pushed(pushedKeyOf(r));
         let ymdDate = "";
         const dm = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -21291,11 +21420,34 @@ function init_export_ship_modal() {
             },
           }),
         });
+        const parse_jnt_fee_num = (v) => {
+          if (v === null || v === undefined || v === "") return 0;
+          if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+          let s = String(v).trim().replace(/[^\d.,-]/g, "");
+          if (!s) return 0;
+          if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+          else if (/^\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+          else if (s.includes(",") && !s.includes(".")) s = s.replace(",", ".");
+          const n = Number(s);
+          return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+        };
         const feeJson = await feeResp.json().catch(() => null);
         const feeData = feeJson && feeJson.code === 1 && feeJson.data ? feeJson.data : null;
-        const jtFeeVal = feeData ? Math.round(Number(feeData.taxAfterFee || feeData.totalFreight || 0)) : 0;
-        const jtPreTax = feeData ? Number(feeData.totalFreight || feeData.standardTotalFreight || feeData.cost || 0) : 0;
-        const jtStdVal = feeData ? Number(feeData.standardTotalFreight || feeData.cost || jtPreTax) : 0;
+        const jtFeeVal = feeData
+          ? (parse_jnt_fee_num(feeData.taxAfterFee) ||
+             parse_jnt_fee_num(feeData.totalFreight) ||
+             parse_jnt_fee_num(feeData.standardTotalFreight) ||
+             parse_jnt_fee_num(feeData.cost))
+          : 0;
+        const jtPreTax = feeData
+          ? (parse_jnt_fee_num(feeData.totalFreight) ||
+             parse_jnt_fee_num(feeData.standardTotalFreight) ||
+             parse_jnt_fee_num(feeData.cost) ||
+             jtFeeVal)
+          : 0;
+        const jtStdVal = feeData
+          ? (parse_jnt_fee_num(feeData.standardTotalFreight) || parse_jnt_fee_num(feeData.cost) || jtPreTax)
+          : 0;
         const jtCodFee = feeData && feeData.codFee != null ? String(feeData.codFee) : "0";
         if (!feeData || jtFeeVal <= 0) {
           failList.push(`${r.name}: Không tính được cước phí J&T (${(feeJson && feeJson.msg) || "kiểm tra khu vực/trọng lượng"})`);
@@ -21407,7 +21559,14 @@ function init_export_ship_modal() {
               : String(cd.data.waybillId || cd.data.waybillNo || cd.data.billCode || cd.data.logisticNo || "").trim()
             : "";
         if (wbNo) {
-          const shipFeeVal = Math.round(Number((cd.data && (cd.data.amountAfterTax || cd.data.totalFreight)) || jtFeeVal));
+          const cdFeeVal =
+            cd && cd.data && typeof cd.data === "object"
+              ? (parse_jnt_fee_num(cd.data.amountAfterTax) ||
+                 parse_jnt_fee_num(cd.data.taxAfterFee) ||
+                 parse_jnt_fee_num(cd.data.totalFreight) ||
+                 parse_jnt_fee_num(cd.data.cost))
+              : 0;
+          const shipFeeVal = cdFeeVal > 0 ? cdFeeVal : jtFeeVal;
           mark_vtp_row_pushed(pushedKeyOf(r));
           okList.push(`${r.name}: ${wbNo}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}`);
           let ymdDate = "";
