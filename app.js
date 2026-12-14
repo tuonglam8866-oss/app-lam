@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.831";
+const APP_FRONTEND_VERSION = "8.6.832";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11397,7 +11397,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.831";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.832";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12583,6 +12583,19 @@ window.addEventListener("DOMContentLoaded", async () => {
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = orig || "Lưu"; }
     }
+  });
+
+  document.getElementById("geminiQuotaTierSelect")?.addEventListener("change", (e) => {
+    const val = String(e.target?.value || "free") === "paid" ? "paid" : "free";
+    const st = read_gemini_quota_state();
+    st.tier = val;
+    write_gemini_quota_state(st);
+    update_gemini_key_settings_ui();
+  });
+
+  document.getElementById("btnResetGeminiQuota")?.addEventListener("click", () => {
+    reset_gemini_quota_counter_today();
+    setStatus("Đã đặt lại bộ đếm hạn mức Gemini hôm nay trên máy này.", "done");
   });
 
   if (typeof sync_gemini_key_with_cloud === "function") {
@@ -16311,7 +16324,7 @@ function format_clean_vtp_receiver_address(addrRaw) {
     .trim();
 }
 
-const STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE = "applam_vtp_addr_resolve_cache_v2";
+const STORAGE_KEY_VTP_ADDR_RESOLVE_CACHE = "applam_vtp_addr_resolve_cache_v3";
 const VTP_ADDR_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 function build_vtp_addr_cache_key(addrRaw) {
@@ -16646,7 +16659,7 @@ function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
   );
   if (hasExplicitOldDist) {
     const oldWardDirect = typeof detect_vtp_ward_info === "function" ? detect_vtp_ward_info(raw, distInfo.id, distInfo, provInfo) : null;
-    if (oldWardDirect && !oldWardDirect.isDefault) return null;
+    if (oldWardDirect && oldWardDirect.id && !oldWardDirect.isDefault) return null;
     const strippedBeforeProv =
       " " +
       beforeProv
@@ -16730,7 +16743,17 @@ function detect_vtp_2025_merged_address(addrRaw, provInfo, distInfo) {
       const dObj = find_vtp_dist_by_id(g.oldProvId, g.oldDistId);
       const wList = get_vtp_wards_for_dist(g.oldDistId);
       const hitWard = wList.some(
-        (w) => g.wardIds.includes(String(w.id)) && w.bareKey && w.bareKey !== best.wKey && norm.indexOf(" " + w.bareKey + " ") !== -1
+        (w) =>
+          g.wardIds.includes(String(w.id)) &&
+          w.bareKey &&
+          w.bareKey !== best.wKey &&
+          Array.isArray(w.explicitKeys) &&
+          w.explicitKeys.some((ek) => {
+            const pos = norm.indexOf(" " + ek + " ");
+            if (pos === -1) return false;
+            const before = norm.slice(Math.max(0, pos - 16), pos);
+            return !/\b(?:duong|pho|ngo|hem|ngach|du an|khu|cho)\s*$/i.test(before);
+          })
       );
       const hitDist = dObj && dObj.name && norm.indexOf(" " + norm_vn_geo_fuzzy(dObj.name.replace(/^(THÀNH PHỐ|QUẬN|HUYỆN|THỊ XÃ)\s+/i, "")) + " ") !== -1;
       if (hitWard || hitDist) matchedGroups.push(g);
@@ -16918,9 +16941,20 @@ function fuzzy_find_vtp_ward_in_dist(rawText, vtpDistId) {
   return hit ? hit.item : null;
 }
 
-function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
+function has_explicit_ward_token_not_street(normAddr, w) {
+  if (!normAddr || !w || !Array.isArray(w.explicitKeys)) return false;
+  return w.explicitKeys.some((ek) => {
+    const pos = normAddr.indexOf(" " + ek + " ");
+    if (pos === -1) return false;
+    const before = normAddr.slice(Math.max(0, pos - 18), pos);
+    return !/\b(?:duong|pho|ngo|hem|ngach|du an|khu|cho)\s*$/i.test(before);
+  });
+}
+
+function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "", opts = {}) {
   const txt = String(rawText || "").trim();
   if (!txt) return null;
+  const strictExact = Boolean(opts && opts.strictExact);
 
   // Nếu đã biết Huyện -> tìm xã trực tiếp (exact toàn chuỗi + fuzzy chống sai chính tả)
   if (distIdHint) {
@@ -16932,7 +16966,7 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
   if (!pInfo.vtpId && provHint) {
     pInfo = detect_vn_province_info(provHint);
   }
-  if (!pInfo.vtpId) {
+  if (!pInfo.vtpId && !strictExact) {
     const pFuzzy = fuzzy_find_geo_best(
       txt,
       VN_PROVINCES_CATALOG,
@@ -16973,10 +17007,7 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
     }
     const normAddr = " " + norm_vn_geo_fuzzy(txt) + " ";
     const explicitOldHits = candWards.filter(
-      (w) =>
-        w.bareKey !== m2025.newWardKey &&
-        ((w.explicitKeys && w.explicitKeys.some((ek) => normAddr.indexOf(" " + ek + " ") !== -1)) ||
-          (w.bareKey && normAddr.indexOf(" " + w.bareKey + " ") !== -1))
+      (w) => w.bareKey !== m2025.newWardKey && has_explicit_ward_token_not_street(normAddr, w)
     );
     if (explicitOldHits.length === 1) {
       return {
@@ -16986,15 +17017,7 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
         wardInfo: { name: explicitOldHits[0].full, id: explicitOldHits[0].id, isDefault: false, isManual: true },
       };
     }
-    const sameNameHits = candWards.filter((w) => w.bareKey && w.bareKey === m2025.newWardKey);
-    if (sameNameHits.length === 1) {
-      return {
-        wardOnly: false,
-        provInfo: pInfo,
-        distInfo: dInfo,
-        wardInfo: { name: sameNameHits[0].full, id: sameNameHits[0].id, isDefault: false, isManual: true },
-      };
-    }
+    // Với địa chỉ sáp nhập 2 cấp gộp >= 2 phường/xã cũ -> không tự chọn trùng tên, bắt buộc đưa qua AI/Sale xác minh 100%
     return { partial: true, provInfo: pInfo, distInfo: dInfo, merged2025: m2025 };
   }
   if (!dInfo || !dInfo.id) {
@@ -17010,7 +17033,7 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
       }
     }
   }
-  if (!dInfo || !dInfo.id) {
+  if ((!dInfo || !dInfo.id) && !strictExact) {
     const dList = get_vtp_districts_for_prov(pInfo.vtpId);
     const dFuzzy = fuzzy_find_geo_best(txt, dList, (d) => d.bareKey || norm_vn_geo_fuzzy(d.full), 0.76);
     if (dFuzzy && dFuzzy.item) {
@@ -17019,13 +17042,15 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "") {
   }
   if (!dInfo || !dInfo.id) return null;
 
-  const wHit = fuzzy_find_vtp_ward_in_dist(txt, dInfo.id);
-  if (!wHit) return { partial: true, provInfo: pInfo, distInfo: dInfo };
+  const wHit = strictExact ? detect_vtp_ward_info(txt, dInfo.id, dInfo, pInfo) : fuzzy_find_vtp_ward_in_dist(txt, dInfo.id);
+  if (!wHit || !wHit.id || wHit.isDefault || wHit.ambiguous) {
+    return { partial: true, provInfo: pInfo, distInfo: dInfo };
+  }
   return {
     wardOnly: false,
     provInfo: pInfo,
     distInfo: dInfo,
-    wardInfo: { name: wHit.full, id: wHit.id, isDefault: false, isManual: true },
+    wardInfo: { name: wHit.full || wHit.name, id: wHit.id, isDefault: false, isManual: true },
   };
 }
 
@@ -17475,7 +17500,8 @@ async function resolve_vtp_ward_online(warnItem) {
 }
 
 const GEMINI_API_KEY_STORAGE = "applam_gemini_api_key";
-const GEMINI_ADDR_CACHE_KEY = "applam_gemini_addr_cache_v2";
+const GEMINI_ADDR_CACHE_KEY = "applam_gemini_addr_cache_v3";
+const GEMINI_QUOTA_STORAGE_KEY = "applam_gemini_quota_tracker_v1";
 const GEMINI_ADDR_CACHE_MAX = 800;
 const GEMINI_BATCH_SIZE = 18;
 const GEMINI_SEARCH_BATCH_SIZE = 6;
@@ -17495,6 +17521,98 @@ const GEMINI_ADDR_SEARCH_MODELS = [
 let _geminiMemKey = "";
 const _geminiModelStatusMap = new Map();
 const _geminiSearchUnsupportedModels = new Set();
+
+function get_gemini_pt_day_key() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch (e) {
+    // 00:00 Pacific (~UTC-8 / -7) ~ 15:00 VN (UTC+7)
+    const ptApprox = new Date(Date.now() - 15 * 3600 * 1000);
+    return ptApprox.toISOString().slice(0, 10);
+  }
+}
+
+function get_gemini_quota_limit_by_tier(tier) {
+  return String(tier || "").toLowerCase() === "paid" ? 1500 : 500;
+}
+
+function read_gemini_quota_state() {
+  const todayPt = get_gemini_pt_day_key();
+  const base = { tier: "free", ptDay: todayPt, usedToday: 0, searchUsedToday: 0, exhaustedPtDay: "", lastUpdatedAt: 0 };
+  try {
+    if (typeof localStorage === "undefined") return base;
+    const raw = JSON.parse(localStorage.getItem(GEMINI_QUOTA_STORAGE_KEY) || "{}") || {};
+    const tier = raw.tier === "paid" ? "paid" : "free";
+    if (raw.ptDay !== todayPt) {
+      const rolled = { ...base, tier };
+      localStorage.setItem(GEMINI_QUOTA_STORAGE_KEY, JSON.stringify(rolled));
+      return rolled;
+    }
+    return {
+      tier,
+      ptDay: todayPt,
+      usedToday: Math.max(0, Math.round(Number(raw.usedToday) || 0)),
+      searchUsedToday: Math.max(0, Math.round(Number(raw.searchUsedToday) || 0)),
+      exhaustedPtDay: String(raw.exhaustedPtDay || ""),
+      lastUpdatedAt: Number(raw.lastUpdatedAt) || 0,
+    };
+  } catch (e) {
+    return base;
+  }
+}
+
+function write_gemini_quota_state(state) {
+  try {
+    if (typeof localStorage !== "undefined" && state) {
+      localStorage.setItem(GEMINI_QUOTA_STORAGE_KEY, JSON.stringify(state));
+    }
+  } catch (e) {}
+}
+
+function record_gemini_quota_usage(withSearch = false) {
+  const st = read_gemini_quota_state();
+  st.usedToday += 1;
+  if (withSearch) st.searchUsedToday += 1;
+  st.lastUpdatedAt = Date.now();
+  write_gemini_quota_state(st);
+  if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
+  return st;
+}
+
+function mark_gemini_all_exhausted_today() {
+  const st = read_gemini_quota_state();
+  st.exhaustedPtDay = st.ptDay;
+  st.lastUpdatedAt = Date.now();
+  write_gemini_quota_state(st);
+  if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
+  return st;
+}
+
+function reset_gemini_quota_counter_today() {
+  const st = read_gemini_quota_state();
+  st.usedToday = 0;
+  st.searchUsedToday = 0;
+  st.exhaustedPtDay = "";
+  st.lastUpdatedAt = Date.now();
+  write_gemini_quota_state(st);
+  _geminiModelStatusMap.clear();
+  _geminiSearchUnsupportedModels.clear();
+  if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
+  return st;
+}
+
+function get_gemini_quota_summary() {
+  const st = read_gemini_quota_state();
+  const limit = get_gemini_quota_limit_by_tier(st.tier);
+  const exhausted = st.exhaustedPtDay === st.ptDay || st.usedToday >= limit || are_all_gemini_models_rate_limited();
+  const remaining = exhausted ? 0 : Math.max(0, limit - st.usedToday);
+  return { ...st, limit, remaining, exhausted };
+}
 
 function build_gemini_addr_cache_key(rawAddr) {
   let s = bo_dau_tieng_viet(String(rawAddr || "")).toLowerCase();
@@ -17609,7 +17727,8 @@ function are_all_gemini_models_rate_limited() {
 
 function validate_and_map_gemini_addr_obj(rawAddr, obj) {
   if (!obj || !obj.province || !obj.district || !obj.ward) return null;
-  if (String(obj.confidence || "").toLowerCase() === "low") return null;
+  // Chế độ chắc chắn 100%: chỉ chấp nhận khi Gemini đánh dấu confidence === "high"
+  if (String(obj.confidence || "").toLowerCase() !== "high") return null;
 
   const gProv = detect_vn_province_info(String(obj.province || ""));
   if (!gProv || !gProv.vtpId) return null;
@@ -17707,6 +17826,7 @@ async function call_gemini_generate_json(promptText, timeoutMs = 20000, opts = {
       if (!is_gemini_model_available(model)) continue;
       if (withSearch && _geminiSearchUnsupportedModels.has(model)) continue;
       try {
+        record_gemini_quota_usage(withSearch);
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
@@ -17748,7 +17868,9 @@ async function call_gemini_generate_json(promptText, timeoutMs = 20000, opts = {
   const plainHit = await runModelPass(GEMINI_ADDR_MODELS, false);
   if (plainHit) return plainHit;
 
-  return { ok: false, data: null, allRateLimited: are_all_gemini_models_rate_limited() };
+  const allLimited = are_all_gemini_models_rate_limited();
+  if (allLimited) mark_gemini_all_exhausted_today();
+  return { ok: false, data: null, allRateLimited: allLimited };
 }
 
 function should_use_google_search_for_addr_item(it) {
@@ -17793,19 +17915,19 @@ async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
         ? `- SỬ DỤNG GOOGLE SEARCH để tra cứu chính xác tên đường, mặt bằng (MB), khu đô thị, chung cư, tòa nhà, địa danh, thôn/xóm trong địa chỉ xem trước 01/07/2025 thuộc ĐÚNG phường/xã CŨ nào (VD: MB 2125 SunSport ở Phường Hạc Thành mới -> trước 07/2025 thuộc Phường Đông Vệ, TP Thanh Hóa).\n`
         : `- Nhận diện chính xác khu đô thị, chung cư, tòa nhà, tên đường, địa danh và bảng sáp nhập 2 cấp 07/2025 -> 3 cấp cũ.\n`) +
       `- Nếu mục nào có trường "candidates", BẮT BUỘC chọn đúng 1 địa bàn trong danh sách candidates đó.\n` +
-      `- TUYỆT ĐỐI KHÔNG ĐOÁN MÒ phường đầu tiên hoặc phường trung tâm trong danh sách nếu chưa xác định chắc chắn; nếu không chắc chắn thì BẮT BUỘC đặt "confidence": "low".\n` +
+      `- CHỈ đặt "confidence": "high" khi CHẮC CHẮN 100% đúng tỉnh/huyện/phường/xã CŨ trước 07/2025 (có chứng cứ rõ ràng về số nhà/tên đường/tòa nhà/thôn). Nếu còn phân vân giữa >= 2 phường/xã cũ (VD: đường dài đi qua nhiều phường mà thiếu số nhà, thôn nhỏ không tra ra), BẮT BUỘC đặt "confidence": "low" hoặc "medium" — TUYỆT ĐỐI KHÔNG ĐOÁN MÒ.\n` +
       `- CHỈ trả về ĐÚNG 1 JSON array thuần túy (không giải thích thêm) chứa đủ từng phần tử với đúng "id" đầu vào: [{"id":"...","province":"...","district":"...","ward":"...","confidence":"high"|"medium"|"low"}].`;
 
     const res = await call_gemini_generate_json(promptText, useGoogleSearch ? 32000 : 24000, { useGoogleSearch });
     if (!res.ok) {
       for (const it of items) missingItems.push(it);
-      return Boolean(res.allRateLimited);
+      return { allRateLimited: Boolean(res.allRateLimited), noKey: Boolean(res.noKey) };
     }
 
     const arr = Array.isArray(res.data) ? res.data : (res.data && Array.isArray(res.data.results) ? res.data.results : null);
     if (!arr) {
       for (const it of items) missingItems.push(it);
-      return false;
+      return { allRateLimited: false, noKey: false };
     }
 
     const byId = new Map();
@@ -17824,34 +17946,35 @@ async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
       const mapped = validate_and_map_gemini_addr_obj(it.addr, obj);
       if (mapped) {
         resultsMap.set(String(it.id), mapped);
-      } else if (String(obj.confidence || "").toLowerCase() === "low") {
-        // Gemini chưa chắc chắn (vd: thôn thuộc xã sáp nhập nào) -> chuyển sang tra cứu bản đồ OSM/ArcGIS ở Bước 4
-        lowConfidenceItems.push(it);
       } else {
-        // Nếu Gemini trả về nhưng chưa khớp được bảng mã -> đưa vào missingItems để retry/fallback
-        missingItems.push(it);
+        const conf = String(obj.confidence || "").toLowerCase();
+        if (conf === "low" || conf === "medium") {
+          lowConfidenceItems.push(it);
+        } else {
+          missingItems.push(it);
+        }
       }
     }
-    return false;
+    return { allRateLimited: false, noKey: false };
   };
 
   for (let i = 0; i < searchItems.length; i += GEMINI_SEARCH_BATCH_SIZE) {
-    const rateLim = await runChunk(searchItems.slice(i, i + GEMINI_SEARCH_BATCH_SIZE), true);
-    if (rateLim) {
+    const st = await runChunk(searchItems.slice(i, i + GEMINI_SEARCH_BATCH_SIZE), true);
+    if (st.allRateLimited || st.noKey) {
       for (let j = i + GEMINI_SEARCH_BATCH_SIZE; j < searchItems.length; j++) missingItems.push(searchItems[j]);
       for (const p of plainItems) missingItems.push(p);
-      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: true };
+      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: Boolean(st.allRateLimited), noKey: Boolean(st.noKey) };
     }
   }
 
   if (plainItems.length > 0) {
-    const rateLim = await runChunk(plainItems, false);
-    if (rateLim) {
-      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: true };
+    const st = await runChunk(plainItems, false);
+    if (st.allRateLimited || st.noKey) {
+      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: Boolean(st.allRateLimited), noKey: Boolean(st.noKey) };
     }
   }
 
-  return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: false };
+  return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: false, noKey: false };
 }
 
 function get_applam_gemini_api_key() {
@@ -17885,6 +18008,24 @@ function update_gemini_key_settings_ui() {
   }
   if (input && !input.value && k) {
     input.placeholder = `Đang dùng: ${mask_gemini_key_label(k)} (dán key mới để đổi)`;
+  }
+
+  const qText = document.getElementById("geminiQuotaText");
+  const qSelect = document.getElementById("geminiQuotaTierSelect");
+  const qInfo = get_gemini_quota_summary();
+  if (qSelect && qSelect.value !== qInfo.tier) {
+    qSelect.value = qInfo.tier;
+  }
+  if (qText) {
+    qText.classList.toggle("is-exhausted", Boolean(qInfo.exhausted));
+    qText.classList.toggle("is-low", !qInfo.exhausted && qInfo.remaining <= Math.max(50, Math.round(qInfo.limit * 0.15)));
+    if (!k) {
+      qText.textContent = "Chưa có Gemini Key — hết/thiếu key cần Sale sửa tay địa chỉ";
+    } else if (qInfo.exhausted) {
+      qText.textContent = `Hết hạn mức hôm nay (đã dùng ${qInfo.usedToday}/${qInfo.limit} • reset 15:00)`;
+    } else {
+      qText.textContent = `Hạn mức hôm nay: Còn ~${qInfo.remaining} / ${qInfo.limit} lượt (đã dùng ${qInfo.usedToday} • reset 15:00)`;
+    }
   }
 }
 
@@ -17946,8 +18087,12 @@ async function sync_gemini_key_with_cloud(pushLocalIfMissingCloud = false) {
 }
 
 async function save_applam_gemini_api_key(newKey) {
+  const prevKey = get_applam_gemini_api_key();
   const clean = String(newKey || "").trim();
   _geminiMemKey = clean;
+  if (clean && clean !== prevKey) {
+    reset_gemini_quota_counter_today();
+  }
   try {
     if (typeof localStorage !== "undefined") {
       if (clean) localStorage.setItem(GEMINI_API_KEY_STORAGE, clean);
@@ -18015,7 +18160,7 @@ async function resolve_vtp_addr_via_gemini(rawAddr, candGroups = null, newWardNa
     candHint +
     `Quy tắc:\n` +
     `- Nhận diện chính xác khu đô thị, chung cư, tòa nhà, tên đường, địa danh (ví dụ: Vinhomes Ocean Park 1 -> Xã Đa Tốn hoặc Thị trấn Trâu Quỳ, Huyện Gia Lâm, Hà Nội; Vinhomes Smart City -> Phường Tây Mỗ, Quận Nam Từ Liêm, Hà Nội).\n` +
-    `- Nếu địa chỉ không đủ thông tin để xác định chắc chắn tỉnh/huyện/xã thì đặt "confidence": "low".\n` +
+    `- CHỈ đặt "confidence": "high" khi CHẮC CHẮN 100% đúng tỉnh/huyện/phường/xã CŨ trước 07/2025. Nếu còn nghi ngờ hoặc chưa đủ thông tin thì đặt "confidence": "low".\n` +
     `- Chỉ trả về JSON hợp lệ đúng 4 trường: {"province": "...", "district": "...", "ward": "...", "confidence": "high"|"medium"|"low"}.`;
 
   const res = await call_gemini_generate_json(promptText, 14000);
@@ -19068,10 +19213,7 @@ function prepare_ship_export_rows(orders, opts) {
       const normAddr = " " + bo_dau_tieng_viet(addr).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
       const candWards = wList.filter((w) => merged2025.candidateWardIds.includes(String(w.id)));
       const exactOldHits = candWards.filter(
-        (w) =>
-          w.bareKey !== merged2025.newWardKey &&
-          ((w.explicitKeys && w.explicitKeys.some((ek) => normAddr.indexOf(" " + ek + " ") !== -1)) ||
-            (w.bareKey && normAddr.indexOf(" " + w.bareKey + " ") !== -1))
+        (w) => w.bareKey !== merged2025.newWardKey && has_explicit_ward_token_not_street(normAddr, w)
       );
       if (exactOldHits.length === 1) {
         const exactOldHit = exactOldHits[0];
@@ -19079,12 +19221,8 @@ function prepare_ship_export_rows(orders, opts) {
       } else if (candWards.length === 1) {
         wardInfo = { name: candWards[0].full, id: candWards[0].id, isDefault: false, isMerged2025: true };
       } else if (candWards.length > 1) {
-        const sameNameWards = candWards.filter((w) => w.bareKey && w.bareKey === merged2025.newWardKey);
-        if (sameNameWards.length === 1) {
-          wardInfo = { name: sameNameWards[0].full, id: sameNameWards[0].id, isDefault: false, isMerged2025: true };
-        } else {
-          wardInfo = { name: candWards[0].full, id: candWards[0].id, isDefault: true, isMerged2025: true };
-        }
+        // Sáp nhập >= 2 phường/xã cũ: TUYỆT ĐỐI không tự đoán trùng tên, đưa về Cần kiểm tra để Gemini AI tra/Sale xác nhận 100%
+        wardInfo = { name: candWards[0].full, id: candWards[0].id, isDefault: true, isMerged2025: true };
       } else {
         wardInfo = detect_vtp_ward_info(addr, distInfo.id, distInfo, provInfo);
         if (!wardInfo.ambiguous && !wardInfo.name && distInfo.id) wardInfo = pick_default_vtp_ward(distInfo.id);
@@ -20056,6 +20194,7 @@ function init_export_ship_modal() {
     let resolvedCount = 0;
     const resolvedSamples = [];
     let rateLimitedStopped = false;
+    let missingKeyStopped = false;
 
     const applyResolved = (w, resOnline) => {
       if (!resOnline) return false;
@@ -20094,13 +20233,13 @@ function init_export_ship_modal() {
     };
 
     try {
-      // Bước 1: Áp dụng ngay các đơn đã có trong Cache localStorage hoặc khớp cục bộ không cần gọi Gemini
+      // Bước 1: Áp dụng ngay các đơn đã có trong Cache chắc chắn hoặc khớp chính xác 100% cục bộ (không đoán fuzzy)
       const needGemini = [];
       for (const w of targets) {
         const rawAddr = String(w.addr || "").trim();
         const cached = read_gemini_addr_cache(rawAddr) || read_vtp_addr_resolve_cache(rawAddr);
         if (cached && applyResolved(w, cached)) continue;
-        const localHit = resolve_vtp_addr_local_smart(rawAddr, String(w.province || "").trim(), "");
+        const localHit = resolve_vtp_addr_local_smart(rawAddr, String(w.province || "").trim(), "", { strictExact: true });
         if (localHit && !localHit.partial && localHit.provInfo && localHit.distInfo && localHit.wardInfo) {
           write_gemini_addr_cache(rawAddr, localHit.provInfo.vtpId, localHit.distInfo.id, localHit.wardInfo.id);
           if (applyResolved(w, localHit)) continue;
@@ -20108,7 +20247,7 @@ function init_export_ship_modal() {
         needGemini.push(w);
       }
 
-      // Bước 2 & 3: Gom batch tối đa 18 đơn/request gửi Gemini (kèm 1 lần retry cho phần bị sót)
+      // Bước 2 & 3: Gom batch gửi Gemini (chỉ nhận kết quả chắc chắn 100% confidence === "high")
       const stillUnresolved = [];
       const stillUnresolvedSeen = new Set();
       const pushStillUnresolved = (w) => {
@@ -20130,7 +20269,8 @@ function init_export_ship_modal() {
             const inputProv = detect_vn_province_info(rawAddr);
             let candGroups = Array.isArray(w.candidateGroups) ? w.candidateGroups : null;
             if ((!candGroups || candGroups.length === 0) && inputProv && inputProv.vtpId) {
-              const det = detect_vtp_2025_merged_address(rawAddr, inputProv, {});
+              const dFor2025 = detect_vtp_district_info(rawAddr, inputProv.vtpId, inputProv);
+              const det = detect_vtp_2025_merged_address(rawAddr, inputProv, dFor2025);
               if (det && Array.isArray(det.candidateGroups) && det.candidateGroups.length > 0) {
                 candGroups = det.candidateGroups;
               }
@@ -20159,6 +20299,10 @@ function init_export_ship_modal() {
 
         const entries = buildBatchEntries(chunk);
         const batchRes = await resolve_vtp_addrs_batch_via_gemini(entries);
+        if (batchRes.noKey) {
+          missingKeyStopped = true;
+          break;
+        }
         if (batchRes.allRateLimited) {
           rateLimitedStopped = true;
           break;
@@ -20177,6 +20321,10 @@ function init_export_ship_modal() {
         let remaining = batchRes.missingItems || [];
         if (remaining.length > 0 && !are_all_gemini_models_rate_limited()) {
           const retryRes = await resolve_vtp_addrs_batch_via_gemini(remaining);
+          if (retryRes.noKey) {
+            missingKeyStopped = true;
+            break;
+          }
           if (retryRes.allRateLimited) {
             rateLimitedStopped = true;
             break;
@@ -20196,31 +20344,37 @@ function init_export_ship_modal() {
         }
       }
 
-      // Bước 4: Fallback bản đồ (OSM/ArcGIS) cho số ít đơn Gemini chưa nhận diện được (nếu chưa bị rate-limit toàn bộ)
-      if (!rateLimitedStopped && stillUnresolved.length > 0) {
-        for (let i = 0; i < stillUnresolved.length; i++) {
-          const w = stillUnresolved[i];
-          if (btn) btn.textContent = `⏳ Đang tra dự phòng ${i + 1}/${stillUnresolved.length}...`;
-          const fbRes = await resolve_vtp_full_addr_online(w, { skipGemini: true });
-          applyResolved(w, fbRes);
-        }
-      }
-
+      // Chế độ chắc chắn 100%: KHÔNG đoán mò bằng OSM/ArcGIS 25km; hết hạn mức Gemini hoặc chưa đủ chắc chắn -> bắt Sale sửa tay trên Google Sheet
       refresh_export_ship_preview();
-      if (rateLimitedStopped) {
+      update_gemini_key_settings_ui();
+      const remainingToFix = Math.max(0, targets.length - resolvedCount);
+      if (missingKeyStopped) {
+        setStatus(
+          "⛔ Chưa gắn Gemini API Key — vui lòng gắn Key trong Cài đặt hoặc bắt Sale tự sửa địa chỉ trên Google Sheet.",
+          "error"
+        );
+      } else if (rateLimitedStopped) {
         setStatus(
           resolvedCount > 0
-            ? `Đã tìm chuẩn ${resolvedCount}/${targets.length} đơn. Gemini tạm hết lượt miễn phí, vui lòng thử lại sau ít phút.`
-            : "Gemini tạm hết lượt miễn phí, vui lòng thử lại sau ít phút.",
+            ? `⛔ Đã hết hạn mức Gemini (đã sửa ${resolvedCount}/${targets.length} đơn). Còn ${remainingToFix} đơn bắt Sale tự kiểm tra & sửa tay trên Google Sheet!`
+            : `⛔ Đã hết hạn mức Gemini hôm nay — bắt Sale tự kiểm tra & sửa ${targets.length} đơn lỗi địa chỉ trên Google Sheet!`,
+          "error"
+        );
+      } else if (resolvedCount > 0 && remainingToFix > 0) {
+        setStatus(
+          `⚠️ Đã sửa chắc chắn ${resolvedCount}/${targets.length} đơn (${resolvedSamples.join("; ")}). Còn ${remainingToFix} đơn chưa đủ chắc chắn 100% — bắt Sale sửa tay trên Google Sheet.`,
           "error"
         );
       } else if (resolvedCount > 0) {
         setStatus(
-          `Đã tự tìm chuẩn địa chỉ cho ${resolvedCount}/${targets.length} đơn (${resolvedSamples.join("; ")}).`,
+          `✅ Đã tìm chuẩn chắc chắn 100% cho ${resolvedCount}/${targets.length} đơn (${resolvedSamples.join("; ")}).`,
           "done"
         );
       } else {
-        setStatus("Chưa tự nhận diện được địa chỉ chuẩn. Vui lòng kiểm tra và sửa lại địa chỉ trên Google Sheet.", "error");
+        setStatus(
+          "⛔ AI chưa đủ cơ sở chắc chắn 100% cho các đơn này — bắt Sale tự hỏi lại khách & sửa địa chỉ trên Google Sheet.",
+          "error"
+        );
       }
     } catch (err) {
       setStatus(`Lỗi tra cứu online: ${(err && err.message) || err}`, "error");

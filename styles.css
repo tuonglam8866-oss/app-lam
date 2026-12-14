@@ -2266,6 +2266,90 @@ html.is-mobile-pwa .card-badges-row {
   color: #FCA5A5;
 }
 
+.settings-gemini-quota-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(140, 110, 88, 0.22);
+  flex-wrap: wrap;
+}
+
+.gemini-quota-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5C3D28;
+  line-height: 1.3;
+}
+
+.gemini-quota-text.is-low {
+  color: #B45309;
+}
+
+.gemini-quota-text.is-exhausted {
+  color: #B91C1C;
+}
+
+[data-theme="dark"] .gemini-quota-text {
+  color: #E7D5C0;
+}
+
+[data-theme="dark"] .gemini-quota-text.is-low {
+  color: #FBBF24;
+}
+
+[data-theme="dark"] .gemini-quota-text.is-exhausted {
+  color: #FCA5A5;
+}
+
+.settings-gemini-quota-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.gemini-quota-tier-select {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(140, 110, 88, 0.3);
+  background: rgba(255, 252, 247, 0.9);
+  color: #3D2314;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gemini-quota-reset-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(140, 110, 88, 0.3);
+  background: rgba(140, 110, 88, 0.1);
+  color: #5C3D28;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+}
+
+.gemini-quota-reset-btn:hover {
+  background: rgba(140, 110, 88, 0.2);
+}
+
+[data-theme="dark"] .gemini-quota-tier-select,
+[data-theme="dark"] .gemini-quota-reset-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #E7D5C0;
+}
+
 [data-theme="dark"] .btn-jnt-logout {
   color: #FCA5A5 !important;
   border-color: rgba(248, 113, 113, 0.35) !important;
