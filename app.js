@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.833";
+const APP_FRONTEND_VERSION = "8.6.834";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11397,7 +11397,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.833";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.834";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12583,6 +12583,14 @@ window.addEventListener("DOMContentLoaded", async () => {
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = orig || "Lưu"; }
     }
+  });
+
+  document.getElementById("geminiDailyCapInput")?.addEventListener("input", (e) => {
+    const rawVal = Math.max(0, Math.round(Number(e.target?.value) || 0));
+    const st = read_gemini_quota_state();
+    st.customCap = rawVal;
+    write_gemini_quota_state(st);
+    update_gemini_key_settings_ui();
   });
 
   document.getElementById("btnCheckGeminiQuota")?.addEventListener("click", async (e) => {
@@ -17558,11 +17566,42 @@ function get_gemini_pt_day_key() {
   }
 }
 
+function get_gemini_reset_countdown_info() {
+  try {
+    const now = Date.now();
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles",
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).formatToParts(new Date(now));
+    const map = {};
+    for (const p of parts) map[p.type] = Number(p.value);
+    const h = (Number(map.hour) || 0) % 24;
+    const m = Number(map.minute) || 0;
+    const s = Number(map.second) || 0;
+    const secLeft = Math.max(60, 24 * 3600 - (h * 3600 + m * 60 + s));
+    const resetDt = new Date(now + secLeft * 1000);
+    const vnClock = `${String(resetDt.getHours()).padStart(2, "0")}:${String(resetDt.getMinutes()).padStart(2, "0")}`;
+    const hrsLeft = Math.floor(secLeft / 3600);
+    const minsLeft = Math.floor((secLeft % 3600) / 60);
+    return {
+      secLeft,
+      vnClock,
+      text: `Reset sau ${hrsLeft}g ${String(minsLeft).padStart(2, "0")}p (${vnClock})`,
+    };
+  } catch (e) {
+    return { secLeft: 0, vnClock: "15:00", text: "Reset lúc 15:00" };
+  }
+}
+
 function read_gemini_quota_state() {
   const todayPt = get_gemini_pt_day_key();
   const base = {
     ptDay: todayPt,
     usedToday: 0,
+    customCap: 0,
     exhaustedPtDay: "",
     lastLiveStatus: "",
     lastLiveModels: 0,
@@ -17573,9 +17612,11 @@ function read_gemini_quota_state() {
   try {
     if (typeof localStorage === "undefined") return base;
     const raw = JSON.parse(localStorage.getItem(GEMINI_QUOTA_STORAGE_KEY) || "{}") || {};
+    const customCap = Math.max(0, Math.round(Number(raw.customCap) || 0));
     if (raw.ptDay !== todayPt) {
       const rolled = {
         ...base,
+        customCap,
         lastLiveStatus: String(raw.lastLiveStatus || ""),
         lastLiveModels: Math.max(0, Number(raw.lastLiveModels) || 0),
         lastLiveError: String(raw.lastLiveError || ""),
@@ -17587,6 +17628,7 @@ function read_gemini_quota_state() {
     return {
       ptDay: todayPt,
       usedToday: Math.max(0, Math.round(Number(raw.usedToday) || 0)),
+      customCap,
       exhaustedPtDay: String(raw.exhaustedPtDay || ""),
       lastLiveStatus: String(raw.lastLiveStatus || ""),
       lastLiveModels: Math.max(0, Number(raw.lastLiveModels) || 0),
@@ -17646,8 +17688,27 @@ function reset_gemini_quota_counter_today() {
 function get_gemini_quota_summary() {
   const st = read_gemini_quota_state();
   const readyModels = GEMINI_ADDR_MODELS.filter((m) => is_gemini_model_available(m)).length;
-  const exhausted = st.exhaustedPtDay === st.ptDay || are_all_gemini_models_rate_limited();
-  return { ...st, readyModels, totalModels: GEMINI_ADDR_MODELS.length, exhausted };
+  const capExhausted = st.customCap > 0 && st.usedToday >= st.customCap;
+  const exhausted = st.exhaustedPtDay === st.ptDay || capExhausted || are_all_gemini_models_rate_limited();
+  let pct;
+  if (exhausted) {
+    pct = 0;
+  } else if (st.customCap > 0) {
+    pct = Math.max(0, Math.min(100, Math.round(((st.customCap - st.usedToday) / st.customCap) * 100)));
+  } else {
+    pct = Math.round((readyModels / GEMINI_ADDR_MODELS.length) * 100);
+  }
+  const resetInfo = get_gemini_reset_countdown_info();
+  return {
+    ...st,
+    readyModels,
+    totalModels: GEMINI_ADDR_MODELS.length,
+    exhausted,
+    pct,
+    remaining: st.customCap > 0 ? Math.max(0, st.customCap - st.usedToday) : null,
+    resetText: resetInfo.text,
+    resetClock: resetInfo.vnClock,
+  };
 }
 
 async function check_gemini_live_status() {
@@ -18105,20 +18166,40 @@ function update_gemini_key_settings_ui() {
   }
 
   const qText = document.getElementById("geminiQuotaText");
+  const qReset = document.getElementById("geminiQuotaResetText");
+  const qFill = document.getElementById("geminiQuotaBarFill");
+  const qCapInput = document.getElementById("geminiDailyCapInput");
   const qInfo = get_gemini_quota_summary();
+
+  if (qCapInput && document.activeElement !== qCapInput) {
+    qCapInput.value = qInfo.customCap > 0 ? String(qInfo.customCap) : "";
+  }
+  if (qReset) {
+    qReset.textContent = qInfo.resetText;
+  }
+
+  const pctShow = k ? qInfo.pct : 0;
+  const isExhausted = Boolean(!k || qInfo.exhausted || qInfo.lastLiveStatus === "error" || pctShow === 0);
+  const isLow = Boolean(!isExhausted && pctShow < 50);
+
+  if (qFill) {
+    qFill.style.width = `${pctShow}%`;
+    qFill.classList.toggle("is-exhausted", isExhausted);
+    qFill.classList.toggle("is-low", isLow);
+  }
   if (qText) {
-    qText.classList.toggle("is-exhausted", Boolean(qInfo.exhausted || qInfo.lastLiveStatus === "error"));
-    qText.classList.toggle("is-low", !qInfo.exhausted && qInfo.readyModels <= 1);
+    qText.classList.toggle("is-exhausted", isExhausted);
+    qText.classList.toggle("is-low", isLow);
     if (!k) {
-      qText.textContent = "Chưa có Gemini Key — cần Sale sửa tay địa chỉ";
+      qText.textContent = "0% — Chưa có Gemini Key (Sale sửa tay)";
     } else if (qInfo.exhausted) {
-      qText.textContent = `⏳ Tạm hết lượt từ Google (đã gọi ${qInfo.usedToday} lượt hôm nay • reset 15:00)`;
+      qText.textContent = `0% còn lại — Hết lượt (đã dùng ${qInfo.usedToday} lượt)`;
     } else if (qInfo.lastLiveStatus === "error" && qInfo.lastLiveError) {
-      qText.textContent = `⚠️ Key báo lỗi: ${qInfo.lastLiveError.slice(0, 60)}`;
-    } else if (qInfo.lastCheckedAt > 0 && qInfo.lastLiveStatus === "ok") {
-      qText.textContent = `● Key thật: Sẵn sàng (${qInfo.readyModels}/${qInfo.totalModels} model) • Đã dùng máy này: ${qInfo.usedToday} lượt`;
+      qText.textContent = `⚠️ Lỗi key: ${qInfo.lastLiveError.slice(0, 48)}`;
+    } else if (qInfo.customCap > 0) {
+      qText.textContent = `${pctShow}% còn lại (${qInfo.remaining}/${qInfo.customCap} lượt hôm nay)`;
     } else {
-      qText.textContent = `● Sẵn sàng (${qInfo.readyModels}/${qInfo.totalModels} model) • Đã dùng máy này: ${qInfo.usedToday} lượt (reset 15:00)`;
+      qText.textContent = `${pctShow}% sẵn sàng (${qInfo.readyModels}/${qInfo.totalModels} model • Đã dùng: ${qInfo.usedToday} lượt)`;
     }
   }
 }
