@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.878";
+const APP_FRONTEND_VERSION = "8.6.879";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10484,7 +10484,7 @@ function group_camps_by_post(allCamps, countsByCampId, closedByCampId, ordersByC
   return out;
 }
 
-const FB_STORY_ENG_CACHE_KEY = "applam_fb_story_eng_v2";
+const FB_STORY_ENG_CACHE_KEY = "applam_fb_story_eng_v3";
 let _fb_story_eng_by_sid = null;
 let _fb_story_eng_by_post_id = null;
 let _fb_story_eng_fetched_ms = 0;
@@ -10663,9 +10663,12 @@ async function load_fb_story_engagements_bg(force = false) {
               if (!resp.ok) return;
               const json = await resp.json().catch(() => null);
               if (!json || !json.ok || !json.stories || typeof json.stories !== "object") return;
-              okCount++;
-              _fb_story_eng_act_ts[actId] = Date.now();
-              for (const [sid, pair] of Object.entries(json.stories)) {
+              const storyEntries = Object.entries(json.stories);
+              if (storyEntries.length > 0) {
+                okCount++;
+                _fb_story_eng_act_ts[actId] = Date.now();
+              }
+              for (const [sid, pair] of storyEntries) {
                 if (!Array.isArray(pair)) continue;
                 if (!fetchedStories[sid]) fetchedStories[sid] = [0, 0];
                 fetchedStories[sid][0] += Math.max(0, parseInt(pair[0], 10) || 0);
@@ -12496,7 +12499,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.878";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.879";
   let winSizeMb = "";
   let macSizeMb = "";
 
