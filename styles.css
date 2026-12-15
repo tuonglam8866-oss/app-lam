@@ -8030,12 +8030,14 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .exp-data-card {
-  width: min(560px, calc(100vw - 28px)) !important;
+  width: min(610px, calc(100vw - 28px)) !important;
+  max-width: 610px !important;
 }
 
 .exp-data-badge {
   background: linear-gradient(135deg, #2E6F4E 0%, #1F5239 100%) !important;
   color: #FFFDF9 !important;
+  box-shadow: 0 2px 6px rgba(31, 82, 57, 0.22);
 }
 
 .exp-data-quick-actions {
@@ -8045,33 +8047,43 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .exp-data-mini-link {
-  border: none;
-  background: transparent;
-  padding: 0;
+  border: 1px solid rgba(140, 90, 60, 0.22);
+  background: rgba(255, 253, 249, 0.72);
+  padding: 3px 9px;
+  border-radius: 999px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  color: #7A4B2A;
+  color: #6B4226;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .exp-data-mini-link:hover {
-  text-decoration: underline;
+  background: #FFFDF9;
+  border-color: #8C5A3C;
 }
 
 [data-theme="dark"] .exp-data-mini-link {
   color: #E3B686;
+  background: rgba(42, 31, 24, 0.7);
+  border-color: rgba(160, 120, 90, 0.35);
+}
+
+[data-theme="dark"] .exp-data-mini-link:hover {
+  background: rgba(58, 42, 33, 0.9);
+  border-color: #C79A6D;
 }
 
 .exp-data-mini-sep {
-  color: var(--choco-muted);
-  font-size: 11px;
+  display: none;
 }
 
 .exp-data-tables-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-auto-rows: 1fr;
+  gap: 10px;
 }
 
 @media (max-width: 560px) {
@@ -8082,30 +8094,37 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 
 .exp-data-table-opt {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 9px 10px;
-  border-radius: 12px;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  min-height: 58px;
+  border-radius: 13px;
   border: 1.5px solid var(--border-soft);
-  background: rgba(255, 253, 249, 0.78);
+  background: rgba(255, 253, 249, 0.85);
   cursor: pointer;
   user-select: none;
-  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
 }
 
 .exp-data-table-opt:hover {
   border-color: #9E7353;
+  background: #FFFDF9;
 }
 
 .exp-data-table-opt.is-checked {
   border-color: #2E6F4E;
   background: rgba(46, 111, 78, 0.08);
-  box-shadow: 0 2px 8px rgba(46, 111, 78, 0.09);
+  box-shadow: 0 2px 10px rgba(46, 111, 78, 0.1);
 }
 
 [data-theme="dark"] .exp-data-table-opt {
   background: rgba(42, 31, 24, 0.72);
   border-color: rgba(112, 86, 68, 0.72);
+}
+
+[data-theme="dark"] .exp-data-table-opt:hover {
+  background: rgba(54, 40, 31, 0.85);
+  border-color: #A67E5E;
 }
 
 [data-theme="dark"] .exp-data-table-opt.is-checked {
@@ -8114,9 +8133,9 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 }
 
 .exp-data-chk {
-  margin-top: 2px;
-  width: 15px;
-  height: 15px;
+  margin: 0;
+  width: 16px;
+  height: 16px;
   accent-color: #2E6F4E;
   flex-shrink: 0;
   cursor: pointer;
@@ -8125,15 +8144,15 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .exp-data-opt-body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
 .exp-data-opt-title {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
   color: var(--choco-dark);
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .exp-data-opt-sub {
@@ -8141,15 +8160,18 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   font-weight: 600;
   color: var(--choco-muted);
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .exp-data-status {
-  padding: 8px 11px;
-  border-radius: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
   font-size: 12px;
   font-weight: 700;
   border: 1px solid rgba(138, 102, 74, 0.26);
-  background: rgba(242, 230, 214, 0.55);
+  background: rgba(242, 230, 214, 0.6);
   color: var(--choco-dark);
 }
 
@@ -8165,6 +8187,11 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   color: #B91C1C;
 }
 
+[data-theme="dark"] .exp-data-status {
+  background: rgba(44, 33, 25, 0.8);
+  border-color: rgba(112, 86, 68, 0.6);
+}
+
 [data-theme="dark"] .exp-data-status.is-done {
   color: #4ADE80;
 }
@@ -8173,11 +8200,39 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   color: #FCA5A5;
 }
 
-.exp-data-submit-btn {
-  height: 36px;
+.exp-data-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px 16px;
+  background: linear-gradient(180deg, #FAF1E6 0%, #F4E6D6 100%);
+  border-top: 1px solid #E2D0BC;
+}
+
+[data-theme="dark"] .exp-data-footer {
+  background: linear-gradient(180deg, #2B2018 0%, #231A14 100%);
+  border-top-color: rgba(112, 86, 68, 0.55);
+}
+
+.exp-data-cancel-btn {
+  height: 38px;
   padding: 0 18px;
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 13px;
+  font-weight: 700;
+}
+
+.exp-data-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 800;
 }
 
 /* ==================== MODAL UPDATE TRẠNG THÁI ĐƠN VTP (v8.6.365) ==================== */
