@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.865";
+const APP_FRONTEND_VERSION = "8.6.866";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10360,6 +10360,173 @@ function group_camps_by_post(allCamps, countsByCampId, closedByCampId, ordersByC
   return out;
 }
 
+const FB_STORY_ENG_CACHE_KEY = "applam_fb_story_eng_v1";
+let _fb_story_eng_by_sid = null;
+let _fb_story_eng_by_post_id = null;
+let _fb_story_eng_fetched_ms = 0;
+let _fb_story_eng_promise = null;
+
+function rebuild_fb_story_eng_index(storiesMap) {
+  const bySid = {};
+  const byPostId = {};
+  for (const [sid, pair] of Object.entries(storiesMap || {})) {
+    const cleanSid = String(sid || "").trim();
+    if (!cleanSid || !Array.isArray(pair)) continue;
+    const l = Math.max(0, parseInt(pair[0], 10) || 0);
+    const c = Math.max(0, parseInt(pair[1], 10) || 0);
+    if (!bySid[cleanSid]) bySid[cleanSid] = [0, 0];
+    bySid[cleanSid][0] += l;
+    bySid[cleanSid][1] += c;
+    const parts = cleanSid.split("_");
+    const pid = parts.length >= 2 ? parts[parts.length - 1] : "";
+    if (/^\d{8,}$/.test(pid)) {
+      if (!byPostId[pid]) byPostId[pid] = [0, 0];
+      byPostId[pid][0] += l;
+      byPostId[pid][1] += c;
+    }
+  }
+  _fb_story_eng_by_sid = bySid;
+  _fb_story_eng_by_post_id = byPostId;
+}
+
+function hydrate_fb_story_eng_from_storage() {
+  if (_fb_story_eng_by_sid !== null) return;
+  try {
+    const raw = localStorage.getItem(FB_STORY_ENG_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.stories && Date.now() - (parsed.ts || 0) < 25 * 60 * 1000) {
+        rebuild_fb_story_eng_index(parsed.stories);
+        _fb_story_eng_fetched_ms = Number(parsed.ts || 0) || 0;
+        return;
+      }
+    }
+  } catch (e) {}
+  _fb_story_eng_by_sid = {};
+  _fb_story_eng_by_post_id = {};
+}
+
+function resolve_post_story_engagement(postGrp) {
+  hydrate_fb_story_eng_from_storage();
+  const baseLikes = Number(postGrp && postGrp.likes) || 0;
+  const baseCmts = Number(postGrp && postGrp.comments) || 0;
+  let hasEng = Boolean(postGrp && postGrp.hasEngagement);
+
+  const gKey = String((postGrp && postGrp.groupKey) || "").trim();
+  const sidFromKey = gKey.startsWith("fbpost:") ? gKey.slice(7) : "";
+  const pidFromKey = sidFromKey.includes("_") ? sidFromKey.split("_").pop() : "";
+
+  let storyRec = null;
+  if (sidFromKey && _fb_story_eng_by_sid && _fb_story_eng_by_sid[sidFromKey]) {
+    storyRec = _fb_story_eng_by_sid[sidFromKey];
+  } else if (pidFromKey && _fb_story_eng_by_post_id && _fb_story_eng_by_post_id[pidFromKey]) {
+    storyRec = _fb_story_eng_by_post_id[pidFromKey];
+  }
+
+  if (storyRec) {
+    hasEng = true;
+    return {
+      hasEng: true,
+      likes: Math.max(baseLikes, storyRec[0] || 0),
+      comments: Math.max(baseCmts, storyRec[1] || 0),
+    };
+  }
+  return { hasEng, likes: baseLikes, comments: baseCmts };
+}
+
+function apply_fb_story_eng_to_dom() {
+  const cards = document.querySelectorAll("#listTopCamp .top-camp-card[data-post-group-key]");
+  cards.forEach((card) => {
+    const gKey = card.getAttribute("data-post-group-key") || "";
+    const baseLikes = parseInt(card.getAttribute("data-base-likes") || "0", 10) || 0;
+    const baseCmts = parseInt(card.getAttribute("data-base-cmts") || "0", 10) || 0;
+    const baseHas = card.getAttribute("data-base-has-eng") === "1";
+    const res = resolve_post_story_engagement({
+      groupKey: gKey,
+      likes: baseLikes,
+      comments: baseCmts,
+      hasEngagement: baseHas,
+    });
+    if (!res.hasEng) return;
+    const likeEl = card.querySelector(".js-post-like-val");
+    const cmtEl = card.querySelector(".js-post-cmt-val");
+    if (likeEl) likeEl.textContent = format_compact_eng_count(res.likes);
+    if (cmtEl) cmtEl.textContent = format_compact_eng_count(res.comments);
+    const tip = `Tổng tất cả Camp (đang bật & đã tắt): ${Number(res.likes || 0).toLocaleString("vi-VN")} lượt thích • ${Number(res.comments || 0).toLocaleString("vi-VN")} bình luận`;
+    card.querySelectorAll(".top-post-eng-pill").forEach((p) => {
+      p.title = tip;
+    });
+  });
+}
+
+async function load_fb_story_engagements_bg(force = false) {
+  hydrate_fb_story_eng_from_storage();
+  if (!force && _fb_story_eng_fetched_ms > 0 && Date.now() - _fb_story_eng_fetched_ms < 15 * 60 * 1000) {
+    return;
+  }
+  if (_fb_story_eng_promise && !force) return _fb_story_eng_promise;
+
+  const uniqueActs = [];
+  const seen = new Set();
+  for (const m of LIST_MKT_FB) {
+    if (m && m.id && !seen.has(m.id)) {
+      seen.add(m.id);
+      uniqueActs.push(m.id);
+    }
+  }
+  if (uniqueActs.length === 0) return;
+
+  _fb_story_eng_promise = (async () => {
+    try {
+      const mergedStories = {};
+      let okCount = 0;
+      await Promise.all(
+        uniqueActs.map(async (actId) => {
+          const url = typeof build_apps_script_url === "function"
+            ? build_apps_script_url(`fb_story_eng=${encodeURIComponent(actId)}${force ? "&nocache=1" : ""}`)
+            : "";
+          if (!url) return;
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 32000) : null;
+          try {
+            const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+            if (timer) clearTimeout(timer);
+            if (!resp.ok) return;
+            const json = await resp.json().catch(() => null);
+            if (!json || !json.ok || !json.stories || typeof json.stories !== "object") return;
+            okCount++;
+            for (const [sid, pair] of Object.entries(json.stories)) {
+              if (!Array.isArray(pair)) continue;
+              if (!mergedStories[sid]) mergedStories[sid] = [0, 0];
+              mergedStories[sid][0] += Math.max(0, parseInt(pair[0], 10) || 0);
+              mergedStories[sid][1] += Math.max(0, parseInt(pair[1], 10) || 0);
+            }
+            // Progressive update as each account finishes
+            rebuild_fb_story_eng_index(mergedStories);
+            apply_fb_story_eng_to_dom();
+          } catch (e) {
+            if (timer) clearTimeout(timer);
+          }
+        })
+      );
+      if (okCount > 0) {
+        _fb_story_eng_fetched_ms = Date.now();
+        rebuild_fb_story_eng_index(mergedStories);
+        try {
+          localStorage.setItem(
+            FB_STORY_ENG_CACHE_KEY,
+            JSON.stringify({ ts: _fb_story_eng_fetched_ms, stories: mergedStories })
+          );
+        } catch (e) {}
+        apply_fb_story_eng_to_dom();
+      }
+    } finally {
+      _fb_story_eng_promise = null;
+    }
+  })();
+  return _fb_story_eng_promise;
+}
+
 function create_top_camp_card(rank, postGrp, maxCount) {
   const dict = t();
   const { cls, pillCls, icon, color, barColor } = get_rank_style(rank);
@@ -10376,6 +10543,12 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   const ownerMktTitle = mkts.join(", ");
   const spCode = String(postGrp.sp || "").trim();
   const campCount = Number(postGrp.campCount || 1) || 1;
+  const engResolved = resolve_post_story_engagement(postGrp);
+  const likesStr = engResolved.hasEng ? format_compact_eng_count(engResolved.likes) : "--";
+  const cmtsStr = engResolved.hasEng ? format_compact_eng_count(engResolved.comments) : "--";
+  const engTip = engResolved.hasEng
+    ? `Tổng tất cả Camp (đang bật & đã tắt): ${Number(engResolved.likes || 0).toLocaleString("vi-VN")} lượt thích • ${Number(engResolved.comments || 0).toLocaleString("vi-VN")} bình luận`
+    : "Cập nhật Apps Script bản v8.6.866 để tổng hợp Like & Comment từ cả các Camp đã tắt";
 
   const mktTitlePart =
     mkts.length > 0
@@ -10390,9 +10563,18 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   card.className = `cozy-card ${cls} camp-primary-card top-camp-card`;
   card.style.setProperty("--card-index", String(rank));
   card.style.cursor = "pointer";
+  card.setAttribute("data-post-group-key", gKey);
+  card.setAttribute("data-base-likes", String(Number(postGrp.likes) || 0));
+  card.setAttribute("data-base-cmts", String(Number(postGrp.comments) || 0));
+  card.setAttribute("data-base-has-eng", postGrp.hasEngagement ? "1" : "0");
   card.title = `${postTitleText}${campCount > 1 ? ` (${campCount} Camp dùng chung bài viết)` : ""} — Bấm để mở bài viết Facebook trên Chrome`;
 
+  const fbLikeSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8.864.046C7.908-.193 7.02.53 6.956 1.466c-.072 1.051-.23 2.016-.428 2.59-.125.36-.479 1.013-1.04 1.639-.557.623-1.282 1.178-2.131 1.41C2.685 7.288 2 7.87 2 8.72v4.001c0 .845.682 1.464 1.448 1.545 1.07.114 1.564.415 2.068.723l.048.03c.272.165.578.348.97.484.397.136.861.217 1.466.217h3.5c.937 0 1.599-.477 1.934-1.064a1.86 1.86 0 0 0 .254-.912c0-.152-.023-.312-.077-.464.201-.263.38-.578.488-.901.11-.33.172-.762.004-1.149.069-.13.12-.269.159-.403.077-.27.113-.568.113-.857 0-.288-.036-.585-.113-.856a2.144 2.144 0 0 0-.138-.362 1.9 1.9 0 0 0 .234-1.734c-.206-.592-.682-1.1-1.2-1.272-.847-.282-1.803-.276-2.516-.211a9.84 9.84 0 0 0-.443.05 9.365 9.365 0 0 0-.062-4.509A1.38 1.38 0 0 0 9.125.111L8.864.046z"/></svg>`;
+  const fbCmtSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8 1.5C4.134 1.5 1 4.186 1 7.5c0 1.535.676 2.936 1.787 3.997-.116.957-.53 1.882-1.05 2.528a.35.35 0 0 0 .272.57c1.276-.02 2.473-.473 3.383-1.07.82.226 1.703.35 2.608.35 3.866 0 7-2.686 7-6s-3.134-6.375-7-6.375z"/></svg>`;
+
   const badgesHtml = [
+    `<span class="top-post-eng-pill is-like" title="${escape_html(engTip)}">${fbLikeSvg}<span class="js-post-like-val">${escape_html(likesStr)}</span></span>`,
+    `<span class="top-post-eng-pill is-cmt" title="${escape_html(engTip)}">${fbCmtSvg}<span class="js-post-cmt-val">${escape_html(cmtsStr)}</span></span>`,
     `<button type="button" class="top-post-camp-count-btn" title="${escape_html(`Bấm để xem ${campCount} Camp dùng bài viết này:\n${postGrp.campNames.join("\n")}`)}">${campCount} Camp</button>`,
     gKey ? `<button type="button" class="top-camp-orders-btn" data-view-camp-id="${escape_html(gKey)}" title="Xem danh sách khách hàng mua từ bài viết này (${campCount} Camp)">Xem đơn</button>` : "",
     (postUrl || primaryCid) ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(primaryCid)}" title="Mở bài viết Facebook trên Chrome">Mở bài viết</button>` : "",
@@ -10585,6 +10767,9 @@ function render_top_10_camps_panel(start_str, end_str) {
   }
   const frameEl = document.getElementById("frameTopCamp");
   if (frameEl) frameEl.classList.toggle("is-scrolled", listEl.scrollTop > 4);
+  if (top20.length > 0 && typeof load_fb_story_engagements_bg === "function") {
+    load_fb_story_engagements_bg(false).catch(() => {});
+  }
 }
 
 // ==============================================================
@@ -10774,6 +10959,9 @@ async function tai_va_cap_nhat_theo_ngay(
 
     if (!canReuseSheets) {
       fb_range_cache.clear();
+    }
+    if (bypassServerCache) {
+      _fb_story_eng_fetched_ms = 0;
     }
 
     if (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) {
@@ -12079,7 +12267,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.865";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.866";
   let winSizeMb = "";
   let macSizeMb = "";
 
