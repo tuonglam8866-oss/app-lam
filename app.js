@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.837";
+const APP_FRONTEND_VERSION = "8.6.838";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11406,7 +11406,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.837";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.838";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15082,14 +15082,17 @@ function ap_dung_khoang_ngay_xuat_ship(st, en) {
 }
 
 function get_exp_ship_base_orders_by_date() {
-  const odModal = document.getElementById("orderDetailModal");
-  const isOdOpen = Boolean(odModal && !odModal.classList.contains("hidden"));
-  let source = isOdOpen && Array.isArray(current_od_filtered_list) && current_od_filtered_list.length > 0
-    ? current_od_filtered_list
-    : (typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function" ? lay_tat_ca_don_hang_tu_bang_a_den_p(false) : []);
+  const fullOrders =
+    typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function" ? lay_tat_ca_don_hang_tu_bang_a_den_p(false) : [];
+  const source =
+    fullOrders.length > 0
+      ? fullOrders
+      : Array.isArray(current_od_filtered_list)
+      ? current_od_filtered_list
+      : [];
   if (!exp_ship_date_start || !exp_ship_date_end) return source;
   const patternsArr = tao_cac_dang_ngay_khop(exp_ship_date_start, exp_ship_date_end);
-  return source.filter((o) => khop_ngay_chinh_xac(String(o.thoi_gian || "").trim(), patternsArr));
+  return source.filter((o) => khop_ngay_chinh_xac(String(o.thoi_gian || o.ngay_only || "").trim(), patternsArr));
 }
 
 function render_exp_ship_tag_chips() {
@@ -19856,6 +19859,90 @@ function render_ship_ward_choice() {
   return "";
 }
 
+function get_exp_ship_carrier_code_by_tag(tagNorm) {
+  if (tagNorm === "LEN APP VTP" || tagNorm === "LEN APPVTP") return "vtp";
+  if (tagNorm === "LEN APP JT" || tagNorm === "LEN APPJT") return "jt";
+  if (tagNorm === "KHACH MUA VP" || tagNorm === "KHACH MUA HN") return "hnvp";
+  return "";
+}
+
+function is_exp_ship_conflicting_continuation_tag(tagNorm) {
+  if (!tagNorm || tagNorm === "(CHUA CO TAG)") return false;
+  if (get_exp_ship_carrier_code_by_tag(tagNorm)) return false;
+  return (
+    tagNorm.includes("HUY") ||
+    tagNorm.includes("HOAN") ||
+    tagNorm.includes("GIAO THANH CONG") ||
+    tagNorm.includes("GIAO 1 PHAN") ||
+    tagNorm.includes("TACH") ||
+    tagNorm.includes("DOI HANG") ||
+    tagNorm.includes("DEN BU") ||
+    tagNorm.includes("KHONG GUI") ||
+    tagNorm.includes("DA LEN DON") ||
+    tagNorm.includes("DANG GIAO") ||
+    tagNorm.includes("DA GUI")
+  );
+}
+
+function collect_exp_ship_carrier_buckets(baseOrders) {
+  const vtpOrders = [];
+  const jtOrders = [];
+  const hnvpOrders = [];
+  const list = Array.isArray(baseOrders) ? baseOrders : [];
+
+  const groupBuckets = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    const tagNorm = bo_dau_tieng_viet(get_exp_ship_order_tag(o) || "")
+      .toUpperCase()
+      .replace(/\s+/g, " ")
+      .trim();
+    const explicitCarrier = get_exp_ship_carrier_code_by_tag(tagNorm);
+    const ownMvd = String((o && o.ma_van_don) || "").trim();
+    const parentMvd = String((o && o.parent_ma_van_don) || "").trim();
+    const effMvd = ownMvd && ownMvd !== "-" && ownMvd !== "—" ? ownMvd : parentMvd;
+    const hasExistingMvd = Boolean(effMvd && effMvd !== "-" && effMvd !== "—");
+    const isContRow = Boolean(
+      o &&
+        !String(o.ho_ten || "").trim() &&
+        !String(o.sdt || "").trim() &&
+        !String(o.dia_chi || "").trim() &&
+        o.group_id
+    );
+    const grpKey = o && o.group_id ? `G:${o.group_id}` : `R:${(o && o.row_num) || i}`;
+    let grp = groupBuckets.get(grpKey);
+    if (!grp) {
+      grp = { entries: [], carriers: new Set() };
+      groupBuckets.set(grpKey, grp);
+    }
+    grp.entries.push({ o, tagNorm, explicitCarrier, hasExistingMvd, isContRow });
+    if (explicitCarrier && !hasExistingMvd) {
+      grp.carriers.add(explicitCarrier);
+    }
+  }
+
+  for (const grp of groupBuckets.values()) {
+    const singleGroupCarrier = grp.carriers.size === 1 ? Array.from(grp.carriers)[0] : "";
+    for (const ent of grp.entries) {
+      let targetCarrier = ent.explicitCarrier;
+      if (
+        !targetCarrier &&
+        singleGroupCarrier &&
+        !ent.hasExistingMvd &&
+        ent.isContRow &&
+        !is_exp_ship_conflicting_continuation_tag(ent.tagNorm)
+      ) {
+        targetCarrier = singleGroupCarrier;
+      }
+      if (targetCarrier === "vtp") vtpOrders.push(ent.o);
+      else if (targetCarrier === "jt") jtOrders.push(ent.o);
+      else if (targetCarrier === "hnvp") hnvpOrders.push(ent.o);
+    }
+  }
+
+  return { vtpOrders, jtOrders, hnvpOrders };
+}
+
 function refresh_export_ship_preview() {
   const weightGram = Number(document.getElementById("expShipWeight")?.value || 1000) || 1000;
   const vtpService = document.getElementById("expShipVtpService")?.value || VTP_SERVICE_NORMALIZE_MAP.VSL1;
@@ -19868,22 +19955,7 @@ function refresh_export_ship_preview() {
   const vtpXmg = vtpXmgEl ? Boolean(vtpXmgEl.checked) : false;
 
   const baseOrders = get_exp_ship_base_orders_by_date();
-  const vtpOrders = [];
-  const jtOrders = [];
-  const hnvpOrders = [];
-  for (const o of baseOrders) {
-    const tagNorm = bo_dau_tieng_viet(get_exp_ship_order_tag(o) || "")
-      .toUpperCase()
-      .replace(/\s+/g, " ")
-      .trim();
-    if (tagNorm === "LEN APP VTP" || tagNorm === "LEN APPVTP") {
-      vtpOrders.push(o);
-    } else if (tagNorm === "LEN APP JT" || tagNorm === "LEN APPJT") {
-      jtOrders.push(o);
-    } else if (tagNorm === "KHACH MUA VP" || tagNorm === "KHACH MUA HN") {
-      hnvpOrders.push(o);
-    }
-  }
+  const { vtpOrders, jtOrders, hnvpOrders } = collect_exp_ship_carrier_buckets(baseOrders);
 
   const isJt = _exp_ship_carrier === "jt";
   const isHnvp = _exp_ship_carrier === "hnvp";
@@ -19897,9 +19969,20 @@ function refresh_export_ship_preview() {
   render_exp_ship_sale_chips(saleSummary);
 
   const hasSaleFilter = exp_ship_sale_keys.size > 0;
-  const filteredCarrierOrders = hasSaleFilter
-    ? carrierOrders.filter((o) => exp_ship_sale_keys.has(get_exp_ship_order_sale_info(o).key))
-    : carrierOrders;
+  let filteredCarrierOrders = carrierOrders;
+  if (hasSaleFilter) {
+    const matchingGroupIds = new Set();
+    for (const o of carrierOrders) {
+      if (o && o.group_id && exp_ship_sale_keys.has(get_exp_ship_order_sale_info(o).key)) {
+        matchingGroupIds.add(o.group_id);
+      }
+    }
+    filteredCarrierOrders = carrierOrders.filter(
+      (o) =>
+        exp_ship_sale_keys.has(get_exp_ship_order_sale_info(o).key) ||
+        (o && o.group_id && matchingGroupIds.has(o.group_id))
+    );
+  }
 
   const prepCur = isHnvp
     ? prepare_hnvp_export_rows(filteredCarrierOrders, { onlyNoMvd })
@@ -21350,6 +21433,37 @@ function init_export_ship_modal() {
     );
   }
 
+  function format_jnt_goods_name(r, maxLen = 240) {
+    const items = r && Array.isArray(r.listItems) ? r.listItems : [];
+    if (items.length === 0) {
+      return String((r && r.itemName) || "GIÀY").slice(0, maxLen) || "GIÀY";
+    }
+    const ordered = [];
+    const counts = new Map();
+    for (const it of items) {
+      const name = String((it && it.PRODUCT_NAME) || "").trim();
+      if (!name) continue;
+      const q = Math.max(1, Math.round(Number(it.PRODUCT_QUANTITY) || 1));
+      if (!counts.has(name)) {
+        ordered.push(name);
+        counts.set(name, q);
+      } else {
+        counts.set(name, counts.get(name) + q);
+      }
+    }
+    if (ordered.length === 0) {
+      return String((r && r.itemName) || "GIÀY").slice(0, maxLen) || "GIÀY";
+    }
+    const formatted = ordered
+      .map((name) => {
+        const q = counts.get(name) || 1;
+        return q > 1 ? `${q}x ${name}` : name;
+      })
+      .join(", ");
+    if (formatted.length <= maxLen) return formatted;
+    return formatted.slice(0, Math.max(1, maxLen - 3)).trimEnd() + "...";
+  }
+
   async function push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList) {
     if (!Array.isArray(jtRows) || jtRows.length === 0) return;
     const hasToken = await ensure_jnt_token_interactive();
@@ -21401,7 +21515,7 @@ function init_export_ship_modal() {
       }
       const weightKgNum = Math.max(0.1, Math.round(((Number(r.weightGram) || (2000 * (Number(r.qty) || 1))) / 1000) * 100) / 100);
       const weightKg = String(weightKgNum);
-      const itemNameStr = String(r.itemName || "GIÀY").slice(0, 240);
+      const itemNameStr = format_jnt_goods_name(r, 240);
       const codNum = Math.max(0, Math.round(Number(r.cod) || 0));
       const codStr = String(codNum);
 
@@ -21734,7 +21848,7 @@ function init_export_ship_modal() {
         }
         const weightKgNum = Math.max(0.1, Math.round(((Number(r.weightGram) || (2000 * (Number(r.qty) || 1))) / 1000) * 100) / 100);
         const weightKg = String(weightKgNum);
-        const itemNameStr = String(r.itemName || "GIÀY").slice(0, 240);
+        const itemNameStr = format_jnt_goods_name(r, 240);
         const codNum = Math.max(0, Math.round(Number(r.cod) || 0));
         const codStr = String(codNum);
 

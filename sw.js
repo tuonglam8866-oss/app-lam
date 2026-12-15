@@ -1,4 +1,4 @@
-const SW_CACHE_NAME = "applam-pwa-v8.6.837";
+const SW_CACHE_NAME = "applam-pwa-v8.6.838";
 const CORE_ASSETS = [
   "./",
   "./index.html",
