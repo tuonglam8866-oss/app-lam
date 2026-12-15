@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.855";
+const APP_FRONTEND_VERSION = "8.6.856";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11804,7 +11804,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.855";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.856";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26111,7 +26111,7 @@ function close_export_data_modal() {
 
 async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProgress) {
   const needFb = selectedKeys.some((k) => k === "summary" || k === "mkt" || k === "camp" || k === "sp");
-  const needTongDon = selectedKeys.some((k) => k === "summary" || k === "camp" || k === "sp");
+  const needTongDon = selectedKeys.some((k) => k === "summary" || k === "camp" || k === "sp" || k === "closing" || k === "call_time");
   const dateLabel =
     startYmd === endYmd
       ? format_date_vn_display(startYmd)
@@ -26184,13 +26184,17 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
     const hoanDenom = (retStats.total_valid || 0) + tongHoan;
     const hoanPct = hoanDenom > 0 ? tongHoan / hoanDenom : 0;
     const chotPct = crData && crData.tong_dem > 0 ? crData.tong_chot / crData.tong_dem : 0;
+    const bc = (retStats && retStats.by_carrier) || {};
+    const jnt = bc.jnt || { valid: 0, hoan: 0 };
+    const vtp = bc.vtp || { valid: 0, hoan: 0 };
+    const callAvgStr = crData && (crData.so_don_da_goi || 0) > 0 ? format_call_duration(crData.avg_call_sec || 0) : "--";
 
     sheets.push({
       name: "TongQuan",
       title: `TỔNG QUAN CÔNG TY (${dateLabel})`,
       headers: ["Chỉ số", "Giá trị"],
       colTypes: ["text", "text"],
-      colWidths: [28, 24],
+      colWidths: [28, 30],
       rows: [
         ["Khoảng thời gian", dateLabel],
         ["Tổng số đơn tính DS", tongDon],
@@ -26200,7 +26204,9 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
         ["Tỉ lệ CP / DS", `${(cpDs * 100).toFixed(1)}%`],
         ["Lợi nhuận (DS - CP)", format_tien_vnd(loiNhuan)],
         ["Tỉ lệ chốt Landing", crData && crData.tong_dem > 0 ? `${(chotPct * 100).toFixed(1)}% (${crData.tong_chot}/${crData.tong_dem})` : "0%"],
+        ["Thời gian gọi TB", `${callAvgStr}${crData && (crData.so_don_da_goi || 0) > 0 ? ` (${crData.so_don_da_goi} đơn)` : ""}`],
         ["Đơn hoàn / Tỉ lệ hoàn", `${tongHoan} đơn (${(hoanPct * 100).toFixed(1)}%)`],
+        ["Tỉ lệ hoàn J&T / VTP", `J&T ${format_carrier_return_pct(jnt.hoan, jnt.valid)} • VTP ${format_carrier_return_pct(vtp.hoan, vtp.valid)}`],
       ],
     });
   }
@@ -26452,6 +26458,122 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
     });
   }
 
+  // 7. Tỉ lệ hoàn ĐVVC (J&T & VTP)
+  if (selectedKeys.includes("dvvc")) {
+    const bc = (retStats && retStats.by_carrier) || {};
+    const jnt = bc.jnt || { valid: 0, hoan: 0, total_all: 0 };
+    const vtp = bc.vtp || { valid: 0, hoan: 0, total_all: 0 };
+    const jntShipped = (jnt.total_all || 0) + (jnt.hoan || 0);
+    const vtpShipped = (vtp.total_all || 0) + (vtp.hoan || 0);
+    const sumShipped = jntShipped + vtpShipped;
+    const jntDenom = (jnt.valid || 0) + (jnt.hoan || 0);
+    const vtpDenom = (vtp.valid || 0) + (vtp.hoan || 0);
+    const sumValid = (jnt.valid || 0) + (vtp.valid || 0);
+    const sumHoan = (jnt.hoan || 0) + (vtp.hoan || 0);
+    const sumDenom = sumValid + sumHoan;
+
+    sheets.push({
+      name: "TiLeHoanDVVC",
+      title: `TỈ LỆ HOÀN ĐƠN VỊ VẬN CHUYỂN (${dateLabel})`,
+      headers: ["Đơn vị vận chuyển", "Tổng đơn gửi", "Đã giao", "Đơn hoàn", "Tỉ lệ hoàn", "Tỉ trọng"],
+      colTypes: ["text", "num", "num", "num", "pct", "pct"],
+      colWidths: [22, 16, 14, 14, 14, 14],
+      rows: [
+        [
+          "J&T Express",
+          jntShipped,
+          jnt.valid || 0,
+          jnt.hoan || 0,
+          jntDenom > 0 ? (jnt.hoan || 0) / jntDenom : 0,
+          sumShipped > 0 ? jntShipped / sumShipped : 0,
+        ],
+        [
+          "Viettel Post",
+          vtpShipped,
+          vtp.valid || 0,
+          vtp.hoan || 0,
+          vtpDenom > 0 ? (vtp.hoan || 0) / vtpDenom : 0,
+          sumShipped > 0 ? vtpShipped / sumShipped : 0,
+        ],
+      ],
+      totalRow: [
+        "TỔNG ĐVVC",
+        sumShipped,
+        sumValid,
+        sumHoan,
+        sumDenom > 0 ? sumHoan / sumDenom : 0,
+        sumShipped > 0 ? 1 : 0,
+      ],
+    });
+  }
+
+  // 8. Tỉ lệ chốt Landing
+  if (selectedKeys.includes("closing")) {
+    const cr = crData || { tong_chot: 0, tong_dem: 0, tong_chua_chot: 0, by_mkt: {} };
+    const mktSet = new Set(LIST_MKT_FB.map((m) => m.ten));
+    Object.keys(cr.by_mkt || {}).forEach((k) => mktSet.add(k));
+    const list = Array.from(mktSet)
+      .filter((m) => m !== "KHÁC" || ((cr.by_mkt && cr.by_mkt[m] && cr.by_mkt[m].dem) || 0) > 0)
+      .map((m) => {
+        const chot = (cr.by_mkt && cr.by_mkt[m] && cr.by_mkt[m].chot) || 0;
+        const dem = (cr.by_mkt && cr.by_mkt[m] && cr.by_mkt[m].dem) || 0;
+        const chuaChot = Math.max(0, dem - chot);
+        return { mkt: m, chot, dem, chuaChot, pct: dem > 0 ? chot / dem : 0 };
+      })
+      .sort((a, b) => {
+        if (Math.abs(b.pct - a.pct) > 0.0001) return b.pct - a.pct;
+        return b.chot - a.chot || b.dem - a.dem || a.mkt.localeCompare(b.mkt);
+      });
+
+    const rows = list.map((it, i) => [i + 1, it.mkt, it.chot, it.dem, it.chuaChot, it.pct]);
+    sheets.push({
+      name: "TiLeChotLanding",
+      title: `TỈ LỆ CHỐT LANDING PAGE (${dateLabel})`,
+      headers: ["Hạng", "MKT", "Đã chốt", "Tổng số", "Chưa chốt", "Tỉ lệ chốt"],
+      colTypes: ["center", "text", "num", "num", "num", "pct"],
+      colWidths: [10, 18, 14, 14, 14, 15],
+      rows,
+      totalRow: [
+        "",
+        "TỔNG CỘNG",
+        cr.tong_chot || 0,
+        cr.tong_dem || 0,
+        cr.tong_chua_chot || 0,
+        (cr.tong_dem || 0) > 0 ? (cr.tong_chot || 0) / cr.tong_dem : 0,
+      ],
+    });
+  }
+
+  // 9. Thời gian gọi TB
+  if (selectedKeys.includes("call_time")) {
+    const cr = crData || {};
+    const hcCount = cr.so_don_da_goi_hc || 0;
+    const hcSec = Math.round(cr.avg_call_hc_sec || 0);
+    const toiCount = cr.so_don_da_goi_toi || 0;
+    const toiSec = Math.round(cr.avg_call_toi_sec || 0);
+    const sumCount = cr.so_don_da_goi || 0;
+    const sumSec = Math.round(cr.avg_call_sec || 0);
+
+    sheets.push({
+      name: "ThoiGianGoiTB",
+      title: `THỜI GIAN GỌI TRUNG BÌNH (${dateLabel})`,
+      headers: ["Ca làm việc", "Khung giờ", "Số đơn đã gọi", "Thời gian gọi TB", "Số giây TB"],
+      colTypes: ["text", "center", "num", "center", "num"],
+      colWidths: [20, 18, 18, 20, 14],
+      rows: [
+        ["Ca hành chính", "09:00 - 17:30", hcCount, hcCount > 0 ? format_call_duration(hcSec) : "--", hcSec],
+        ["Ca tối", "17:30 - 22:00", toiCount, toiCount > 0 ? format_call_duration(toiSec) : "--", toiSec],
+      ],
+      totalRow: [
+        "TỔNG CỘNG",
+        "Trừ giờ nghỉ",
+        sumCount,
+        sumCount > 0 ? format_call_duration(sumSec) : "--",
+        sumSec,
+      ],
+    });
+  }
+
   return sheets;
 }
 
@@ -26481,6 +26603,8 @@ function init_export_data_modal() {
     });
     const cntEl = document.getElementById("expDataSelectedCount");
     if (cntEl) cntEl.textContent = String(cnt);
+    const totalEl = document.getElementById("expDataTotalCount");
+    if (totalEl) totalEl.textContent = String(chks.length);
     const submitBtn = document.getElementById("btnDoExportDataXlsx");
     if (submitBtn && !_exp_data_busy) {
       submitBtn.disabled = cnt === 0;

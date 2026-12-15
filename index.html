@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.855" />
+  <link rel="stylesheet" href="styles.css?v=8.6.856" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -538,7 +538,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.855</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.856</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -979,7 +979,7 @@
     </div>
   </div>
 
-  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.855) -->
+  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.856) -->
   <div id="exportDataModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất dữ liệu Excel">
     <div class="export-cp-card exp-data-card" id="exportDataCard">
       <div class="export-cp-header">
@@ -1020,7 +1020,7 @@
 
         <div class="export-cp-panel">
           <div class="export-cp-panel-top">
-            <span class="export-cp-section-label">Chọn các bảng muốn xuất (<span id="expDataSelectedCount">5</span>/6)</span>
+            <span class="export-cp-section-label">Chọn các bảng muốn xuất (<span id="expDataSelectedCount">8</span>/<span id="expDataTotalCount">9</span>)</span>
             <div class="exp-data-quick-actions">
               <button type="button" id="btnExpDataSelectAll" class="exp-data-mini-link">Chọn tất cả</button>
               <span class="exp-data-mini-sep">•</span>
@@ -1061,6 +1061,27 @@
               <span class="exp-data-opt-body">
                 <span class="exp-data-opt-title">Top Sản phẩm</span>
                 <span class="exp-data-opt-sub">Đơn, DS, CP, chốt theo từng mã</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="dvvc" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Tỉ lệ hoàn ĐVVC</span>
+                <span class="exp-data-opt-sub">J&amp;T &amp; VTP: tỉ lệ hoàn, tỉ trọng</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="closing" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Tỉ lệ chốt Landing</span>
+                <span class="exp-data-opt-sub">Theo từng MKT: chốt, tổng, %</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="call_time" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Thời gian gọi TB</span>
+                <span class="exp-data-opt-sub">Ca hành chính, ca tối &amp; tổng</span>
               </span>
             </label>
             <label class="exp-data-table-opt">
@@ -1490,7 +1511,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.855</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.856</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1703,6 +1724,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.855" defer></script>
+  <script src="app.js?v=8.6.856" defer></script>
 </body>
 </html>
