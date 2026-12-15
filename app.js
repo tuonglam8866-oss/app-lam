@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.838";
+const APP_FRONTEND_VERSION = "8.6.839";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3368,6 +3368,14 @@ function resolve_row_mkt_for_dashboard(r, fallbackSdt, fallbackAddr, rowNum) {
   return mkt_norm;
 }
 
+function chuan_hoa_ten_sale_dashboard(raw) {
+  const s = String(raw || "").replace(/\s+/g, " ").trim().toLocaleUpperCase("vi");
+  if (!s) return "";
+  const noDau = bo_dau_tieng_viet(s).toUpperCase();
+  if (noDau === "SALE" || noDau === "NHAN VIEN SALE" || noDau === "NV SALE" || noDau === "NGUOI CHOT") return "";
+  return s;
+}
+
 function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   const patternsArr = tao_cac_dang_ngay_khop(start_str, end_str);
 
@@ -3377,6 +3385,10 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   const stats_sp_dt = {};
   const stats_mkt_sp_don = {};
   const stats_mkt_sp_dt = {};
+  const stats_sale_don = {};
+  const stats_sale_dt = {};
+  const stats_sale_giao = {};
+  const stats_sale_hoan = {};
   const retStats = {
     total_valid: 0,
     total_hoan: 0,
@@ -3390,6 +3402,7 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   let lastCustDate = "";
   let lastCustCodThu = null;
   let lastCustCkFull = false;
+  let lastCustSale = "";
   const codThuColIdx = get_sheet_cod_thu_col_idx();
 
   for (let i = 0; i < data_hien_tai.length; i++) {
@@ -3400,6 +3413,7 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
       const sdtCell = String(r[3] || "").trim();
       const addrCell = String(r[4] || "").trim();
       const hoTenCell = String(r[2] || "").trim();
+      const saleCell = r.length > 11 ? chuan_hoa_ten_sale_dashboard(r[11]) : "";
       const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
       const rowCkFull = la_dong_sheet_ck_full(r);
       if (sdtCell || addrCell || hoTenCell) {
@@ -3408,6 +3422,7 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
         lastCustDate = dateOnly;
         lastCustCodThu = rowCodVal;
         lastCustCkFull = rowCkFull;
+        lastCustSale = saleCell;
       }
 
       const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
@@ -3421,6 +3436,30 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
         const isValid = !lowCodExcluded && isStatusValid;
         const isHoan = !isStatusValid && la_don_hoan(r[13]);
         if (isValid || isHoan) {
+          const raw_sp_text_sale = r.length > 5 ? String(r[5] || "").trim() : "";
+          let ten_mau_sale = "";
+          if (
+            raw_sp_text_sale &&
+            !["DÒNG SP", "TÊN SP", "SẢN PHẨM", "MÃ SP", "MÃ"].includes(
+              raw_sp_text_sale.toUpperCase()
+            )
+          ) {
+            ten_mau_sale = trich_xuat_ten_mau_thong_minh(raw_sp_text_sale);
+          }
+          const effSale = saleCell || (sameDateCtx ? lastCustSale : "");
+          if (effSale && ten_mau_sale) {
+            if (isValid) {
+              const gia_ban_sale = r.length > 8 ? parse_gia_tien(r[8]) : 0;
+              stats_sale_don[effSale] = (stats_sale_don[effSale] || 0) + 1;
+              stats_sale_dt[effSale] = (stats_sale_dt[effSale] || 0.0) + gia_ban_sale;
+              if (la_don_da_giao_khach(r[13])) {
+                stats_sale_giao[effSale] = (stats_sale_giao[effSale] || 0) + 1;
+              }
+            } else {
+              stats_sale_hoan[effSale] = (stats_sale_hoan[effSale] || 0) + 1;
+            }
+          }
+
           const fallbackSdt = !sdtCell && sameDateCtx ? lastCustSdt : "";
           const fallbackAddr = !addrCell && sameDateCtx ? lastCustAddr : "";
           const mkt_norm = resolve_row_mkt_for_dashboard(r, fallbackSdt, fallbackAddr, i + 1);
@@ -3500,6 +3539,10 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
     stats_sp_dt,
     stats_mkt_sp_don,
     stats_mkt_sp_dt,
+    stats_sale_don,
+    stats_sale_dt,
+    stats_sale_giao,
+    stats_sale_hoan,
   };
 }
 
@@ -3694,7 +3737,7 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
 }
 
 // Lấy danh sách các đơn hàng thực tế đã được đếm (khớp ngày, MKT, SP và trạng thái hợp lệ)
-function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOverride = "", onlyReturned = false) {
+function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOverride = "", onlyReturned = false, ten_sale = null) {
   if (!Array.isArray(data_hien_tai) || data_hien_tai.length === 0) return [];
   const start_str = startOverride || current_start_date || "";
   const end_str = endOverride || current_end_date || "";
@@ -3706,7 +3749,9 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
   let lastCustDate = "";
   let lastCustCodThu = null;
   let lastCustCkFull = false;
+  let lastCustSale = "";
   const codThuColIdx = get_sheet_cod_thu_col_idx();
+  const targetSaleNorm = ten_sale ? bo_dau_tieng_viet(chuan_hoa_ten_sale_dashboard(ten_sale)).toUpperCase() : "";
   for (let i = 0; i < data_hien_tai.length; i++) {
     const r = data_hien_tai[i];
     if (r.length <= 13) continue;
@@ -3716,6 +3761,7 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
     const sdtCell = String(r[3] || "").trim();
     const addrCell = String(r[4] || "").trim();
     const hoTenCell = String(r[2] || "").trim();
+    const saleCell = r.length > 11 ? chuan_hoa_ten_sale_dashboard(r[11]) : "";
     const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
     const rowCkFull = la_dong_sheet_ck_full(r);
     if (sdtCell || addrCell || hoTenCell) {
@@ -3724,6 +3770,7 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
       lastCustDate = dateOnly;
       lastCustCodThu = rowCodVal;
       lastCustCkFull = rowCkFull;
+      lastCustSale = saleCell;
     }
 
     const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
@@ -3742,11 +3789,16 @@ function lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, startOverride = "", endOver
     const fallbackAddr = !addrCell && sameDateCtx ? lastCustAddr : "";
     const mkt_norm = resolve_row_mkt_for_dashboard(r, fallbackSdt, fallbackAddr, i + 1);
 
-    if (mkt_norm === "KHÁC") continue;
-    if (ten_mkt) {
-      const matchMkt = (mkt_norm === ten_mkt) ||
-                       (bo_dau_tieng_viet(mkt_norm).toUpperCase() === bo_dau_tieng_viet(ten_mkt).toUpperCase());
-      if (!matchMkt) continue;
+    if (targetSaleNorm) {
+      const effSale = saleCell || (sameDateCtx ? lastCustSale : "");
+      if (!effSale || bo_dau_tieng_viet(effSale).toUpperCase() !== targetSaleNorm) continue;
+    } else {
+      if (mkt_norm === "KHÁC") continue;
+      if (ten_mkt) {
+        const matchMkt = (mkt_norm === ten_mkt) ||
+                         (bo_dau_tieng_viet(mkt_norm).toUpperCase() === bo_dau_tieng_viet(ten_mkt).toUpperCase());
+        if (!matchMkt) continue;
+      }
     }
 
     const raw_sp_text = r.length > 5 ? String(r[5] || "").trim() : "";
@@ -4948,6 +5000,7 @@ let current_od_filtered_list = [];
 let current_od_mode = "card"; // "all_table" | "card"
 let current_od_mkt = null;
 let current_od_sp = null;
+let current_od_sale = null;
 let current_od_only_returned = false;
 let od_sort_newest_first = true;
 let od_render_limit = 500;
@@ -6842,6 +6895,7 @@ function hien_thi_bang_loc_don_tong_hop() {
   current_od_mode = "all_table";
   current_od_mkt = null;
   current_od_sp = null;
+  current_od_sale = null;
   od_sort_newest_first = true;
   od_render_limit = 500;
   od_excel_filters = {};
@@ -6928,7 +6982,7 @@ function cap_nhat_text_ngay_chi_tiet_don(st, en) {
   dateRangeText.textContent = s === e ? `Ngày ${sVn}` : `Từ ${sVn} → ${eVn}`;
 }
 
-function hien_thi_bang_don_hang_chi_tiet(ten_mkt, ten_sp, onlyReturned = false) {
+function hien_thi_bang_don_hang_chi_tiet(ten_mkt, ten_sp, onlyReturned = false, ten_sale = null) {
   const modal = document.getElementById("orderDetailModal");
   if (!modal) return;
 
@@ -6938,6 +6992,7 @@ function hien_thi_bang_don_hang_chi_tiet(ten_mkt, ten_sp, onlyReturned = false) 
   current_od_mode = "card";
   current_od_mkt = ten_mkt;
   current_od_sp = ten_sp;
+  current_od_sale = ten_sale || null;
   current_od_only_returned = Boolean(onlyReturned);
   od_sort_newest_first = false;
   od_render_limit = 500;
@@ -6952,7 +7007,7 @@ function hien_thi_bang_don_hang_chi_tiet(ten_mkt, ten_sp, onlyReturned = false) 
   set_od_modal_layout_mode(false);
   update_od_date_btn_ui();
 
-  const orders = lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, od_date_start, od_date_end, current_od_only_returned);
+  const orders = lay_danh_sach_don_chi_tiet(ten_mkt, ten_sp, od_date_start, od_date_end, current_od_only_returned, current_od_sale);
   current_od_raw_list = orders;
 
   const mktBadge = document.getElementById("odMktBadge");
@@ -6962,7 +7017,10 @@ function hien_thi_bang_don_hang_chi_tiet(ten_mkt, ten_sp, onlyReturned = false) 
   const clearBtn = document.getElementById("btnClearOdSearch");
 
   if (mktBadge) {
-    if (ten_mkt) {
+    if (ten_sale) {
+      mktBadge.textContent = `SALE: ${ten_sale}`;
+      mktBadge.classList.remove("hidden");
+    } else if (ten_mkt) {
       mktBadge.textContent = `MKT: ${ten_mkt}`;
       mktBadge.classList.remove("hidden");
     } else {
@@ -9501,6 +9559,105 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
   return card;
 }
 
+function create_sale_report_card(
+  rank,
+  name_str,
+  count,
+  doanh_so,
+  giao_count,
+  hoan_count,
+  tong_ds_sale,
+  maxDs
+) {
+  const dict = t();
+  const { cls, pillCls, icon, color, barColor } = get_rank_style(rank);
+
+  const card = document.createElement("div");
+  card.className = `cozy-card clickable-card ${cls}`;
+  card.style.setProperty("--card-index", String(rank));
+  card.title = `Nhấn để xem danh sách đơn tính DS của Sale ${name_str}`;
+
+  const topRow = document.createElement("div");
+  topRow.className = "card-top-row";
+  topRow.innerHTML = `
+    <div class="card-title-group">
+      <span class="rank-pill ${pillCls}">${icon ? icon + " " : ""}#${rank}</span>
+      <span class="card-name">${escape_html(name_str)}</span>
+    </div>
+    <div class="card-count-group">
+      <span class="card-count-val js-count" style="color: ${color}">0</span>
+      <span class="card-count-unit">${dict.ordersUnit}</span>
+    </div>
+  `;
+
+  const retDenom = (giao_count || 0) + (hoan_count || 0);
+  const retPct = retDenom > 0 ? (hoan_count / retDenom) * 100 : 0;
+  const retPillCls = retDenom <= 0 ? "val-muted" : retPct <= 8 ? "val-green" : retPct <= 15 ? "val-highlight" : "val-red";
+  const retText = retDenom > 0 ? `${retPct.toFixed(1)}%` : "0%";
+  const badgesRow = document.createElement("div");
+  badgesRow.className = "card-badges-row";
+  badgesRow.innerHTML = `
+    <span class="card-return-rate-hint clickable-hint js-sale-return-orders ${retPillCls}" title="${escape_html(`Hoàn ${hoan_count}/${retDenom} đơn đã chốt giao của Sale ${name_str}`)}">Hoàn ${retText}</span>
+    <span class="card-view-orders-hint clickable-hint js-sale-all-orders" title="${escape_html(`Xem danh sách đơn tính DS của Sale ${name_str}`)}">Đơn tính DS</span>
+  `;
+
+  const aov = count > 0 ? doanh_so / count : 0;
+  const shareOfTotalPct = tong_ds_sale > 0 ? (doanh_so / tong_ds_sale) * 100 : 0;
+  const sharePillCls = shareOfTotalPct >= 25 ? "val-green" : shareOfTotalPct >= 10 ? "val-highlight" : "val-muted";
+
+  const grid = document.createElement("div");
+  grid.className = "card-metrics-grid";
+  grid.innerHTML = `
+    <div class="metric-label">DS</div>
+    <div class="metric-label">TB/ĐƠN</div>
+    <div class="metric-label">HOÀN</div>
+    <div class="metric-label">TỈ TRỌNG</div>
+    <div class="card-metrics-divider"></div>
+    <div class="metric-value js-sale-ds">0 đ</div>
+    <div class="metric-value js-sale-aov">0 đ</div>
+    <div class="metric-value"><span class="cpds-pill ${retPillCls}">${hoan_count} đơn</span></div>
+    <div class="metric-value"><span class="cpds-pill ${sharePillCls}">${shareOfTotalPct.toFixed(1)}%</span></div>
+  `;
+
+  card.appendChild(topRow);
+  card.appendChild(badgesRow);
+  card.appendChild(grid);
+
+  const barPct = maxDs > 0 ? Math.min(100, Math.round((doanh_so / maxDs) * 100)) : 0;
+  const barTrack = document.createElement("div");
+  barTrack.className = "card-share-bar-track";
+  const isSilentBar = Boolean(window._silentDashboardRerender);
+  const initWidth = isSilentBar ? barPct : 0;
+  barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${initWidth}%; background: ${barColor}"></div>`;
+  card.appendChild(barTrack);
+
+  if (!isSilentBar) {
+    requestAnimationFrame(() => {
+      const fill = barTrack.querySelector(".card-share-bar-fill");
+      if (fill) fill.style.width = `${barPct}%`;
+    });
+  }
+
+  animate_number(topRow.querySelector(".js-count"), count, (v) => String(Math.round(v)), 520);
+  animate_number(grid.querySelector(".js-sale-ds"), doanh_so, format_tien_vnd, 520);
+  animate_number(grid.querySelector(".js-sale-aov"), aov, format_tien_vnd, 520);
+
+  badgesRow.querySelector(".js-sale-return-orders")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    hien_thi_bang_don_hang_chi_tiet(null, null, true, name_str);
+  });
+  badgesRow.querySelector(".js-sale-all-orders")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    hien_thi_bang_don_hang_chi_tiet(null, null, false, name_str);
+  });
+  card.addEventListener("click", () => {
+    if (window.__APPLAM_IS_MOBILE_PWA__) return;
+    hien_thi_bang_don_hang_chi_tiet(null, null, false, name_str);
+  });
+
+  return card;
+}
+
 // ==============================================================
 // RENDER NỘI DUNG DASHBOARD
 // ==============================================================
@@ -9513,6 +9670,10 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     stats_sp_dt,
     stats_mkt_sp_don,
     stats_mkt_sp_dt,
+    stats_sale_don,
+    stats_sale_dt,
+    stats_sale_giao,
+    stats_sale_hoan,
   } = dem_don_chi_tiet_theo_ngay(start_str, end_str);
 
   // 1. Tổng công ty
@@ -9803,7 +9964,69 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
   const frameSp = document.getElementById("frameSp");
   if (frameSp) frameSp.classList.toggle("is-scrolled", listSp.scrollTop > 4);
 
-  // 4. Cột TOP 10 CAMP
+  // 4. Cột BÁO CÁO SALE
+  const listSale = document.getElementById("listSale");
+  if (listSale) {
+    listSale.innerHTML = "";
+    const saleNames = new Set([
+      ...Object.keys(stats_sale_don || {}),
+      ...Object.keys(stats_sale_hoan || {}),
+    ]);
+    const sale_hien_thi = [];
+    let tong_ds_sale = 0;
+    for (const sName of saleNames) {
+      const don = (stats_sale_don && stats_sale_don[sName]) || 0;
+      const doanh_so = (stats_sale_dt && stats_sale_dt[sName]) || 0;
+      const giao = (stats_sale_giao && stats_sale_giao[sName]) || 0;
+      const hoan = (stats_sale_hoan && stats_sale_hoan[sName]) || 0;
+      if (don > 0 || doanh_so > 0 || hoan > 0) {
+        tong_ds_sale += doanh_so;
+        sale_hien_thi.push({ sale: sName, don, doanh_so, giao, hoan });
+      }
+    }
+    sale_hien_thi.sort((a, b) => {
+      if (Math.abs(b.doanh_so - a.doanh_so) > 0.001) return b.doanh_so - a.doanh_so;
+      if (b.don !== a.don) return b.don - a.don;
+      const rA = a.giao + a.hoan > 0 ? a.hoan / (a.giao + a.hoan) : 0;
+      const rB = b.giao + b.hoan > 0 ? b.hoan / (b.giao + b.hoan) : 0;
+      if (Math.abs(rA - rB) > 0.0001) return rA - rB;
+      return a.sale.localeCompare(b.sale, "vi");
+    });
+
+    const headerSaleMeta = document.getElementById("headerSaleMeta");
+    if (headerSaleMeta) {
+      headerSaleMeta.textContent = sale_hien_thi.length > 0 ? `${sale_hien_thi.length} Sale` : "";
+    }
+
+    if (sale_hien_thi.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state-msg";
+      empty.textContent = "Chưa có dữ liệu Sale trong khoảng ngày này.";
+      listSale.appendChild(empty);
+    } else {
+      const maxSaleDs = sale_hien_thi.reduce((mx, x) => Math.max(mx, x.doanh_so), 1);
+      const fragSale = document.createDocumentFragment();
+      sale_hien_thi.forEach((item, idx) => {
+        fragSale.appendChild(
+          create_sale_report_card(
+            idx + 1,
+            item.sale,
+            item.don,
+            item.doanh_so,
+            item.giao,
+            item.hoan,
+            tong_ds_sale,
+            maxSaleDs
+          )
+        );
+      });
+      listSale.appendChild(fragSale);
+    }
+    const frameSale = document.getElementById("frameSale");
+    if (frameSale) frameSale.classList.toggle("is-scrolled", listSale.scrollTop > 4);
+  }
+
+  // 5. Cột TOP 20 CAMP
   render_top_10_camps_panel(start_str, end_str);
 }
 
@@ -10037,10 +10260,12 @@ async function tai_va_cap_nhat_theo_ngay(
   const _skStartedAt = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
 
   const mktElInit = document.getElementById("containerMkt");
+  const saleElInit = document.getElementById("listSale");
   const spElInit = document.getElementById("listSp");
   const topCampElInit = document.getElementById("listTopCamp");
   const _hadRealCardsAtStart = Boolean(
     (mktElInit && mktElInit.querySelector(".cozy-card:not(.sk-sample-card)")) ||
+    (saleElInit && saleElInit.querySelector(".cozy-card:not(.sk-sample-card)")) ||
     (spElInit && spElInit.querySelector(".cozy-card:not(.sk-sample-card)")) ||
     (topCampElInit && topCampElInit.querySelector(".cozy-card:not(.sk-sample-card)"))
   );
@@ -10053,10 +10278,12 @@ async function tai_va_cap_nhat_theo_ngay(
     }
     if (active) {
       const mktEl = document.getElementById("containerMkt");
+      const saleEl = document.getElementById("listSale");
       const spEl = document.getElementById("listSp");
       const topCampEl = document.getElementById("listTopCamp");
       const skHtml = build_skeleton_list_html(4);
       if (mktEl && !mktEl.querySelector(".cozy-card:not(.sk-sample-card)")) mktEl.innerHTML = skHtml;
+      if (saleEl && !saleEl.querySelector(".cozy-card:not(.sk-sample-card)")) saleEl.innerHTML = skHtml;
       if (spEl && !spEl.querySelector(".cozy-card:not(.sk-sample-card)")) spEl.innerHTML = skHtml;
       if (topCampEl && !topCampEl.querySelector(".cozy-card:not(.sk-sample-card)")) topCampEl.innerHTML = skHtml;
     }
@@ -10572,7 +10799,7 @@ function ap_dung_khoang_ngay_loc_don(st, en) {
 
   if (isCardMode) {
     cap_nhat_text_ngay_chi_tiet_don(effSt, effEn);
-    current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, effSt, effEn, current_od_only_returned);
+    current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, effSt, effEn, current_od_only_returned, current_od_sale);
   }
   apply_od_filters_and_render(true);
 
@@ -10586,7 +10813,7 @@ function ap_dung_khoang_ngay_loc_don(st, en) {
           current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
           apply_od_filters_and_render(true);
         } else if (current_od_mode === "card") {
-          current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, od_date_start, od_date_end, current_od_only_returned);
+          current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, od_date_start, od_date_end, current_od_only_returned, current_od_sale);
           apply_od_filters_and_render(true);
         }
       }).catch(() => {}).finally(() => {
@@ -11406,7 +11633,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.838";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.839";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13239,6 +13466,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     }, { passive: true });
   };
   attachScrollFrameFade("containerMkt", "frameMkt");
+  attachScrollFrameFade("listSale", "frameSale");
   attachScrollFrameFade("listSp", "frameSp");
   attachScrollFrameFade("listTopCamp", "frameTopCamp");
 
@@ -20693,7 +20921,7 @@ function init_export_ship_modal() {
           dateRangeText.textContent = `Tổng cộng ${current_od_raw_list.length} đơn hàng trong bảng`;
         }
       } else if (current_od_mode === "card" && typeof lay_danh_sach_don_chi_tiet === "function") {
-        current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, od_date_start, od_date_end, current_od_only_returned);
+        current_od_raw_list = lay_danh_sach_don_chi_tiet(current_od_mkt, current_od_sp, od_date_start, od_date_end, current_od_only_returned, current_od_sale);
       }
       const odModal = document.getElementById("orderDetailModal");
       if (odModal && !odModal.classList.contains("hidden") && typeof apply_od_filters_and_render === "function") {
