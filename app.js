@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.864";
+const APP_FRONTEND_VERSION = "8.6.865";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12079,7 +12079,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.864";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.865";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26463,7 +26463,6 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
     const tongCp = Object.values(fb_tong_map || {}).reduce((a, b) => a + b, 0);
     const cpDon = tongDon > 0 ? Math.round(tongCp / tongDon) : 0;
     const cpDs = tongDs > 0 ? tongCp / tongDs : 0;
-    const loiNhuan = Math.round(tongDs - tongCp);
     const tongHoan = retStats.total_hoan || 0;
     const hoanDenom = (retStats.total_valid || 0) + tongHoan;
     const hoanPct = hoanDenom > 0 ? tongHoan / hoanDenom : 0;
@@ -26486,7 +26485,6 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
         ["Tổng chi phí Ads (VNĐ)", format_tien_vnd(tongCp)],
         ["Chi phí / Đơn (VNĐ)", format_tien_vnd(cpDon)],
         ["Tỉ lệ CP / DS", `${(cpDs * 100).toFixed(1)}%`],
-        ["Lợi nhuận (DS - CP)", format_tien_vnd(loiNhuan)],
         ["Tỉ lệ chốt Landing", crData && crData.tong_dem > 0 ? `${(chotPct * 100).toFixed(1)}% (${crData.tong_chot}/${crData.tong_dem})` : "0%"],
         ["Thời gian gọi TB", `${callAvgStr}${crData && (crData.so_don_da_goi || 0) > 0 ? ` (${crData.so_don_da_goi} đơn)` : ""}`],
         ["Đơn hoàn / Tỉ lệ hoàn", `${tongHoan} đơn (${(hoanPct * 100).toFixed(1)}%)`],
@@ -26516,13 +26514,13 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
       const cpd = it.don > 0 ? Math.round(it.cp / it.don) : 0;
       const cpds = it.ds > 0 ? it.cp / it.ds : 0;
       const hoanRate = it.giao + it.hoan > 0 ? it.hoan / (it.giao + it.hoan) : 0;
-      return [i + 1, it.m, it.don, Math.round(it.ds), Math.round(it.cp), cpd, cpds, Math.round(it.ds - it.cp), it.hoan, hoanRate];
+      return [i + 1, it.m, it.don, Math.round(it.ds), Math.round(it.cp), cpd, cpds, it.hoan, hoanRate];
     });
     sheets.push({
       name: "BaoCaoMKT",
       title: `BÁO CÁO MKT (${dateLabel})`,
-      headers: ["Hạng", "MKT", "Số đơn", "Doanh số (đ)", "Chi phí Ads (đ)", "CP/Đơn (đ)", "CP/DS", "Lợi nhuận (đ)", "Đơn hoàn", "Tỉ lệ hoàn"],
-      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "num", "num", "pct"],
+      headers: ["Hạng", "MKT", "Số đơn", "Doanh số (đ)", "Chi phí Ads (đ)", "CP/Đơn (đ)", "CP/DS", "Đơn hoàn", "Tỉ lệ hoàn"],
+      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "num", "pct"],
       rows,
       totalRow: [
         "",
@@ -26532,7 +26530,6 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
         Math.round(tCp),
         tDon > 0 ? Math.round(tCp / tDon) : 0,
         tDs > 0 ? tCp / tDs : 0,
-        Math.round(tDs - tCp),
         tHoan,
         tGiao + tHoan > 0 ? tHoan / (tGiao + tHoan) : 0,
       ],
@@ -26610,13 +26607,13 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
       const cpds = it.ds > 0 ? it.cp / it.ds : 0;
       const chotRate = it.dem > 0 ? it.chot / it.dem : 0;
       const hoanRate = it.giao + it.hoan > 0 ? it.hoan / (it.giao + it.hoan) : 0;
-      return [i + 1, it.sp, it.don, Math.round(it.ds), Math.round(it.cp), cpd, cpds, Math.round(it.ds - it.cp), chotRate, it.hoan, hoanRate];
+      return [i + 1, it.sp, it.don, Math.round(it.ds), Math.round(it.cp), cpd, cpds, chotRate, it.hoan, hoanRate];
     });
     sheets.push({
       name: "TopSanPham",
       title: `TOP SẢN PHẨM (${dateLabel})`,
-      headers: ["Hạng", "Sản phẩm", "Số đơn", "Doanh số (đ)", "Chi phí Ads (đ)", "CP/Đơn (đ)", "CP/DS", "Lợi nhuận (đ)", "Tỉ lệ chốt", "Đơn hoàn", "Tỉ lệ hoàn"],
-      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "num", "pct", "num", "pct"],
+      headers: ["Hạng", "Sản phẩm", "Số đơn", "Doanh số (đ)", "Chi phí Ads (đ)", "CP/Đơn (đ)", "CP/DS", "Tỉ lệ chốt", "Đơn hoàn", "Tỉ lệ hoàn"],
+      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "pct", "num", "pct"],
       rows,
       totalRow: [
         "",
@@ -26626,7 +26623,6 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
         Math.round(tCp),
         tDon > 0 ? Math.round(tCp / tDon) : 0,
         tDs > 0 ? tCp / tDs : 0,
-        Math.round(tDs - tCp),
         tDem > 0 ? tChot / tDem : 0,
         tHoan,
         tGiao + tHoan > 0 ? tHoan / (tGiao + tHoan) : 0,
