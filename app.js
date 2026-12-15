@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.872";
+const APP_FRONTEND_VERSION = "8.6.873";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1719,7 +1719,7 @@ function animate_number(el, targetVal, formatter, duration = 560) {
     target,
     formatter,
     startTime: performance.now(),
-    duration: Math.max(1, Number(duration) || 560),
+    duration: Math.min(260, Math.max(1, Number(duration) || 260)),
   });
   if (!_animNumRafId) {
     _animNumRafId = requestAnimationFrame(_run_animate_number_frame);
@@ -2316,8 +2316,17 @@ async function fetch_csv_with_fallback(primaryUrl, fallbackUrl, apiType) {
   return null;
 }
 
-async function dong_bo_ma_sp_tu_nguon_tag() {
+const STORAGE_KEY_SHEET_CODES_SYNC_MS = "applam_sheet_sp_codes_sync_ms";
+
+async function dong_bo_ma_sp_tu_nguon_tag(force = false) {
   try {
+    if (!force) {
+      const hasCodes = Boolean(localStorage.getItem(STORAGE_KEY_SHEET_CODES));
+      const lastSyncMs = parseInt(localStorage.getItem(STORAGE_KEY_SHEET_CODES_SYNC_MS) || "0", 10) || 0;
+      if (hasCodes && lastSyncMs > 0 && Date.now() - lastSyncMs < 15 * 60 * 1000) {
+        return true;
+      }
+    }
     const rows = await fetch_csv_with_fallback(
       build_apps_script_url("gid=1400554532"),
       "",
@@ -2338,6 +2347,7 @@ async function dong_bo_ma_sp_tu_nguon_tag() {
     if (sheetCodes.length > 0) {
       try {
         localStorage.setItem(STORAGE_KEY_SHEET_CODES, JSON.stringify(sheetCodes));
+        localStorage.setItem(STORAGE_KEY_SHEET_CODES_SYNC_MS, String(Date.now()));
       } catch (e) {}
       doc_cau_hinh_tu_storage();
     }
@@ -2473,17 +2483,22 @@ function tai_du_lieu_thong_bao_ngam(
 
 let background_sync_timer = null;
 
-function kich_hoat_tai_nen_sau_bang_chinh(delayMs = 150, bypassServerCache = false) {
+function kich_hoat_tai_nen_sau_bang_chinh(delayMs = 450, bypassServerCache = false) {
   if (bypassServerCache) {
     // Khi người dùng chủ động bấm Tải Lại: đánh dấu hết hạn cache Pancake để lần sau bấm Lỗi vào đơn sẽ tải mới, không tự bắn ngầm mỗi lần tải bảng chính
     pancake_last_fetch_ms = 0;
   }
   if (background_sync_timer) clearTimeout(background_sync_timer);
-  background_sync_timer = setTimeout(() => {
+  const runBg = () => {
     background_sync_timer = null;
-    dong_bo_ma_sp_tu_nguon_tag().catch(() => {});
+    if (typeof _isDashboardSyncRunning !== "undefined" && _isDashboardSyncRunning) {
+      background_sync_timer = setTimeout(runBg, 250);
+      return;
+    }
+    dong_bo_ma_sp_tu_nguon_tag(false).catch(() => {});
     tai_du_lieu_thong_bao_ngam(true, "", "", bypassServerCache).catch(() => {});
-  }, delayMs);
+  };
+  background_sync_timer = setTimeout(runBg, delayMs);
 }
 
 const CACHE_KEY_THONG_KE = "applam_cache_thong_ke_v1";
@@ -2696,7 +2711,7 @@ async function tai_du_lieu_google_sheets(
           await dong_bo_ma_sp_tu_nguon_tag().catch(() => {});
         }
         if (!customStart && !allMode) {
-          kich_hoat_tai_nen_sau_bang_chinh(150, bypassServerCache);
+          kich_hoat_tai_nen_sau_bang_chinh(450, bypassServerCache);
         }
         return true;
       }
@@ -6767,8 +6782,12 @@ function build_skeleton_list_html(count = 4) {
 
 const _skeletonPhaseTimers = new WeakMap();
 
-function set_skeleton_loading_state(el, isLoading = false, immediateOff = false, smoothEnter = false) {
+function set_skeleton_loading_state(el, isLoading = false, immediateOff = false, smoothEnter = false, instantReveal = false) {
   if (!el || !el.classList) return;
+  if (!isLoading && !immediateOff && !el.classList.contains("is-skeleton-loading") && !el.classList.contains("is-skeleton-entering")) {
+    el.classList.remove("is-skeleton-entering", "is-skeleton-leaving");
+    return;
+  }
   const prevTimer = _skeletonPhaseTimers.get(el);
   if (prevTimer) {
     clearTimeout(prevTimer);
@@ -6782,7 +6801,7 @@ function set_skeleton_loading_state(el, isLoading = false, immediateOff = false,
         _skeletonPhaseTimers.delete(el);
         el.classList.remove("is-skeleton-entering");
         el.classList.add("is-skeleton-loading");
-      }, 180);
+      }, 90);
       _skeletonPhaseTimers.set(el, tEnter);
       return;
     }
@@ -6792,6 +6811,16 @@ function set_skeleton_loading_state(el, isLoading = false, immediateOff = false,
   }
   if (immediateOff) {
     el.classList.remove("is-skeleton-entering", "is-skeleton-loading", "is-skeleton-leaving", "is-skeleton-revealed");
+    return;
+  }
+  if (instantReveal && (el.classList.contains("is-skeleton-loading") || el.classList.contains("is-skeleton-entering"))) {
+    el.classList.remove("is-skeleton-entering", "is-skeleton-loading", "is-skeleton-leaving");
+    el.classList.add("is-skeleton-revealed");
+    const tRev = setTimeout(() => {
+      _skeletonPhaseTimers.delete(el);
+      el.classList.remove("is-skeleton-revealed");
+    }, 420);
+    _skeletonPhaseTimers.set(el, tRev);
     return;
   }
   if (el.classList.contains("is-skeleton-loading") || el.classList.contains("is-skeleton-entering")) {
@@ -6804,9 +6833,9 @@ function set_skeleton_loading_state(el, isLoading = false, immediateOff = false,
       const t2 = setTimeout(() => {
         _skeletonPhaseTimers.delete(el);
         el.classList.remove("is-skeleton-revealed");
-      }, 680);
+      }, 420);
       _skeletonPhaseTimers.set(el, t2);
-    }, 220);
+    }, 120);
     _skeletonPhaseTimers.set(el, t);
   } else {
     el.classList.remove("is-skeleton-entering", "is-skeleton-leaving");
@@ -10494,6 +10523,9 @@ function get_active_top_post_act_ids() {
 }
 
 async function load_fb_story_engagements_bg(force = false) {
+  if (!force && typeof _isDashboardSyncRunning !== "undefined" && _isDashboardSyncRunning) {
+    return;
+  }
   hydrate_fb_story_eng_from_storage();
   if (!force && _fb_story_eng_fetched_ms > 0 && Date.now() - _fb_story_eng_fetched_ms < 25 * 60 * 1000) {
     return;
@@ -10821,7 +10853,7 @@ function render_top_10_camps_panel(start_str, end_str) {
     _fb_story_eng_bg_timer = setTimeout(() => {
       _fb_story_eng_bg_timer = null;
       load_fb_story_engagements_bg(false).catch(() => {});
-    }, 1200);
+    }, 450);
   }
 }
 
@@ -10906,7 +10938,7 @@ async function tai_va_cap_nhat_theo_ngay(
 
   const ensure_min_skeleton_ms = async () => {
     const nowTs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-    const minWait = _hadRealCardsAtStart ? 440 : 320;
+    const minWait = _hadRealCardsAtStart ? 120 : 100;
     const remain = minWait - (nowTs - _skStartedAt);
     if (remain > 0) {
       await new Promise((r) => setTimeout(r, remain));
@@ -10930,9 +10962,7 @@ async function tai_va_cap_nhat_theo_ngay(
     if (mySyncId !== _syncRequestId) return;
     const appContainerEl = document.getElementById("appContainer");
     if (appContainerEl && (appContainerEl.classList.contains("is-skeleton-loading") || appContainerEl.classList.contains("is-skeleton-entering"))) {
-      set_skeleton_loading_state(appContainerEl, false, false);
-      await new Promise((r) => setTimeout(r, 225));
-      if (mySyncId !== _syncRequestId) return;
+      set_skeleton_loading_state(appContainerEl, false, false, false, true);
     } else {
       setDashboardReloadBlur(false, true);
     }
@@ -12317,7 +12347,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.872";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.873";
   let winSizeMb = "";
   let macSizeMb = "";
 
