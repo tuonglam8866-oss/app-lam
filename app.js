@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.851";
+const APP_FRONTEND_VERSION = "8.6.852";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11574,7 +11574,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.851";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.852";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26285,6 +26285,7 @@ function init_export_data_modal() {
 
     _exp_data_busy = true;
     const submitBtn = document.getElementById("btnDoExportDataXlsx");
+    const origBtnHtml = submitBtn ? submitBtn.innerHTML : "";
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = "⏳ Đang xuất Excel...";
@@ -26296,21 +26297,50 @@ function init_export_data_modal() {
         st === en
           ? `BaoCao_APPLAM_${st}.xlsx`
           : `BaoCao_APPLAM_${st}_den_${en}.xlsx`;
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = dlUrl;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
-      setStatus(`✓ Đã xuất ${sheets.length} bảng ra file: ${fileName}`, "done");
+
+      let savedSilent = false;
+      try {
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        const b64 = btoa(bin);
+        const resp = await fetch("/api/save-download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: fileName, base64: b64 }),
+        });
+        if (resp.ok) {
+          const data = await resp.json().catch(() => null);
+          if (data && data.ok) savedSilent = true;
+        }
+      } catch (e) {}
+
+      if (!savedSilent) {
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
+      }
+      setStatus(
+        savedSilent
+          ? `✓ Đã lưu ${sheets.length} bảng vào thư mục Downloads: ${fileName}`
+          : `✓ Đã xuất ${sheets.length} bảng ra file: ${fileName}`,
+        "done"
+      );
     } catch (err) {
       setStatus(`Lỗi xuất Excel: ${(err && err.message) || err}`, "error");
     } finally {
       _exp_data_busy = false;
-      if (submitBtn) {
-        submitBtn.textContent = "Xuất file Excel (.xlsx)";
+      if (submitBtn && origBtnHtml) {
+        submitBtn.innerHTML = origBtnHtml;
       }
       syncSelectedUI();
     }
