@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.870";
+const APP_FRONTEND_VERSION = "8.6.871";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10463,56 +10463,99 @@ function apply_fb_story_eng_to_dom() {
   });
 }
 
+let _fb_story_eng_bg_timer = null;
+
+function get_active_top_post_act_ids() {
+  const mktNeeded = new Set();
+  document.querySelectorAll("#listTopCamp .top-camp-card[data-post-mkts]").forEach((el) => {
+    const raw = el.getAttribute("data-post-mkts") || "";
+    raw.split(",").forEach((m) => {
+      const clean = m.trim().toUpperCase();
+      if (clean) mktNeeded.add(clean);
+    });
+  });
+  const actIds = [];
+  const seen = new Set();
+  for (const m of LIST_MKT_FB) {
+    if (!m || !m.id || seen.has(m.id)) continue;
+    if (mktNeeded.size > 0 && !mktNeeded.has(String(m.ten || "").trim().toUpperCase())) continue;
+    seen.add(m.id);
+    actIds.push(m.id);
+  }
+  if (actIds.length === 0) {
+    for (const m of LIST_MKT_FB) {
+      if (m && m.id && !seen.has(m.id)) {
+        seen.add(m.id);
+        actIds.push(m.id);
+      }
+    }
+  }
+  return actIds;
+}
+
 async function load_fb_story_engagements_bg(force = false) {
   hydrate_fb_story_eng_from_storage();
-  if (!force && _fb_story_eng_fetched_ms > 0 && Date.now() - _fb_story_eng_fetched_ms < 15 * 60 * 1000) {
+  if (!force && _fb_story_eng_fetched_ms > 0 && Date.now() - _fb_story_eng_fetched_ms < 25 * 60 * 1000) {
     return;
   }
   if (_fb_story_eng_promise && !force) return _fb_story_eng_promise;
 
-  const uniqueActs = [];
-  const seen = new Set();
-  for (const m of LIST_MKT_FB) {
-    if (m && m.id && !seen.has(m.id)) {
-      seen.add(m.id);
-      uniqueActs.push(m.id);
-    }
-  }
-  if (uniqueActs.length === 0) return;
+  const targetActs = get_active_top_post_act_ids();
+  if (targetActs.length === 0) return;
 
   _fb_story_eng_promise = (async () => {
     try {
-      const mergedStories = {};
+      let cachedPrevStories = {};
+      try {
+        const rawPrev = localStorage.getItem(FB_STORY_ENG_CACHE_KEY);
+        const parsedPrev = rawPrev ? JSON.parse(rawPrev) : null;
+        if (parsedPrev && parsedPrev.stories) cachedPrevStories = parsedPrev.stories;
+      } catch (e) {}
+      const mergedStories = { ...cachedPrevStories };
+      const fetchedStories = {};
       let okCount = 0;
-      await Promise.all(
-        uniqueActs.map(async (actId) => {
-          const url = typeof build_apps_script_url === "function"
-            ? build_apps_script_url(`fb_story_eng=${encodeURIComponent(actId)}${force ? "&nocache=1" : ""}`)
-            : "";
-          if (!url) return;
-          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-          const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 32000) : null;
-          try {
-            const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
-            if (timer) clearTimeout(timer);
-            if (!resp.ok) return;
-            const json = await resp.json().catch(() => null);
-            if (!json || !json.ok || !json.stories || typeof json.stories !== "object") return;
-            okCount++;
-            for (const [sid, pair] of Object.entries(json.stories)) {
-              if (!Array.isArray(pair)) continue;
-              if (!mergedStories[sid]) mergedStories[sid] = [0, 0];
-              mergedStories[sid][0] += Math.max(0, parseInt(pair[0], 10) || 0);
-              mergedStories[sid][1] += Math.max(0, parseInt(pair[1], 10) || 0);
+
+      // Tải nền nhẹ nhàng theo từng cặp 2 tài khoản một để không làm nghẽn nút Tải Lại
+      for (let idx = 0; idx < targetActs.length; idx += 2) {
+        const chunkActs = targetActs.slice(idx, idx + 2);
+        await Promise.all(
+          chunkActs.map(async (actId) => {
+            const url = typeof build_apps_script_url === "function"
+              ? build_apps_script_url(`fb_story_eng=${encodeURIComponent(actId)}`)
+              : "";
+            if (!url) return;
+            const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 32000) : null;
+            try {
+              const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+              if (timer) clearTimeout(timer);
+              if (!resp.ok) return;
+              const json = await resp.json().catch(() => null);
+              if (!json || !json.ok || !json.stories || typeof json.stories !== "object") return;
+              okCount++;
+              for (const [sid, pair] of Object.entries(json.stories)) {
+                if (!Array.isArray(pair)) continue;
+                if (!fetchedStories[sid]) fetchedStories[sid] = [0, 0];
+                fetchedStories[sid][0] += Math.max(0, parseInt(pair[0], 10) || 0);
+                fetchedStories[sid][1] += Math.max(0, parseInt(pair[1], 10) || 0);
+              }
+            } catch (e) {
+              if (timer) clearTimeout(timer);
             }
-            // Progressive update as each account finishes
-            rebuild_fb_story_eng_index(mergedStories);
-            apply_fb_story_eng_to_dom();
-          } catch (e) {
-            if (timer) clearTimeout(timer);
+          })
+        );
+        if (Object.keys(fetchedStories).length > 0) {
+          for (const [sid, pair] of Object.entries(fetchedStories)) {
+            mergedStories[sid] = pair;
           }
-        })
-      );
+          rebuild_fb_story_eng_index(mergedStories);
+          apply_fb_story_eng_to_dom();
+        }
+        if (idx + 2 < targetActs.length) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+
       if (okCount > 0) {
         _fb_story_eng_fetched_ms = Date.now();
         rebuild_fb_story_eng_index(mergedStories);
@@ -10568,6 +10611,7 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   card.style.setProperty("--card-index", String(rank));
   card.style.cursor = "pointer";
   card.setAttribute("data-post-group-key", gKey);
+  card.setAttribute("data-post-mkts", mkts.join(","));
   card.setAttribute("data-base-likes", String(Number(postGrp.likes) || 0));
   card.setAttribute("data-base-cmts", String(Number(postGrp.comments) || 0));
   card.setAttribute("data-base-has-eng", postGrp.hasEngagement ? "1" : "0");
@@ -10773,7 +10817,11 @@ function render_top_10_camps_panel(start_str, end_str) {
   const frameEl = document.getElementById("frameTopCamp");
   if (frameEl) frameEl.classList.toggle("is-scrolled", listEl.scrollTop > 4);
   if (topPosts.length > 0 && typeof load_fb_story_engagements_bg === "function") {
-    load_fb_story_engagements_bg(false).catch(() => {});
+    if (_fb_story_eng_bg_timer) clearTimeout(_fb_story_eng_bg_timer);
+    _fb_story_eng_bg_timer = setTimeout(() => {
+      _fb_story_eng_bg_timer = null;
+      load_fb_story_engagements_bg(false).catch(() => {});
+    }, 1200);
   }
 }
 
@@ -10964,9 +11012,6 @@ async function tai_va_cap_nhat_theo_ngay(
 
     if (!canReuseSheets) {
       fb_range_cache.clear();
-    }
-    if (bypassServerCache) {
-      _fb_story_eng_fetched_ms = 0;
     }
 
     if (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) {
@@ -12272,7 +12317,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.870";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.871";
   let winSizeMb = "";
   let macSizeMb = "";
 
