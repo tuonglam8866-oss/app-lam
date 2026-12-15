@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.845";
+const APP_FRONTEND_VERSION = "8.6.846";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1737,23 +1737,13 @@ function doc_cau_hinh_tu_storage() {
     const savedPopup = localStorage.getItem(STORAGE_KEY_POPUP);
     if (savedPopup !== null) bat_popup_thong_bao = savedPopup === "true";
 
-    const savedFontScale = parseInt(localStorage.getItem(STORAGE_KEY_FONT_SCALE) || "100", 10);
-    if (!Number.isNaN(savedFontScale) && savedFontScale >= 80 && savedFontScale <= 140) {
-      font_scale = savedFontScale;
-    }
-
-    const defaultUiScale = window.__APPLAM_IS_MOBILE_PWA__ === true ? 80 : 100;
-    const rawUiScale = localStorage.getItem(STORAGE_KEY_UI_SCALE);
-    if (rawUiScale === null || rawUiScale === "") {
-      ui_scale = defaultUiScale;
-    } else {
-      const savedUiScale = parseInt(rawUiScale, 10);
-      if (!Number.isNaN(savedUiScale)) {
-        ui_scale = Math.max(80, Math.min(120, savedUiScale));
-      } else {
-        ui_scale = defaultUiScale;
-      }
-    }
+    // Cố định tỉ lệ giao diện 100% đồng nhất trên mọi máy (bỏ tùy chỉnh ui_scale cũ trong localStorage)
+    font_scale = 100;
+    ui_scale = 100;
+    try {
+      localStorage.removeItem(STORAGE_KEY_UI_SCALE);
+      localStorage.removeItem(STORAGE_KEY_FONT_SCALE);
+    } catch (eScale) {}
 
     const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
     if (savedTheme === "dark" || savedTheme === "light") {
@@ -1792,119 +1782,10 @@ apply_scale_ui();
 }
 
 function apply_scale_ui() {
-  const fontValEl = document.getElementById("fontScaleVal");
-  const uiValEl = document.getElementById("uiScaleVal");
-  const uiDecBtn = document.getElementById("btnUiDec");
-  const uiIncBtn = document.getElementById("btnUiInc");
-  if (fontValEl) fontValEl.textContent = `${font_scale}%`;
-  if (uiValEl) uiValEl.textContent = `${ui_scale}%`;
-  if (uiDecBtn) uiDecBtn.disabled = ui_scale <= 80;
-  if (uiIncBtn) uiIncBtn.disabled = ui_scale >= 120;
-
-  let styleEl = document.getElementById("dynamicScaleStyle");
-  if (!styleEl) {
-    styleEl = document.createElement("style");
-    styleEl.id = "dynamicScaleStyle";
-    document.head.appendChild(styleEl);
-  }
-
-  const f = font_scale / 100;
-  const u = ui_scale / 100;
-  const tf = f * u;
-
-  if (font_scale === 100 && ui_scale === 100) {
-    styleEl.textContent = "";
-    return;
-  }
-
-  styleEl.textContent = `
-    html:not(.is-mobile-pwa) .app-container {
-      padding: ${Math.max(2, Math.round(4 * u))}px ${Math.max(3, Math.round(5 * u))}px !important;
-    }
-    html:not(.is-mobile-pwa) .main-title-card {
-      height: ${Math.round(54 * u)}px !important;
-      min-width: ${Math.round(350 * u)}px !important;
-      padding: 0 ${Math.round(16 * u)}px !important;
-    }
-    .app-logo-badge {
-      width: ${Math.round(36 * u)}px !important;
-      height: ${Math.round(36 * u)}px !important;
-      font-size: ${(20 * tf).toFixed(1)}px !important;
-    }
-    .main-title-card h1 { font-size: ${(19 * tf).toFixed(1)}px !important; }
-    .live-badge-pill { font-size: ${(10 * tf).toFixed(1)}px !important; }
-    .last-sync-text {
-      font-size: ${(11 * tf).toFixed(1)}px !important;
-      min-width: ${Math.round(118 * Math.max(u, tf))}px !important;
-    }
-    .cr-rate-pill {
-      min-width: ${Math.round(74 * Math.max(u, tf))}px !important;
-    }
-    .entry-sp {
-      width: ${Math.round(122 * u)}px !important;
-      height: ${Math.round(37 * u)}px !important;
-      font-size: ${(13 * tf).toFixed(1)}px !important;
-    }
-    .date-control-frame .rounded-btn,
-    .date-control-frame .od-export-ship-btn,
-    .date-control-frame .od-sync-vtp-btn {
-      height: ${Math.round(36 * u)}px !important;
-      padding: 0 ${Math.round(13 * u)}px !important;
-      font-size: ${(13 * tf).toFixed(1)}px !important;
-      border-radius: ${Math.round(10 * u)}px !important;
-    }
-    html:not(.is-mobile-pwa) #btnRefresh {
-      width: ${Math.round(110 * Math.max(u, tf))}px !important;
-      min-width: ${Math.round(110 * Math.max(u, tf))}px !important;
-      max-width: ${Math.round(110 * Math.max(u, tf))}px !important;
-      padding: 0 ${Math.round(10 * u)}px !important;
-    }
-    html:not(.is-mobile-pwa) #btnStartDate {
-      min-width: ${Math.round(130 * Math.max(u, tf))}px !important;
-    }
-    .btn-back,
-    .col-mkt.is-mkt-detail .section-header-card,
-    .btn-mkt-view-camp-pill,
-    .btn-mkt-view-all-pill {
-      height: ${Math.round(35 * u)}px !important;
-      padding: 0 ${Math.round(12 * u)}px !important;
-      font-size: ${(13 * tf).toFixed(1)}px !important;
-      border-radius: ${Math.round(10 * u)}px !important;
-    }
-    .date-label { font-size: ${(13 * tf).toFixed(1)}px !important; }
-    .badge-holder { margin-bottom: ${Math.max(4, Math.round(6 * u))}px !important; }
-    .dashboard-columns { gap: ${Math.max(4, Math.round(6 * u))}px !important; }
-    .cards-list { gap: ${Math.max(4, Math.round(6 * u))}px !important; }
-    .section-header-card {
-      height: ${Math.round(38 * u)}px !important;
-      padding: 0 ${Math.round(13 * u)}px !important;
-      font-size: ${(13.5 * tf).toFixed(1)}px !important;
-    }
-    #badgeHolder .cozy-card {
-      min-height: ${Math.round(92 * u)}px !important;
-      padding: ${Math.round(10 * u)}px ${Math.round(16 * u)}px ${Math.round(10 * u)}px ${Math.round(16 * u)}px !important;
-      border-radius: ${Math.round(14 * u)}px !important;
-    }
-    #contentBox .cozy-card {
-      min-height: ${Math.round(86 * u)}px !important;
-      padding: ${Math.max(5, Math.round(7 * u))}px ${Math.max(6, Math.round(8 * u))}px ${Math.max(6, Math.round(8 * u))}px ${Math.max(6, Math.round(8 * u))}px !important;
-      border-radius: ${Math.round(12 * u)}px !important;
-    }
-    .card-top-row { min-height: ${Math.round(28 * Math.max(u, tf))}px !important; }
-    #badgeHolder .metric-value { font-size: ${(15 * tf).toFixed(1)}px !important; }
-    #badgeHolder .card-name { font-size: ${(15.5 * tf).toFixed(1)}px !important; }
-    #badgeHolder .card-count-val { font-size: ${(20 * tf).toFixed(1)}px !important; }
-    #contentBox .card-name { font-size: clamp(${(12.5 * tf).toFixed(1)}px, ${(3.75 * tf).toFixed(2)}cqi, ${(15.5 * tf).toFixed(1)}px) !important; }
-    #contentBox .rank-pill { font-size: clamp(${(10.5 * tf).toFixed(1)}px, ${(3.0 * tf).toFixed(2)}cqi, ${(12.5 * tf).toFixed(1)}px) !important; }
-    #contentBox .metric-label { font-size: clamp(${(9.5 * tf).toFixed(1)}px, ${(2.7 * tf).toFixed(2)}cqi, ${(11.5 * tf).toFixed(1)}px) !important; white-space: nowrap !important; }
-    #contentBox .metric-value { font-size: clamp(${(10.5 * tf).toFixed(1)}px, ${(3.45 * tf).toFixed(2)}cqi, ${(14.5 * tf).toFixed(1)}px) !important; min-height: ${Math.round(22 * Math.max(u, tf))}px !important; }
-    #contentBox .cpds-pill { font-size: clamp(${(10 * tf).toFixed(1)}px, ${(3.15 * tf).toFixed(2)}cqi, ${(13 * tf).toFixed(1)}px) !important; }
-    #contentBox .card-count-val { font-size: clamp(${(15.5 * tf).toFixed(1)}px, ${(4.65 * tf).toFixed(2)}cqi, ${(20 * tf).toFixed(1)}px) !important; }
-    #contentBox .card-count-unit { font-size: clamp(${(10.5 * tf).toFixed(1)}px, ${(2.95 * tf).toFixed(2)}cqi, ${(12.5 * tf).toFixed(1)}px) !important; }
-    .empty-state-msg, .ac-title { font-size: ${(14.5 * tf).toFixed(1)}px !important; }
-    .ac-table { font-size: ${(13 * tf).toFixed(1)}px !important; }
-    .ac-table th { font-size: ${(12 * tf).toFixed(1)}px !important; }
-  `;
+  font_scale = 100;
+  ui_scale = 100;
+  const styleEl = document.getElementById("dynamicScaleStyle");
+  if (styleEl) styleEl.textContent = "";
 }
 
 function apply_theme_ui() {
@@ -11641,7 +11522,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.845";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.846";
   let winSizeMb = "";
   let macSizeMb = "";
 

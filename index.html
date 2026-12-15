@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.845" />
+  <link rel="stylesheet" href="styles.css?v=8.6.846" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -379,7 +379,7 @@
     </div>
 
     <div class="settings-body-list settings-body-horizontal">
-      <!-- Hàng 1: Âm thanh | Ngôn ngữ -->
+      <!-- Hàng 1: Âm thanh | Popup góc màn hình -->
       <div class="settings-section settings-card-block settings-desktop-only">
         <label class="settings-label" id="lblSettingVoice">Âm thanh (Chuông nhẹ &amp; Giọng đọc):</label>
         <div class="settings-pair-row">
@@ -392,6 +392,19 @@
         </div>
       </div>
 
+      <div class="settings-section settings-card-block settings-desktop-only">
+        <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
+        <div class="settings-pair-row">
+          <button type="button" id="btnTogglePopup" class="rounded-btn btn-green settings-toggle-btn">
+            ĐANG BẬT
+          </button>
+          <button type="button" id="btnTestPopup" class="rounded-btn btn-default settings-sub-btn">
+            💬 Xem thử Popup
+          </button>
+        </div>
+      </div>
+
+      <!-- Hàng 2: Ngôn ngữ | Giao diện Sáng/Tối -->
       <div class="settings-section settings-card-block">
         <label class="settings-label" id="lblSettingLang">Ngôn ngữ (Language):</label>
         <div class="lang-switch-group" role="group" aria-label="Language selection">
@@ -407,26 +420,11 @@
         </div>
       </div>
 
-      <!-- Hàng 2: Popup góc màn hình | Kích thước giao diện -->
-      <div class="settings-section settings-card-block settings-desktop-only">
-        <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
-        <div class="settings-pair-row">
-          <button type="button" id="btnTogglePopup" class="rounded-btn btn-green settings-toggle-btn">
-            ĐANG BẬT
-          </button>
-          <button type="button" id="btnTestPopup" class="rounded-btn btn-default settings-sub-btn">
-            💬 Xem thử Popup
-          </button>
-        </div>
-      </div>
-
       <div class="settings-section settings-card-block">
-        <label class="settings-label" id="lblSettingUiScale">Kích thước giao diện:</label>
-        <div class="scale-control-group scale-control-wide">
-          <button type="button" id="btnUiDec" class="rounded-btn btn-default scale-step-btn" title="Thu nhỏ giao diện">−</button>
-          <button type="button" id="uiScaleVal" class="rounded-btn btn-default scale-val-badge" title="Nhấn để đặt lại mặc định">100%</button>
-          <button type="button" id="btnUiInc" class="rounded-btn btn-default scale-step-btn" title="Phóng to giao diện">+</button>
-        </div>
+        <label class="settings-label" id="lblSettingTheme">Chế độ tối:</label>
+        <button type="button" id="btnToggleTheme" class="rounded-btn btn-default settings-toggle-btn settings-mini-action-btn">
+          ☀️ Sáng (Kem Cozy)
+        </button>
       </div>
 
       <!-- Thông báo đơn mới (chỉ hiện trên Mobile PWA) -->
@@ -480,24 +478,7 @@
         </div>
       </div>
 
-      <!-- Hàng 4 (Full 2 cột): Chế độ tối | Khởi động cùng Win -->
-      <div class="settings-dual-grid settings-footer-span">
-        <div class="settings-section settings-mini-card">
-          <label class="settings-label" id="lblSettingTheme">Chế độ tối:</label>
-          <button type="button" id="btnToggleTheme" class="rounded-btn btn-default settings-toggle-btn settings-mini-action-btn">
-            ☀️ Sáng (Kem Cozy)
-          </button>
-        </div>
-
-        <div class="settings-section settings-mini-card">
-          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Win:</label>
-          <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-mini-action-btn">
-            ĐANG BẬT
-          </button>
-        </div>
-      </div>
-
-      <!-- Hàng 4.5: Gemini AI Key (Đồng bộ Cloud) -->
+      <!-- Hàng 4 (Full 2 cột): Gemini AI Key (Đồng bộ Cloud) -->
       <div class="settings-section settings-card-block settings-footer-span">
         <div class="settings-jnt-head">
           <label class="settings-label" for="geminiApiKeyInput">Gemini AI (Sửa địa chỉ chuẩn):</label>
@@ -518,16 +499,25 @@
         </div>
       </div>
 
-      <!-- Hàng 5 (Full 2 cột): Phiên bản + Cập nhật -->
-      <div class="settings-section settings-inline-row settings-footer-span">
-        <div class="settings-version-left">
-          <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.845</span>
+      <!-- Hàng 5 (Full 2 cột cân đối): Khởi động cùng Win | Phiên bản + Cập nhật -->
+      <div class="settings-dual-grid settings-footer-span">
+        <div class="settings-section settings-mini-card settings-inline-row">
+          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Win:</label>
+          <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-inline-toggle-btn">
+            ĐANG BẬT
+          </button>
         </div>
-        <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
-          <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
-          <span id="btnHeaderUpdateText">Cập nhật</span>
-        </button>
+
+        <div class="settings-section settings-inline-row">
+          <div class="settings-version-left">
+            <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.846</span>
+          </div>
+          <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
+            <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
+            <span id="btnHeaderUpdateText">Cập nhật</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1350,7 +1340,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.845</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.846</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1563,6 +1553,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.845" defer></script>
+  <script src="app.js?v=8.6.846" defer></script>
 </body>
 </html>
