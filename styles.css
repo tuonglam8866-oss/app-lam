@@ -444,6 +444,52 @@ button, input, select, textarea, optgroup {
   line-height: 1.2;
 }
 
+.crr-compact-table {
+  width: 100%;
+  table-layout: auto;
+  border-collapse: collapse;
+}
+
+.crr-compact-table th {
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.crr-compact-table td {
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.crr-compact-table th:first-child,
+.crr-compact-table td:first-child {
+  text-align: left;
+  padding-left: 12px;
+}
+
+.crr-compact-table th:nth-child(2),
+.crr-compact-table td:nth-child(2),
+.crr-compact-table th:nth-child(3),
+.crr-compact-table td:nth-child(3) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.crr-compact-table th:last-child,
+.crr-compact-table td:last-child {
+  text-align: right;
+  padding-right: 12px;
+}
+
+.crr-compact-table .cpds-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 9px;
+}
+
 .closing-rate-card {
   height: 54px;
   padding: 0 12px 0 15px;

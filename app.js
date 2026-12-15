@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.853";
+const APP_FRONTEND_VERSION = "8.6.854";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4725,7 +4725,7 @@ function render_carrier_return_popup_table() {
       <th class="col-left">ĐVVC</th>
       <th class="col-center">ĐÃ GIAO</th>
       <th class="col-center">HOÀN</th>
-      <th class="col-center">TỈ LỆ HOÀN</th>
+      <th class="col-right">TỈ LỆ HOÀN</th>
     </tr>
   `;
 
@@ -4741,9 +4741,9 @@ function render_carrier_return_popup_table() {
       return `
         <tr>
           <td class="col-left ac-code-name">${escape_html(item.name)}</td>
-          <td class="col-center ac-num">${item.valid}</td>
-          <td class="col-center ac-num">${item.hoan}</td>
-          <td class="col-center"><span class="cpds-pill ${pillCls} cr-table-pill">${pctStr}</span></td>
+          <td class="col-center ac-num">${Number(item.valid).toLocaleString("vi-VN")}</td>
+          <td class="col-center ac-num">${Number(item.hoan).toLocaleString("vi-VN")}</td>
+          <td class="col-right"><span class="cpds-pill ${pillCls} cr-table-pill">${pctStr}</span></td>
         </tr>
       `;
     })
@@ -4756,9 +4756,9 @@ function render_carrier_return_popup_table() {
   tfoot.innerHTML = `
     <tr>
       <td class="col-left">TỔNG ĐVVC</td>
-      <td class="col-center">${sumValid}</td>
-      <td class="col-center">${sumHoan}</td>
-      <td class="col-center"><span class="cpds-pill ${sumPillCls} cr-table-pill">${sumPctStr}</span></td>
+      <td class="col-center">${Number(sumValid).toLocaleString("vi-VN")}</td>
+      <td class="col-center">${Number(sumHoan).toLocaleString("vi-VN")}</td>
+      <td class="col-right"><span class="cpds-pill ${sumPillCls} cr-table-pill">${sumPctStr}</span></td>
     </tr>
   `;
 }
@@ -4781,7 +4781,7 @@ function toggle_carrier_return_popup(anchorEl) {
   pop.classList.remove("hidden");
 
   const rect = anchorEl.getBoundingClientRect();
-  const w = Math.min(310, window.innerWidth - 24);
+  const w = Math.min(365, window.innerWidth - 24);
   let left = rect.right - w;
   if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
   if (left < 12) left = 12;
@@ -11790,7 +11790,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.853";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.854";
   let winSizeMb = "";
   let macSizeMb = "";
 
