@@ -185,6 +185,19 @@ button, input, select, textarea, optgroup {
   margin: 0;
 }
 
+/* Máy tính (>960px): ghim khung app đúng bằng cửa sổ — luôn kín 4 cạnh, không phụ thuộc zoom/DPI/độ phân giải */
+@media (min-width: 961px) {
+  html:not(.is-mobile-pwa) body > .app-container,
+  html:not(.is-mobile-pwa) #appContainer {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    margin: 0;
+  }
+}
+
 /* Header Top Frame */
 .header-top-frame {
   display: flex;

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.843";
+const APP_FRONTEND_VERSION = "8.6.844";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11633,7 +11633,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.843";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.844";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13470,22 +13470,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   attachScrollFrameFade("listSp", "frameSp");
   attachScrollFrameFade("listTopCamp", "frameTopCamp");
 
-  // Đồng bộ tỉ lệ giao diện mọi màn hình máy tính (Web, Mac, và cả bản EXE cũ cập nhật OTA)
-  // về đúng khung tham chiếu Full HD 14" (1536x785), vẫn bung kín 100% 4 cạnh nhờ height:100% + width:100%
+  // Không dùng CSS zoom nữa: bố cục 4 cột + chữ clamp()/cqi tự co giãn kín 100% cửa sổ ở mọi độ phân giải
+  // (bản EXE đã tự căn ZoomFactor native; cộng thêm CSS zoom sẽ bị zoom 2 lần → khoảng trống thừa)
   const sync_desktop_web_ui_scale = () => {
     try {
+      document.documentElement.style.zoom = "";
       document.documentElement.style.removeProperty("--web-ui-zoom");
-      if (window.__APPLAM_IS_MOBILE_PWA__ || window.innerWidth < 960) {
-        document.documentElement.style.zoom = "";
-        return;
+      const badge = document.getElementById("headerVersionBadge");
+      if (badge) {
+        badge.title = `v${APP_FRONTEND_VERSION} • khung ${window.innerWidth}×${window.innerHeight} • DPR ${window.devicePixelRatio || 1}`;
       }
-      const scaleW = window.innerWidth / 1536;
-      const scaleH = window.innerHeight / 785;
-      let z = Math.min(scaleW, scaleH);
-      z = Math.max(0.62, Math.min(1.65, z));
-      if (Math.abs(z - 1) < 0.035) z = 1;
-      z = Math.round(z * 1000) / 1000;
-      document.documentElement.style.zoom = z === 1 ? "" : String(z);
     } catch (e) {}
   };
   sync_desktop_web_ui_scale();
