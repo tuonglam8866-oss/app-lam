@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.874";
+const APP_FRONTEND_VERSION = "8.6.876";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1895,13 +1895,25 @@ function apply_language_ui(rerenderDashboard = false) {
     render_calendar_grid(current_cal_year, current_cal_month);
   }
 
-  if (rerenderDashboard && current_start_date && current_end_date) {
-    ve_noi_dung_dashboard(
-      current_start_date,
-      current_end_date,
-      cached_fb_chi_tiet,
-      cached_fb_tong
+  if (
+    rerenderDashboard &&
+    current_start_date &&
+    current_end_date &&
+    !(typeof _isDashboardSyncRunning !== "undefined" && _isDashboardSyncRunning)
+  ) {
+    const appContainerElLang = document.getElementById("appContainer");
+    const isSkActive = Boolean(
+      appContainerElLang &&
+      (appContainerElLang.classList.contains("is-skeleton-loading") || appContainerElLang.classList.contains("is-skeleton-entering"))
     );
+    if (!isSkActive) {
+      ve_noi_dung_dashboard(
+        current_start_date,
+        current_end_date,
+        cached_fb_chi_tiet,
+        cached_fb_tong
+      );
+    }
   }
 }
 
@@ -2501,7 +2513,13 @@ function tai_du_lieu_thong_bao_ngam(
           );
           if (coversMainRange) {
             render_closing_rate_card(tinh_ty_le_chot_theo_ngay(current_start_date, current_end_date));
-            if (Array.isArray(data_hien_tai) && data_hien_tai.length > 0 && cached_fb_chi_tiet && cached_fb_tong) {
+            if (
+              !(typeof _isDashboardSyncRunning !== "undefined" && _isDashboardSyncRunning) &&
+              Array.isArray(data_hien_tai) &&
+              data_hien_tai.length > 0 &&
+              cached_fb_chi_tiet &&
+              cached_fb_tong
+            ) {
               run_silent_dashboard_rerender();
             }
           }
@@ -6824,23 +6842,30 @@ function set_refresh_button_loading(isLoading) {
   }
 }
 
-function build_skeleton_list_html(count = 4) {
+function build_skeleton_list_html(count = 4, variant = "default") {
   const dict = typeof t === "function" ? t() : { metricDS: "DS", metricCP: "CP", metricCPO: "CP/ĐƠN", metricCPDS: "CP/DS" };
+  const isSale = variant === "sale";
+  const lbl1 = dict.metricDS || "DS";
+  const lbl2 = isSale ? "TB/ĐƠN" : (dict.metricCP || "CP");
+  const lbl3 = isSale ? "HOÀN" : (dict.metricCPO || "CP/ĐƠN");
+  const lbl4 = isSale ? "TỈ TRỌNG" : (dict.metricCPDS || "CP/DS");
+  const val3Cls = isSale ? "sk-val-sm" : "sk-val";
   const cardHtml =
     `<div class="cozy-card sk-sample-card" aria-hidden="true">` +
     `<div class="card-top-row">` +
-    `<div class="card-title-group"><span class="sk-pill sk-rank"></span><span class="sk-pill sk-name"></span></div>` +
+    `<div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div>` +
     `<div class="card-count-group"><span class="sk-pill sk-count"></span></div>` +
     `</div>` +
+    `<div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div>` +
     `<div class="card-metrics-grid">` +
-    `<div class="metric-label sk-dim-label">${dict.metricDS}</div>` +
-    `<div class="metric-label sk-dim-label">${dict.metricCP}</div>` +
-    `<div class="metric-label sk-dim-label">${dict.metricCPO}</div>` +
-    `<div class="metric-label sk-dim-label">${dict.metricCPDS}</div>` +
+    `<div class="metric-label sk-dim-label">${lbl1}</div>` +
+    `<div class="metric-label sk-dim-label">${lbl2}</div>` +
+    `<div class="metric-label sk-dim-label">${lbl3}</div>` +
+    `<div class="metric-label sk-dim-label">${lbl4}</div>` +
     `<div class="card-metrics-divider"></div>` +
     `<div class="metric-value"><span class="sk-pill sk-val"></span></div>` +
     `<div class="metric-value"><span class="sk-pill sk-val"></span></div>` +
-    `<div class="metric-value"><span class="sk-pill sk-val"></span></div>` +
+    `<div class="metric-value"><span class="sk-pill ${val3Cls}"></span></div>` +
     `<div class="metric-value"><span class="sk-pill sk-val-sm"></span></div>` +
     `</div>` +
     `</div>`;
@@ -10953,6 +10978,12 @@ let _isDashboardSyncRunning = false;
 
 function run_silent_dashboard_rerender() {
   const appContainerEl = document.getElementById("appContainer");
+  if (
+    (typeof _isDashboardSyncRunning !== "undefined" && _isDashboardSyncRunning) ||
+    (appContainerEl && (appContainerEl.classList.contains("is-skeleton-loading") || appContainerEl.classList.contains("is-skeleton-entering")))
+  ) {
+    return;
+  }
   if (appContainerEl) appContainerEl.classList.add("is-silent-rerender");
   window._silentDashboardRerender = true;
   try {
@@ -11003,19 +11034,20 @@ async function tai_va_cap_nhat_theo_ngay(
   const setDashboardReloadBlur = (on, immediateOff = false) => {
     const active = Boolean(on);
     const appContainerEl = document.getElementById("appContainer");
-    if (appContainerEl) {
-      set_skeleton_loading_state(appContainerEl, active, immediateOff, active && _hadRealCardsAtStart);
-    }
     if (active) {
       const mktEl = document.getElementById("containerMkt");
       const saleEl = document.getElementById("listSale");
       const spEl = document.getElementById("listSp");
       const topCampEl = document.getElementById("listTopCamp");
-      const skHtml = build_skeleton_list_html(4);
-      if (mktEl && !mktEl.querySelector(".cozy-card:not(.sk-sample-card)")) mktEl.innerHTML = skHtml;
-      if (saleEl && !saleEl.querySelector(".cozy-card:not(.sk-sample-card)")) saleEl.innerHTML = skHtml;
-      if (spEl && !spEl.querySelector(".cozy-card:not(.sk-sample-card)")) spEl.innerHTML = skHtml;
-      if (topCampEl && !topCampEl.querySelector(".cozy-card:not(.sk-sample-card)")) topCampEl.innerHTML = skHtml;
+      const skHtml = build_skeleton_list_html(4, "default");
+      const skSaleHtml = build_skeleton_list_html(4, "sale");
+      if (mktEl) mktEl.innerHTML = skHtml;
+      if (saleEl) saleEl.innerHTML = skSaleHtml;
+      if (spEl) spEl.innerHTML = skHtml;
+      if (topCampEl) topCampEl.innerHTML = skHtml;
+    }
+    if (appContainerEl) {
+      set_skeleton_loading_state(appContainerEl, active, immediateOff, false);
     }
   };
 
@@ -11287,7 +11319,10 @@ async function tai_va_cap_nhat_theo_ngay(
       }, 1000);
     } else {
       if (loadingOverlay) loadingOverlay.classList.add("hidden");
-      setDashboardReloadBlur(false);
+      setDashboardReloadBlur(false, true);
+      if (Array.isArray(data_hien_tai) && data_hien_tai.length > 0 && current_start_date && current_end_date) {
+        ve_noi_dung_dashboard(current_start_date, current_end_date, cached_fb_chi_tiet, cached_fb_tong);
+      }
       set_refresh_button_loading(false);
       set_last_sync_status("Chưa có Internet (Bấm Tải lại khi có mạng)", false);
     }
@@ -12451,7 +12486,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.874";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.876";
   let winSizeMb = "";
   let macSizeMb = "";
 
