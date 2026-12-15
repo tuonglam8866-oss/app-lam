@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.877";
+const APP_FRONTEND_VERSION = "8.6.878";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10488,6 +10488,7 @@ const FB_STORY_ENG_CACHE_KEY = "applam_fb_story_eng_v2";
 let _fb_story_eng_by_sid = null;
 let _fb_story_eng_by_post_id = null;
 let _fb_story_eng_fetched_ms = 0;
+let _fb_story_eng_act_ts = {};
 let _fb_story_eng_promise = null;
 
 function rebuild_fb_story_eng_index(storiesMap) {
@@ -10522,12 +10523,14 @@ function hydrate_fb_story_eng_from_storage() {
       if (parsed && parsed.stories && Date.now() - (parsed.ts || 0) < 25 * 60 * 1000) {
         rebuild_fb_story_eng_index(parsed.stories);
         _fb_story_eng_fetched_ms = Number(parsed.ts || 0) || 0;
+        _fb_story_eng_act_ts = parsed.actTs && typeof parsed.actTs === "object" ? parsed.actTs : {};
         return;
       }
     }
   } catch (e) {}
   _fb_story_eng_by_sid = {};
   _fb_story_eng_by_post_id = {};
+  _fb_story_eng_act_ts = {};
 }
 
 function resolve_post_story_engagement(postGrp) {
@@ -10621,12 +10624,14 @@ async function load_fb_story_engagements_bg(force = false) {
     return;
   }
   hydrate_fb_story_eng_from_storage();
-  if (!force && _fb_story_eng_fetched_ms > 0 && Date.now() - _fb_story_eng_fetched_ms < 25 * 60 * 1000) {
-    return;
-  }
   if (_fb_story_eng_promise && !force) return _fb_story_eng_promise;
 
-  const targetActs = get_active_top_post_act_ids();
+  const allTargetActs = get_active_top_post_act_ids();
+  if (allTargetActs.length === 0) return;
+  const nowMs = Date.now();
+  const targetActs = force
+    ? allTargetActs
+    : allTargetActs.filter((aid) => !(nowMs - (_fb_story_eng_act_ts[aid] || 0) < 25 * 60 * 1000));
   if (targetActs.length === 0) return;
 
   _fb_story_eng_promise = (async () => {
@@ -10659,6 +10664,7 @@ async function load_fb_story_engagements_bg(force = false) {
               const json = await resp.json().catch(() => null);
               if (!json || !json.ok || !json.stories || typeof json.stories !== "object") return;
               okCount++;
+              _fb_story_eng_act_ts[actId] = Date.now();
               for (const [sid, pair] of Object.entries(json.stories)) {
                 if (!Array.isArray(pair)) continue;
                 if (!fetchedStories[sid]) fetchedStories[sid] = [0, 0];
@@ -10688,7 +10694,11 @@ async function load_fb_story_engagements_bg(force = false) {
         try {
           localStorage.setItem(
             FB_STORY_ENG_CACHE_KEY,
-            JSON.stringify({ ts: _fb_story_eng_fetched_ms, stories: mergedStories })
+            JSON.stringify({
+              ts: _fb_story_eng_fetched_ms,
+              actTs: _fb_story_eng_act_ts,
+              stories: mergedStories,
+            })
           );
         } catch (e) {}
         apply_fb_story_eng_to_dom();
@@ -12486,7 +12496,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.877";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.878";
   let winSizeMb = "";
   let macSizeMb = "";
 
