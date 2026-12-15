@@ -2071,22 +2071,7 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 .cards-list-frame::before {
-  content: "";
-  position: absolute;
-  top: 56px;
-  left: 10px;
-  right: 12px;
-  height: 18px;
-  pointer-events: none;
-  z-index: 4;
-  opacity: 0;
-  transition: opacity 0.16s ease;
-  background: linear-gradient(
-    to bottom,
-    #FBF6EF 0%,
-    rgba(251, 246, 239, 0.88) 8px,
-    rgba(251, 246, 239, 0) 100%
-  );
+  display: none !important;
 }
 
 [data-theme="dark"] .cards-list-frame {
@@ -2095,15 +2080,6 @@ html.is-mobile-pwa .card-badges-row {
   box-shadow:
     inset 0 1px 0 rgba(255, 240, 225, 0.04),
     0 4px 16px rgba(0, 0, 0, 0.22);
-}
-
-[data-theme="dark"] .cards-list-frame::before {
-  background: linear-gradient(
-    to bottom,
-    #221913 0%,
-    rgba(34, 25, 19, 0.88) 8px,
-    rgba(34, 25, 19, 0) 100%
-  );
 }
 
 .cards-list {
@@ -2116,10 +2092,6 @@ html.is-mobile-pwa .card-badges-row {
   flex-direction: column;
   gap: 6px;
   padding: 1px 6px 6px 1px;
-}
-
-.cards-list-frame.is-scrolled::before {
-  opacity: 1;
 }
 
 .empty-state-msg {
