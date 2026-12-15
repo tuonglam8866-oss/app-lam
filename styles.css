@@ -1971,17 +1971,18 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .card-metrics-grid {
-  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1.22fr) minmax(0, 0.94fr) minmax(0, 0.74fr);
-  column-gap: 2px;
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1.24fr) minmax(0, 0.96fr) minmax(0, 0.78fr);
+  column-gap: 4px;
 }
 
 #contentBox .metric-label {
-  font-size: clamp(10px, 2.85cqi, 12px);
-  letter-spacing: 0.15px;
+  font-size: clamp(9.5px, 2.75cqi, 11.5px);
+  letter-spacing: 0.1px;
+  white-space: nowrap;
 }
 
 #contentBox .metric-value {
-  font-size: clamp(11.5px, 3.6cqi, 15px);
+  font-size: clamp(11px, 3.45cqi, 14.5px);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.25px;
   min-height: 22px;
@@ -1989,8 +1990,8 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .cpds-pill {
-  padding: 1px 6px;
-  font-size: clamp(11px, 3.3cqi, 13.5px);
+  padding: 1px 5.5px;
+  font-size: clamp(10.5px, 3.15cqi, 13px);
 }
 
 #contentBox .card-badges-row {
