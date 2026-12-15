@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.858";
+const APP_FRONTEND_VERSION = "8.6.859";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -8319,6 +8319,9 @@ async function open_camp_post_link(campId, btnEl, ev) {
   }
 }
 
+let current_mc_camp_ids = null;
+let current_mc_custom_title = "";
+
 function render_mc_table_rows() {
   const ten_mkt = current_mc_mkt;
   if (!ten_mkt) return;
@@ -8341,7 +8344,11 @@ function render_mc_table_rows() {
     : (Array.isArray(sourceCampsMap && sourceCampsMap[ten_mkt])
       ? [...sourceCampsMap[ten_mkt]]
       : []);
-  const campsList = loc_camp_theo_sp(rawCampsList, spFilterNorm);
+  const spCampsList = loc_camp_theo_sp(rawCampsList, spFilterNorm);
+  const campsList =
+    current_mc_camp_ids && current_mc_camp_ids.size > 0
+      ? spCampsList.filter((c) => c && current_mc_camp_ids.has(String(c.campaign_id || "").trim()))
+      : spCampsList;
 
   const { countsByCampId, closedByCampId, ordersByCampId, revenueByCampId, outsideReconcile, hasAnyCampColData } = tinh_ket_qua_camp_tu_tong_don(
     ten_mkt,
@@ -8876,13 +8883,18 @@ function render_mc_mobile_view(ctx) {
   cardsEl.appendChild(cardFrag);
 }
 
-async function hien_thi_bang_camp_mkt(ten_mkt, spFilter = "") {
+async function hien_thi_bang_camp_mkt(ten_mkt, spFilter = "", campIdsFilter = null, customTitle = "") {
   const modal = document.getElementById("mktCampModal");
   if (!modal) return;
 
   hide_all_popups();
   current_mc_mkt = ten_mkt;
   current_mc_sp = String(spFilter || "").trim();
+  current_mc_camp_ids =
+    Array.isArray(campIdsFilter) && campIdsFilter.length > 0
+      ? new Set(campIdsFilter.map((id) => String(id || "").trim()).filter(Boolean))
+      : null;
+  current_mc_custom_title = String(customTitle || "").trim();
   mc_date_start = current_start_date;
   mc_date_end = current_end_date;
   mc_custom_camps_map = null;
@@ -8894,6 +8906,10 @@ async function hien_thi_bang_camp_mkt(ten_mkt, spFilter = "") {
 
   modal.classList.remove("hidden");
   render_mc_table_rows();
+  if (current_mc_custom_title) {
+    const mcMktBadge = document.getElementById("mcMktBadge");
+    if (mcMktBadge) mcMktBadge.textContent = current_mc_custom_title;
+  }
 
   if (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) {
     tai_du_lieu_thong_bao_ngam(false).then(() => {
@@ -10372,15 +10388,18 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   card.style.cursor = "pointer";
   card.title = `${postNameRaw}${campCount > 1 ? ` (${campCount} Camp dùng chung bài viết)` : ""} — Bấm để mở bài viết Facebook trên Chrome`;
 
+  const fbLikeSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8.864.046C7.908-.193 7.02.53 6.956 1.466c-.072 1.051-.23 2.016-.428 2.59-.125.36-.479 1.013-1.04 1.639-.557.623-1.282 1.178-2.131 1.41C2.685 7.288 2 7.87 2 8.72v4.001c0 .845.682 1.464 1.448 1.545 1.07.114 1.564.415 2.068.723l.048.03c.272.165.578.348.97.484.397.136.861.217 1.466.217h3.5c.937 0 1.599-.477 1.934-1.064a1.86 1.86 0 0 0 .254-.912c0-.152-.023-.312-.077-.464.201-.263.38-.578.488-.901.11-.33.172-.762.004-1.149.069-.13.12-.269.159-.403.077-.27.113-.568.113-.857 0-.288-.036-.585-.113-.856a2.144 2.144 0 0 0-.138-.362 1.9 1.9 0 0 0 .234-1.734c-.206-.592-.682-1.1-1.2-1.272-.847-.282-1.803-.276-2.516-.211a9.84 9.84 0 0 0-.443.05 9.365 9.365 0 0 0-.062-4.509A1.38 1.38 0 0 0 9.125.111L8.864.046z"/></svg>`;
+  const fbCmtSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8 1.5C4.134 1.5 1 4.186 1 7.5c0 1.535.676 2.936 1.787 3.997-.116.957-.53 1.882-1.05 2.528a.35.35 0 0 0 .272.57c1.276-.02 2.473-.473 3.383-1.07.82.226 1.703.35 2.608.35 3.866 0 7-2.686 7-6s-3.134-6.375-7-6.375z"/></svg>`;
+
   const badgesHtml = [
     ownerMktLabel ? `<span class="mc-mkt-owner-tag" title="${escape_html(ownerMktTitle)}">${escape_html(ownerMktLabel)}</span>` : "",
     spCode ? `<span class="mc-sp-tag">${escape_html(spCode)}</span>` : "",
-    campCount > 1 ? `<span class="top-post-camp-count-tag" title="${escape_html(postGrp.campNames.join("\n"))}">${campCount} Camp</span>` : "",
     `<span class="mc-status-pill ${isPaused ? "is-paused" : "is-active"}"><span class="mc-status-dot"></span>${isPaused ? "Đang tắt" : "Đang bật"}</span>`,
-    `<span class="top-post-eng-pill is-like" title="${escape_html(engTip)}">👍 ${escape_html(likesStr)}</span>`,
-    `<span class="top-post-eng-pill is-cmt" title="${escape_html(engTip)}">💬 ${escape_html(cmtsStr)}</span>`,
-    (postUrl || primaryCid) ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(primaryCid)}" title="Mở bài viết Facebook trên Chrome">Mở bài viết</button>` : "",
+    `<span class="top-post-eng-pill is-like" title="${escape_html(engTip)}">${fbLikeSvg}<span>${escape_html(likesStr)}</span></span>`,
+    `<span class="top-post-eng-pill is-cmt" title="${escape_html(engTip)}">${fbCmtSvg}<span>${escape_html(cmtsStr)}</span></span>`,
+    `<button type="button" class="top-post-camp-count-btn" title="${escape_html(`Bấm để xem ${campCount} Camp dùng bài viết này:\n${postGrp.campNames.join("\n")}`)}">${campCount} Camp</button>`,
     gKey ? `<button type="button" class="top-camp-orders-btn" data-view-camp-id="${escape_html(gKey)}" title="Xem danh sách khách hàng mua từ bài viết này (${campCount} Camp)">Xem đơn</button>` : "",
+    (postUrl || primaryCid) ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(primaryCid)}" title="Mở bài viết Facebook trên Chrome">Mở bài viết</button>` : "",
   ].filter(Boolean).join("");
 
   const topRow = document.createElement("div");
@@ -10435,6 +10454,16 @@ function create_top_camp_card(rank, postGrp, maxCount) {
     openBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       openPostAction(e);
+    });
+  }
+
+  const campCountBtn = badgesRow.querySelector(".top-post-camp-count-btn");
+  if (campCountBtn) {
+    campCountBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const ids = Array.isArray(postGrp.campIds) ? postGrp.campIds : [];
+      if (ids.length === 0) return;
+      hien_thi_bang_camp_mkt("__ALL__", "", ids, `BÀI VIẾT • ${campCount} CAMP`);
     });
   }
 
@@ -11334,15 +11363,28 @@ function toggle_calendar_popup(targetType, anchorBtn) {
   calPopup.classList.remove("hidden");
   anchorBtn.classList.add("is-open");
   const rect = anchorBtn.getBoundingClientRect();
-  const popupWidth = 444;
+  const popupWidth = calPopup.offsetWidth || 444;
+  const popupHeight = calPopup.offsetHeight || 410;
   let left = rect.left;
   if (left + popupWidth > window.innerWidth - 12) {
     left = window.innerWidth - popupWidth - 12;
   }
   if (left < 12) left = 12;
 
-  calPopup.style.left = `${left}px`;
-  calPopup.style.top = `${rect.bottom + 7}px`;
+  let top = rect.bottom + 7;
+  if (top + popupHeight > window.innerHeight - 12) {
+    const aboveTop = rect.top - popupHeight - 7;
+    if (aboveTop >= 12) {
+      top = aboveTop;
+    } else {
+      top = Math.max(12, window.innerHeight - popupHeight - 12);
+    }
+  }
+
+  calPopup.style.left = `${Math.round(left)}px`;
+  calPopup.style.top = `${Math.round(top)}px`;
+  calPopup.style.maxHeight = `${Math.max(260, window.innerHeight - 24)}px`;
+  calPopup.style.overflowY = popupHeight > window.innerHeight - 24 ? "auto" : "";
 }
 
 function sync_cal_preset_sidebar_ui() {
@@ -11996,7 +12038,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.858";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.859";
   let winSizeMb = "";
   let macSizeMb = "";
 
