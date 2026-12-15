@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.852" />
+  <link rel="stylesheet" href="styles.css?v=8.6.853" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -99,8 +99,34 @@
         </button>
       </div>
 
-      <!-- Cụm Bảng Tỷ Lệ Chốt & Thời Gian Gọi Số Trung Bình (Nằm trên cụm nút Tải Lại / Cập nhật / Cài đặt) -->
+      <!-- Cụm Bảng Tỷ Lệ Hoàn ĐVVC, Tỷ Lệ Chốt & Thời Gian Gọi Số Trung Bình -->
       <div class="header-kpi-group">
+        <div class="popover-anchor carrier-return-anchor">
+          <div
+            class="cozy-header-card closing-rate-card carrier-return-card"
+            id="carrierReturnCard"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            title="Tỉ lệ hoàn theo đơn vị vận chuyển J&amp;T Express và Viettel Post"
+          >
+            <div class="cr-title-stack">
+              <div class="cr-title-group">
+                <span class="cr-badge-title" id="crrBadgeTitle">TỈ LỆ HOÀN ĐVVC</span>
+              </div>
+              <div class="cr-desc-row">
+                <span class="cr-badge-desc" id="crrDescText">J&amp;T &amp; VTP</span>
+                <span class="cr-hover-hint" id="crrSubHint">Chi tiết</span>
+              </div>
+            </div>
+            <div class="cr-divider-v"></div>
+            <div class="crr-pills-wrap">
+              <span class="cpds-pill val-muted crr-carrier-pill" id="crrValJnt">J&amp;T 0%</span>
+              <span class="cpds-pill val-muted crr-carrier-pill" id="crrValVtp">VTP 0%</span>
+            </div>
+          </div>
+        </div>
+
         <div class="popover-anchor closing-rate-anchor">
           <div
             class="cozy-header-card closing-rate-card"
@@ -512,7 +538,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.852</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.853</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -563,6 +589,21 @@
         <thead id="avgCallTimeHead"></thead>
         <tbody id="avgCallTimeBody"></tbody>
         <tfoot id="avgCallTimeFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- Carrier Return Rate Breakdown Popup (J&T / VTP) -->
+  <div id="carrierReturnPopup" class="popup-panel all-codes-popup cr-compact-popup act-compact-popup crr-compact-popup hidden" role="dialog" aria-label="Chi tiết tỉ lệ hoàn theo ĐVVC">
+    <div class="act-popup-header">
+      <span class="act-popup-title">TỈ LỆ HOÀN ĐVVC</span>
+      <button type="button" id="btnCloseCarrierReturn" class="ac-close act-popup-close" aria-label="Close" title="Đóng">✕</button>
+    </div>
+    <div class="ac-scroll cr-popup-scroll act-popup-scroll">
+      <table class="ac-table cr-compact-table act-compact-table">
+        <thead id="carrierReturnHead"></thead>
+        <tbody id="carrierReturnBody"></tbody>
+        <tfoot id="carrierReturnFoot"></tfoot>
       </table>
     </div>
   </div>
@@ -938,7 +979,7 @@
     </div>
   </div>
 
-  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.852) -->
+  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.853) -->
   <div id="exportDataModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất dữ liệu Excel">
     <div class="export-cp-card exp-data-card" id="exportDataCard">
       <div class="export-cp-header">
@@ -1449,7 +1490,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.852</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.853</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1662,6 +1703,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.852" defer></script>
+  <script src="app.js?v=8.6.853" defer></script>
 </body>
 </html>

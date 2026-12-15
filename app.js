@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.852";
+const APP_FRONTEND_VERSION = "8.6.853";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3265,6 +3265,33 @@ function chuan_hoa_ten_sale_dashboard(raw) {
   return s;
 }
 
+function detect_carrier_key_for_return(mvdRaw, dvvcRaw, trangThaiRaw) {
+  const dvvcNorm = bo_dau_tieng_viet(String(dvvcRaw || "")).toUpperCase().replace(/\s+/g, " ").trim();
+  if (dvvcNorm) {
+    if (dvvcNorm === "JT" || dvvcNorm === "J&T" || dvvcNorm === "JNT" || dvvcNorm.includes("J&T") || dvvcNorm.includes("JNT") || /\bJT\b/.test(dvvcNorm)) {
+      return "jnt";
+    }
+    if (dvvcNorm === "VTP" || dvvcNorm.includes("VTP") || dvvcNorm.includes("VIETTEL")) {
+      return "vtp";
+    }
+  }
+  const mvd = String(mvdRaw || "").trim();
+  const hasCarrierMvd = Boolean(
+    mvd &&
+    mvd !== "-" &&
+    mvd !== "—" &&
+    (typeof la_mvd_ghi_chu_don_khach !== "function" || !la_mvd_ghi_chu_don_khach(mvd)) &&
+    /\d{6,}/.test(mvd)
+  );
+  if (hasCarrierMvd) {
+    return typeof is_jnt_mvd === "function" && is_jnt_mvd(mvd) ? "jnt" : "vtp";
+  }
+  const stNorm = bo_dau_tieng_viet(String(trangThaiRaw || "")).toUpperCase().replace(/\s+/g, " ").trim();
+  if (stNorm.includes("LEN APP JT") || stNorm.includes("LEN APPJT")) return "jnt";
+  if (stNorm.includes("LEN APP VTP") || stNorm.includes("LEN APPVTP")) return "vtp";
+  return "";
+}
+
 function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   const patternsArr = tao_cac_dang_ngay_khop(start_str, end_str);
 
@@ -3284,7 +3311,23 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
     by_mkt: {},
     by_sp: {},
     by_mkt_sp: {},
+    by_carrier: {
+      jnt: { valid: 0, hoan: 0, total_all: 0 },
+      vtp: { valid: 0, hoan: 0, total_all: 0 },
+    },
   };
+
+  let dvvcColIdx = 18;
+  const hdrRowCarrier = Array.isArray(data_hien_tai) && data_hien_tai.length > 0 ? data_hien_tai[0] : null;
+  if (hdrRowCarrier && hdrRowCarrier.length > 14) {
+    for (let hc = 14; hc < hdrRowCarrier.length && hc <= 20; hc++) {
+      const hTxt = bo_dau_tieng_viet(String(hdrRowCarrier[hc] || "")).toUpperCase().trim();
+      if (hTxt && (hTxt.includes("DON VI VAN CHUYEN") || hTxt === "DVVC")) {
+        dvvcColIdx = hc;
+        break;
+      }
+    }
+  }
 
   let lastCustSdt = "";
   let lastCustAddr = "";
@@ -3292,6 +3335,8 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
   let lastCustCodThu = null;
   let lastCustCkFull = false;
   let lastCustSale = "";
+  let lastCustMvd = "";
+  let lastCustDvvc = "";
   const codThuColIdx = get_sheet_cod_thu_col_idx();
 
   for (let i = 0; i < data_hien_tai.length; i++) {
@@ -3299,10 +3344,12 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
     if (r.length > 13) {
       const tg = String(r[0] || "").trim();
       const dateOnly = tg ? tg.split(/\s+/)[0] : "";
+      const mvdCell = String(r[1] || "").trim();
       const sdtCell = String(r[3] || "").trim();
       const addrCell = String(r[4] || "").trim();
       const hoTenCell = String(r[2] || "").trim();
       const saleCell = r.length > 11 ? chuan_hoa_ten_sale_dashboard(r[11]) : "";
+      const dvvcCell = dvvcColIdx >= 0 && r.length > dvvcColIdx ? String(r[dvvcColIdx] || "").trim() : "";
       const rowCodVal = parse_entered_cod_thu_ve(r, codThuColIdx);
       const rowCkFull = la_dong_sheet_ck_full(r);
       if (sdtCell || addrCell || hoTenCell) {
@@ -3312,6 +3359,11 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
         lastCustCodThu = rowCodVal;
         lastCustCkFull = rowCkFull;
         lastCustSale = saleCell;
+        lastCustMvd = mvdCell;
+        lastCustDvvc = dvvcCell;
+      } else {
+        if (mvdCell) lastCustMvd = mvdCell;
+        if (dvvcCell) lastCustDvvc = dvvcCell;
       }
 
       const is_matched_date = khop_ngay_chinh_xac(tg, patternsArr);
@@ -3334,6 +3386,24 @@ function dem_don_chi_tiet_theo_ngay(start_str, end_str) {
             )
           ) {
             ten_mau_sale = trich_xuat_ten_mau_thong_minh(raw_sp_text_sale);
+          }
+          if (ten_mau_sale) {
+            const effMvd = mvdCell || (sameDateCtx ? lastCustMvd : "");
+            const effDvvc = dvvcCell || (sameDateCtx ? lastCustDvvc : "");
+            const carrierKey =
+              typeof detect_carrier_key_for_return === "function"
+                ? detect_carrier_key_for_return(effMvd, effDvvc, r[13])
+                : "";
+            if (carrierKey && retStats.by_carrier[carrierKey]) {
+              if (isValid) {
+                retStats.by_carrier[carrierKey].total_all += 1;
+                if (la_don_da_giao_khach(r[13])) {
+                  retStats.by_carrier[carrierKey].valid += 1;
+                }
+              } else {
+                retStats.by_carrier[carrierKey].hoan += 1;
+              }
+            }
           }
           const effSale = saleCell || (sameDateCtx ? lastCustSale : "");
           if (effSale && ten_mau_sale) {
@@ -4244,6 +4314,7 @@ function toggle_all_codes_popup(anchorBtn) {
   document.getElementById("settingsPopup")?.classList.add("hidden");
   document.getElementById("closingRatePopup")?.classList.add("hidden");
   document.getElementById("avgCallTimePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
 
   if (!pop.classList.contains("hidden")) {
     pop.classList.add("hidden");
@@ -4447,6 +4518,7 @@ function toggle_closing_rate_popup(anchorEl) {
   document.getElementById("settingsPopup")?.classList.add("hidden");
   document.getElementById("allCodesPopup")?.classList.add("hidden");
   document.getElementById("avgCallTimePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
 
   if (!pop.classList.contains("hidden")) {
     pop.classList.add("hidden");
@@ -4562,6 +4634,7 @@ function toggle_avg_call_time_popup(anchorEl) {
   document.getElementById("settingsPopup")?.classList.add("hidden");
   document.getElementById("allCodesPopup")?.classList.add("hidden");
   document.getElementById("closingRatePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
 
   if (!pop.classList.contains("hidden")) {
     pop.classList.add("hidden");
@@ -4573,6 +4646,142 @@ function toggle_avg_call_time_popup(anchorEl) {
 
   const rect = anchorEl.getBoundingClientRect();
   const w = Math.min(262, window.innerWidth - 24);
+  let left = rect.right - w;
+  if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
+  if (left < 12) left = 12;
+  pop.style.width = `${w}px`;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${rect.bottom + 7}px`;
+  pop.style.maxHeight = `${Math.max(240, window.innerHeight - rect.bottom - 24)}px`;
+}
+
+function get_carrier_return_pill_cls(hoan, valid) {
+  const tong = (Number(hoan) || 0) + (Number(valid) || 0);
+  if (tong <= 0) return "val-muted";
+  const pctDisp = Number(((hoan / tong) * 100).toFixed(1));
+  if (pctDisp >= 25) return "val-red";
+  if (pctDisp >= 20) return "val-highlight";
+  return "val-green";
+}
+
+function format_carrier_return_pct(hoan, valid) {
+  const tong = (Number(hoan) || 0) + (Number(valid) || 0);
+  if (tong <= 0 || hoan <= 0) return "0%";
+  const pct = (hoan / tong) * 100;
+  const pctDisp = Number(pct.toFixed(1));
+  return `${Number.isInteger(pctDisp) ? pct.toFixed(0) : pct.toFixed(1)}%`;
+}
+
+function render_carrier_return_rate_card(byCarrier) {
+  const bc = byCarrier || (last_return_rate_stats && last_return_rate_stats.by_carrier) || {};
+  const jnt = bc.jnt || { valid: 0, hoan: 0, total_all: 0 };
+  const vtp = bc.vtp || { valid: 0, hoan: 0, total_all: 0 };
+
+  const jntEl = document.getElementById("crrValJnt");
+  const vtpEl = document.getElementById("crrValVtp");
+  const cardEl = document.getElementById("carrierReturnCard");
+
+  if (jntEl) {
+    const jntCls = get_carrier_return_pill_cls(jnt.hoan, jnt.valid);
+    jntEl.className = `cpds-pill ${jntCls} crr-carrier-pill`;
+    jntEl.textContent = `J&T ${format_carrier_return_pct(jnt.hoan, jnt.valid)}`;
+    const jntTong = jnt.valid + jnt.hoan;
+    jntEl.title = jntTong > 0
+      ? `J&T Express: ${jnt.hoan} hoàn / ${jntTong} đơn đã giao & hoàn (${format_carrier_return_pct(jnt.hoan, jnt.valid)})`
+      : "J&T Express: chưa có đơn đã giao hoặc hoàn";
+  }
+  if (vtpEl) {
+    const vtpCls = get_carrier_return_pill_cls(vtp.hoan, vtp.valid);
+    vtpEl.className = `cpds-pill ${vtpCls} crr-carrier-pill`;
+    vtpEl.textContent = `VTP ${format_carrier_return_pct(vtp.hoan, vtp.valid)}`;
+    const vtpTong = vtp.valid + vtp.hoan;
+    vtpEl.title = vtpTong > 0
+      ? `Viettel Post: ${vtp.hoan} hoàn / ${vtpTong} đơn đã giao & hoàn (${format_carrier_return_pct(vtp.hoan, vtp.valid)})`
+      : "Viettel Post: chưa có đơn đã giao hoặc hoàn";
+  }
+  if (cardEl) {
+    const jTong = jnt.valid + jnt.hoan;
+    const vTong = vtp.valid + vtp.hoan;
+    cardEl.title = `J&T: ${jnt.hoan}/${jTong} hoàn (${format_carrier_return_pct(jnt.hoan, jnt.valid)}) • VTP: ${vtp.hoan}/${vTong} hoàn (${format_carrier_return_pct(vtp.hoan, vtp.valid)}) • Bấm xem chi tiết`;
+  }
+  const pop = document.getElementById("carrierReturnPopup");
+  if (pop && !pop.classList.contains("hidden")) {
+    render_carrier_return_popup_table();
+  }
+}
+
+function render_carrier_return_popup_table() {
+  const thead = document.getElementById("carrierReturnHead");
+  const tbody = document.getElementById("carrierReturnBody");
+  const tfoot = document.getElementById("carrierReturnFoot");
+  if (!thead || !tbody || !tfoot) return;
+
+  const bc = (last_return_rate_stats && last_return_rate_stats.by_carrier) || {};
+  const jnt = bc.jnt || { valid: 0, hoan: 0, total_all: 0 };
+  const vtp = bc.vtp || { valid: 0, hoan: 0, total_all: 0 };
+
+  thead.innerHTML = `
+    <tr>
+      <th class="col-left">ĐVVC</th>
+      <th class="col-center">ĐÃ GIAO</th>
+      <th class="col-center">HOÀN</th>
+      <th class="col-center">TỈ LỆ HOÀN</th>
+    </tr>
+  `;
+
+  const rows = [
+    { name: "J&T Express", valid: jnt.valid || 0, hoan: jnt.hoan || 0 },
+    { name: "Viettel Post", valid: vtp.valid || 0, hoan: vtp.hoan || 0 },
+  ];
+
+  tbody.innerHTML = rows
+    .map((item) => {
+      const pctStr = format_carrier_return_pct(item.hoan, item.valid);
+      const pillCls = get_carrier_return_pill_cls(item.hoan, item.valid);
+      return `
+        <tr>
+          <td class="col-left ac-code-name">${escape_html(item.name)}</td>
+          <td class="col-center ac-num">${item.valid}</td>
+          <td class="col-center ac-num">${item.hoan}</td>
+          <td class="col-center"><span class="cpds-pill ${pillCls} cr-table-pill">${pctStr}</span></td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const sumValid = (jnt.valid || 0) + (vtp.valid || 0);
+  const sumHoan = (jnt.hoan || 0) + (vtp.hoan || 0);
+  const sumPctStr = format_carrier_return_pct(sumHoan, sumValid);
+  const sumPillCls = get_carrier_return_pill_cls(sumHoan, sumValid);
+  tfoot.innerHTML = `
+    <tr>
+      <td class="col-left">TỔNG ĐVVC</td>
+      <td class="col-center">${sumValid}</td>
+      <td class="col-center">${sumHoan}</td>
+      <td class="col-center"><span class="cpds-pill ${sumPillCls} cr-table-pill">${sumPctStr}</span></td>
+    </tr>
+  `;
+}
+
+function toggle_carrier_return_popup(anchorEl) {
+  const pop = document.getElementById("carrierReturnPopup");
+  if (!pop || !anchorEl) return;
+  document.getElementById("calendarPopup")?.classList.add("hidden");
+  document.getElementById("settingsPopup")?.classList.add("hidden");
+  document.getElementById("allCodesPopup")?.classList.add("hidden");
+  document.getElementById("closingRatePopup")?.classList.add("hidden");
+  document.getElementById("avgCallTimePopup")?.classList.add("hidden");
+
+  if (!pop.classList.contains("hidden")) {
+    pop.classList.add("hidden");
+    return;
+  }
+
+  render_carrier_return_popup_table();
+  pop.classList.remove("hidden");
+
+  const rect = anchorEl.getBoundingClientRect();
+  const w = Math.min(310, window.innerWidth - 24);
   let left = rect.right - w;
   if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
   if (left < 12) left = 12;
@@ -9581,8 +9790,9 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     tong_chi_phi_all
   );
 
-  // 1b. Bảng Tỷ lệ chốt (trên nút Cập nhật & Cài đặt)
+  // 1b. Bảng Tỷ lệ chốt & Tỉ lệ hoàn ĐVVC (trên nút Cập nhật & Cài đặt)
   render_closing_rate_card(tinh_ty_le_chot_theo_ngay(start_str, end_str));
+  render_carrier_return_rate_card(last_return_rate_stats && last_return_rate_stats.by_carrier);
 
   // 2. Cột MKT (Danh sách hoặc Chi tiết)
   const colMkt = document.getElementById("colMkt");
@@ -10866,7 +11076,9 @@ function toggle_calendar_popup(targetType, anchorBtn) {
 
   document.getElementById("allCodesPopup")?.classList.add("hidden");
   document.getElementById("closingRatePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
   document.getElementById("avgCallTimePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
   settingsPopup?.classList.add("hidden");
   close_cal_custom_dropdowns();
 
@@ -10998,7 +11210,9 @@ function toggle_settings_popup(anchorBtn) {
 
   document.getElementById("allCodesPopup")?.classList.add("hidden");
   document.getElementById("closingRatePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
   document.getElementById("avgCallTimePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
   calPopup.classList.add("hidden");
 
   if (!settingsPopup.classList.contains("hidden")) {
@@ -11064,7 +11278,9 @@ function hide_all_popups() {
   if (ctxMenu) ctxMenu.classList.add("hidden");
   document.getElementById("allCodesPopup")?.classList.add("hidden");
   document.getElementById("closingRatePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
   document.getElementById("avgCallTimePopup")?.classList.add("hidden");
+  document.getElementById("carrierReturnPopup")?.classList.add("hidden");
   current_cal_target = null;
 }
 
@@ -11574,7 +11790,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.852";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.853";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -12638,6 +12854,26 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   document
     .getElementById("avgCallTimePopup")
+    ?.addEventListener("click", (e) => e.stopPropagation());
+
+  const carrierReturnCard = document.getElementById("carrierReturnCard");
+  carrierReturnCard?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_carrier_return_popup(carrierReturnCard);
+  });
+  carrierReturnCard?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      toggle_carrier_return_popup(carrierReturnCard);
+    }
+  });
+  document.getElementById("btnCloseCarrierReturn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.getElementById("carrierReturnPopup")?.classList.add("hidden");
+  });
+  document
+    .getElementById("carrierReturnPopup")
     ?.addEventListener("click", (e) => e.stopPropagation());
 
   document.getElementById("btnToggleAutoStart")?.addEventListener("click", () => {
