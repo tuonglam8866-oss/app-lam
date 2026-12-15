@@ -10705,20 +10705,26 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   display: none !important;
 }
 
-/* Hàng tên gọn 1 thanh mảnh bên trái thẻ MKT/SP */
+/* Hàng tên gọn 1 thanh mảnh bên trái thẻ MKT/SP/TOP BÀI VIẾT */
 .is-skeleton-loading #contentBox .card-title-group,
-.is-skeleton-leaving #contentBox .card-title-group {
+.is-skeleton-leaving #contentBox .card-title-group,
+.is-skeleton-loading #contentBox .top-camp-name-row,
+.is-skeleton-leaving #contentBox .top-camp-name-row {
   position: relative;
 }
 
 .is-skeleton-loading #contentBox .card-name,
-.is-skeleton-leaving #contentBox .card-name {
+.is-skeleton-leaving #contentBox .card-name,
+.is-skeleton-loading #contentBox .top-camp-name,
+.is-skeleton-leaving #contentBox .top-camp-name {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
 }
 
 .is-skeleton-loading #contentBox .card-title-group::after,
-.is-skeleton-leaving #contentBox .card-title-group::after {
+.is-skeleton-leaving #contentBox .card-title-group::after,
+.is-skeleton-loading #contentBox .top-camp-name-row::after,
+.is-skeleton-leaving #contentBox .top-camp-name-row::after {
   content: "";
   position: absolute;
   left: 0;
@@ -10795,6 +10801,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .is-skeleton-leaving .sk-pill,
 .is-skeleton-leaving .card-count-group::after,
 .is-skeleton-leaving #contentBox .card-title-group::after,
+.is-skeleton-leaving #contentBox .top-camp-name-row::after,
 .is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after,
 .is-skeleton-leaving .cpds-pill::after,
 .is-skeleton-leaving .cr-rate-pill::after,
@@ -10865,6 +10872,8 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 [data-theme="dark"] .is-skeleton-leaving .card-count-group::after,
 [data-theme="dark"] .is-skeleton-loading #contentBox .card-title-group::after,
 [data-theme="dark"] .is-skeleton-leaving #contentBox .card-title-group::after,
+[data-theme="dark"] .is-skeleton-loading #contentBox .top-camp-name-row::after,
+[data-theme="dark"] .is-skeleton-leaving #contentBox .top-camp-name-row::after,
 [data-theme="dark"] .is-skeleton-loading .metric-value:not(:has(.cpds-pill))::after,
 [data-theme="dark"] .is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after,
 [data-theme="dark"] .is-skeleton-loading .cpds-pill::after,
@@ -11025,6 +11034,8 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   .is-skeleton-leaving .card-count-group::after,
   .is-skeleton-loading #contentBox .card-title-group::after,
   .is-skeleton-leaving #contentBox .card-title-group::after,
+  .is-skeleton-loading #contentBox .top-camp-name-row::after,
+  .is-skeleton-leaving #contentBox .top-camp-name-row::after,
   .is-skeleton-loading .metric-value:not(:has(.cpds-pill))::after,
   .is-skeleton-leaving .metric-value:not(:has(.cpds-pill))::after,
   .is-skeleton-loading .cpds-pill::after,
@@ -11050,6 +11061,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   .is-skeleton-revealed .cr-rate-pill,
   .is-skeleton-revealed .export-cp-kpi-val,
   .is-skeleton-revealed #contentBox .card-title-group,
+  .is-skeleton-revealed #contentBox .top-camp-name-row,
   .od-table-wrapper.is-skeleton-revealed .od-table tbody td,
   #mcTableWrapper.is-skeleton-revealed #mcTableBody td,
   .spinning {
