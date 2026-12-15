@@ -2008,7 +2008,7 @@ html.is-mobile-pwa .card-badges-row {
   }
 }
 
-@media (max-width: 1460px) and (min-width: 1181px) {
+@media (max-width: 1460px) and (min-width: 961px) {
   .dashboard-columns {
     gap: 5px;
   }
@@ -2971,7 +2971,7 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 /* Responsive adjustments */
-@media (max-width: 1180px) {
+@media (max-width: 960px) {
   .app-container {
     padding: 6px 8px 5px 8px;
   }
