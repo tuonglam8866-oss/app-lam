@@ -1949,6 +1949,7 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .card-name {
+  font-size: 14px;
   font-size: clamp(13.5px, 3.9cqi, 16px);
   min-width: 0;
   overflow: hidden;
@@ -1957,16 +1958,19 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .rank-pill {
+  font-size: 11.5px;
   font-size: clamp(11px, 3.1cqi, 13px);
   padding: 2px 7px;
   flex-shrink: 0;
 }
 
 #contentBox .card-count-val {
+  font-size: 17.5px;
   font-size: clamp(16.5px, 4.9cqi, 21px);
 }
 
 #contentBox .card-count-unit {
+  font-size: 11.5px;
   font-size: clamp(11px, 3.1cqi, 13px);
 }
 
@@ -1976,12 +1980,14 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .metric-label {
+  font-size: 10px;
   font-size: clamp(9.5px, 2.75cqi, 11.5px);
   letter-spacing: 0.1px;
   white-space: nowrap;
 }
 
 #contentBox .metric-value {
+  font-size: 12.5px;
   font-size: clamp(11px, 3.45cqi, 14.5px);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.25px;
@@ -1991,6 +1997,7 @@ html.is-mobile-pwa .card-badges-row {
 
 #contentBox .cpds-pill {
   padding: 1px 5.5px;
+  font-size: 11.5px;
   font-size: clamp(10.5px, 3.15cqi, 13px);
 }
 
@@ -2060,7 +2067,6 @@ html.is-mobile-pwa .card-badges-row {
     inset 0 1px 0 rgba(255, 255, 255, 0.78),
     0 4px 14px rgba(61, 35, 20, 0.04);
   overflow: hidden;
-  contain: layout paint;
   transition: border-color 0.2s ease;
 }
 
@@ -2346,29 +2352,41 @@ html.is-mobile-pwa .card-badges-row {
   justify-content: center;
 }
 
+.settings-jnt-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 .settings-jnt-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 6px;
+  margin-bottom: 8px;
+  min-height: 22px;
 }
 
 .settings-jnt-head .settings-label {
   margin-bottom: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .jnt-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
+  gap: 4px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   background: rgba(140, 110, 88, 0.14);
   color: #5C3D28;
   white-space: nowrap;
+  max-width: 66%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .jnt-status-badge.is-logged-in {

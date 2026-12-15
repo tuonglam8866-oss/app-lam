@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.846";
+const APP_FRONTEND_VERSION = "8.6.847";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -9853,8 +9853,43 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
   const frameSp = document.getElementById("frameSp");
   if (frameSp) frameSp.classList.toggle("is-scrolled", listSp.scrollTop > 4);
 
+  // Tự chèn cột BÁO CÁO SALE nếu máy nhân viên còn giữ index.html cũ (tránh 1 cột bị trắng xóa)
+  function ensure_sale_column_dom() {
+    let listSaleEl = document.getElementById("listSale");
+    if (listSaleEl) return listSaleEl;
+    const contentBox = document.getElementById("contentBox");
+    if (!contentBox) return null;
+    const sec = document.createElement("section");
+    sec.className = "dashboard-col col-sale";
+    sec.id = "colSale";
+    sec.innerHTML =
+      `<div class="cards-list-frame" id="frameSale">` +
+      `<div class="col-header-row">` +
+      `<div class="cozy-header-card section-header-card sale-header-card" id="headerSaleCard">` +
+      `<span id="headerSaleText">BÁO CÁO SALE</span>` +
+      `<span class="section-header-meta" id="headerSaleMeta"></span>` +
+      `</div>` +
+      `</div>` +
+      `<div class="cards-list" id="listSale"></div>` +
+      `</div>`;
+    const colMktEl = document.getElementById("colMkt");
+    if (colMktEl && colMktEl.parentNode === contentBox) {
+      colMktEl.insertAdjacentElement("afterend", sec);
+    } else {
+      contentBox.appendChild(sec);
+    }
+    listSaleEl = document.getElementById("listSale");
+    const frameSaleEl = document.getElementById("frameSale");
+    if (listSaleEl && frameSaleEl) {
+      listSaleEl.addEventListener("scroll", () => {
+        frameSaleEl.classList.toggle("is-scrolled", listSaleEl.scrollTop > 4);
+      }, { passive: true });
+    }
+    return listSaleEl;
+  }
+
   // 4. Cột BÁO CÁO SALE
-  const listSale = document.getElementById("listSale");
+  const listSale = ensure_sale_column_dom();
   if (listSale) {
     listSale.innerHTML = "";
     const saleNames = new Set([
@@ -11522,7 +11557,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.846";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.847";
   let winSizeMb = "";
   let macSizeMb = "";
 
