@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.882";
+const APP_FRONTEND_VERSION = "8.6.883";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10965,7 +10965,12 @@ function render_top_10_camps_panel(start_str, end_str) {
   if (headerTopCampMeta) {
     headerTopCampMeta.textContent = topPosts.length > 0 ? `${topPosts.length} bài viết` : "";
   }
-  if (topPosts.length > 0) {
+  if (topPosts.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state-msg";
+    empty.textContent = "Chưa có dữ liệu bài viết trong khoảng ngày này.";
+    listEl.appendChild(empty);
+  } else {
     const maxCount = topPosts.reduce((mx, x) => Math.max(mx, x.kq), 1);
     const frag = document.createDocumentFragment();
     topPosts.forEach((g, idx) => {
@@ -12503,7 +12508,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.882";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.883";
   let winSizeMb = "";
   let macSizeMb = "";
 
