@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.869";
+const APP_FRONTEND_VERSION = "8.6.870";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10752,27 +10752,27 @@ function render_top_10_camps_panel(start_str, end_str) {
     return String(a.displayName || "").localeCompare(String(b.displayName || ""));
   });
 
-  const top20 = eligiblePosts.slice(0, 20);
+  const topPosts = eligiblePosts;
   const headerTopCampMeta = document.getElementById("headerTopCampMeta");
   if (headerTopCampMeta) {
-    headerTopCampMeta.textContent = eligiblePosts.length > 0 ? `${eligiblePosts.length} bài viết` : "";
+    headerTopCampMeta.textContent = topPosts.length > 0 ? `${topPosts.length} bài viết` : "";
   }
-  if (top20.length === 0) {
+  if (topPosts.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-state-msg";
-    empty.textContent = "Chưa có dữ liệu bài viết trong khoảng ngày này.";
+    empty.textContent = "Chưa có bài viết nào dưới 25% CP/DS trong khoảng ngày này.";
     listEl.appendChild(empty);
   } else {
-    const maxCount = top20.reduce((mx, x) => Math.max(mx, x.kq), 1);
+    const maxCount = topPosts.reduce((mx, x) => Math.max(mx, x.kq), 1);
     const frag = document.createDocumentFragment();
-    top20.forEach((g, idx) => {
+    topPosts.forEach((g, idx) => {
       frag.appendChild(create_top_camp_card(idx + 1, g, maxCount));
     });
     listEl.appendChild(frag);
   }
   const frameEl = document.getElementById("frameTopCamp");
   if (frameEl) frameEl.classList.toggle("is-scrolled", listEl.scrollTop > 4);
-  if (top20.length > 0 && typeof load_fb_story_engagements_bg === "function") {
+  if (topPosts.length > 0 && typeof load_fb_story_engagements_bg === "function") {
     load_fb_story_engagements_bg(false).catch(() => {});
   }
 }
@@ -12272,7 +12272,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.869";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.870";
   let winSizeMb = "";
   let macSizeMb = "";
 
