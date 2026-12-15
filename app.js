@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.854";
+const APP_FRONTEND_VERSION = "8.6.855";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4710,6 +4710,15 @@ function render_carrier_return_rate_card(byCarrier) {
   }
 }
 
+function format_carrier_share_pct(count, totalCount) {
+  const c = Number(count) || 0;
+  const tot = Number(totalCount) || 0;
+  if (tot <= 0 || c <= 0) return "0%";
+  const pct = (c / tot) * 100;
+  const pctDisp = Number(pct.toFixed(1));
+  return `${Number.isInteger(pctDisp) ? pct.toFixed(0) : pct.toFixed(1)}%`;
+}
+
 function render_carrier_return_popup_table() {
   const thead = document.getElementById("carrierReturnHead");
   const tbody = document.getElementById("carrierReturnBody");
@@ -4720,30 +4729,35 @@ function render_carrier_return_popup_table() {
   const jnt = bc.jnt || { valid: 0, hoan: 0, total_all: 0 };
   const vtp = bc.vtp || { valid: 0, hoan: 0, total_all: 0 };
 
+  const jntShipped = (jnt.total_all || 0) + (jnt.hoan || 0);
+  const vtpShipped = (vtp.total_all || 0) + (vtp.hoan || 0);
+  const sumShipped = jntShipped + vtpShipped;
+
   thead.innerHTML = `
     <tr>
       <th class="col-left">ĐVVC</th>
-      <th class="col-center">ĐÃ GIAO</th>
-      <th class="col-center">HOÀN</th>
-      <th class="col-right">TỈ LỆ HOÀN</th>
+      <th class="col-center">TỈ LỆ HOÀN</th>
+      <th class="col-right">TỈ TRỌNG</th>
     </tr>
   `;
 
   const rows = [
-    { name: "J&T Express", valid: jnt.valid || 0, hoan: jnt.hoan || 0 },
-    { name: "Viettel Post", valid: vtp.valid || 0, hoan: vtp.hoan || 0 },
+    { name: "J&T Express", valid: jnt.valid || 0, hoan: jnt.hoan || 0, shipped: jntShipped },
+    { name: "Viettel Post", valid: vtp.valid || 0, hoan: vtp.hoan || 0, shipped: vtpShipped },
   ];
 
   tbody.innerHTML = rows
     .map((item) => {
       const pctStr = format_carrier_return_pct(item.hoan, item.valid);
       const pillCls = get_carrier_return_pill_cls(item.hoan, item.valid);
+      const shareStr = format_carrier_share_pct(item.shipped, sumShipped);
+      const returnTip = `${item.name}: ${item.hoan} hoàn / ${item.valid + item.hoan} đơn đã giao & hoàn`;
+      const shareTip = `${item.name}: ${item.shipped}/${sumShipped} tổng đơn gửi ĐVVC (${shareStr})`;
       return `
         <tr>
           <td class="col-left ac-code-name">${escape_html(item.name)}</td>
-          <td class="col-center ac-num">${Number(item.valid).toLocaleString("vi-VN")}</td>
-          <td class="col-center ac-num">${Number(item.hoan).toLocaleString("vi-VN")}</td>
-          <td class="col-right"><span class="cpds-pill ${pillCls} cr-table-pill">${pctStr}</span></td>
+          <td class="col-center" title="${escape_html(returnTip)}"><span class="cpds-pill ${pillCls} cr-table-pill">${pctStr}</span></td>
+          <td class="col-right" title="${escape_html(shareTip)}"><span class="crr-share-pill">${shareStr}</span></td>
         </tr>
       `;
     })
@@ -4753,12 +4767,12 @@ function render_carrier_return_popup_table() {
   const sumHoan = (jnt.hoan || 0) + (vtp.hoan || 0);
   const sumPctStr = format_carrier_return_pct(sumHoan, sumValid);
   const sumPillCls = get_carrier_return_pill_cls(sumHoan, sumValid);
+  const sumShareStr = sumShipped > 0 ? "100%" : "0%";
   tfoot.innerHTML = `
     <tr>
       <td class="col-left">TỔNG ĐVVC</td>
-      <td class="col-center">${Number(sumValid).toLocaleString("vi-VN")}</td>
-      <td class="col-center">${Number(sumHoan).toLocaleString("vi-VN")}</td>
-      <td class="col-right"><span class="cpds-pill ${sumPillCls} cr-table-pill">${sumPctStr}</span></td>
+      <td class="col-center"><span class="cpds-pill ${sumPillCls} cr-table-pill">${sumPctStr}</span></td>
+      <td class="col-right"><span class="crr-share-pill">${sumShareStr}</span></td>
     </tr>
   `;
 }
@@ -4781,7 +4795,7 @@ function toggle_carrier_return_popup(anchorEl) {
   pop.classList.remove("hidden");
 
   const rect = anchorEl.getBoundingClientRect();
-  const w = Math.min(365, window.innerWidth - 24);
+  const w = Math.min(318, window.innerWidth - 24);
   let left = rect.right - w;
   if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
   if (left < 12) left = 12;
@@ -11790,7 +11804,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.854";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.855";
   let winSizeMb = "";
   let macSizeMb = "";
 
