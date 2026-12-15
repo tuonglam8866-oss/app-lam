@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.866";
+const APP_FRONTEND_VERSION = "8.6.867";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10353,6 +10353,7 @@ function group_camps_by_post(allCamps, countsByCampId, closedByCampId, ordersByC
     grp.loiNhuan = grp.ds - grp.spend;
     grp.likes = grp.maxTotalLikes !== null ? Math.max(grp.maxTotalLikes, grp.sumInsightLikes) : grp.sumInsightLikes;
     grp.comments = grp.maxTotalComments !== null ? Math.max(grp.maxTotalComments, grp.sumInsightComments) : grp.sumInsightComments;
+    grp.hasExactPageCmt = grp.maxTotalComments !== null;
     grp.campCount = grp.campIds.length;
     delete grp._orderSeen;
     out.push(grp);
@@ -10410,6 +10411,7 @@ function resolve_post_story_engagement(postGrp) {
   hydrate_fb_story_eng_from_storage();
   const baseLikes = Number(postGrp && postGrp.likes) || 0;
   const baseCmts = Number(postGrp && postGrp.comments) || 0;
+  const hasExactPageCmt = Boolean(postGrp && postGrp.hasExactPageCmt);
   let hasEng = Boolean(postGrp && postGrp.hasEngagement);
 
   const gKey = String((postGrp && postGrp.groupKey) || "").trim();
@@ -10423,15 +10425,15 @@ function resolve_post_story_engagement(postGrp) {
     storyRec = _fb_story_eng_by_post_id[pidFromKey];
   }
 
-  if (storyRec) {
-    hasEng = true;
-    return {
-      hasEng: true,
-      likes: Math.max(baseLikes, storyRec[0] || 0),
-      comments: Math.max(baseCmts, storyRec[1] || 0),
-    };
-  }
-  return { hasEng, likes: baseLikes, comments: baseCmts };
+  const rawLikes = storyRec ? Math.max(baseLikes, storyRec[0] || 0) : baseLikes;
+  const rawCmts = storyRec ? Math.max(baseCmts, storyRec[1] || 0) : baseCmts;
+  if (storyRec) hasEng = true;
+
+  return {
+    hasEng,
+    likes: rawLikes,
+    comments: hasExactPageCmt ? rawCmts : rawCmts * 2,
+  };
 }
 
 function apply_fb_story_eng_to_dom() {
@@ -10441,11 +10443,13 @@ function apply_fb_story_eng_to_dom() {
     const baseLikes = parseInt(card.getAttribute("data-base-likes") || "0", 10) || 0;
     const baseCmts = parseInt(card.getAttribute("data-base-cmts") || "0", 10) || 0;
     const baseHas = card.getAttribute("data-base-has-eng") === "1";
+    const hasExactPageCmt = card.getAttribute("data-exact-page-cmt") === "1";
     const res = resolve_post_story_engagement({
       groupKey: gKey,
       likes: baseLikes,
       comments: baseCmts,
       hasEngagement: baseHas,
+      hasExactPageCmt,
     });
     if (!res.hasEng) return;
     const likeEl = card.querySelector(".js-post-like-val");
@@ -10567,6 +10571,7 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   card.setAttribute("data-base-likes", String(Number(postGrp.likes) || 0));
   card.setAttribute("data-base-cmts", String(Number(postGrp.comments) || 0));
   card.setAttribute("data-base-has-eng", postGrp.hasEngagement ? "1" : "0");
+  card.setAttribute("data-exact-page-cmt", postGrp.hasExactPageCmt ? "1" : "0");
   card.title = `${postTitleText}${campCount > 1 ? ` (${campCount} Camp dùng chung bài viết)` : ""} — Bấm để mở bài viết Facebook trên Chrome`;
 
   const fbLikeSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8.864.046C7.908-.193 7.02.53 6.956 1.466c-.072 1.051-.23 2.016-.428 2.59-.125.36-.479 1.013-1.04 1.639-.557.623-1.282 1.178-2.131 1.41C2.685 7.288 2 7.87 2 8.72v4.001c0 .845.682 1.464 1.448 1.545 1.07.114 1.564.415 2.068.723l.048.03c.272.165.578.348.97.484.397.136.861.217 1.466.217h3.5c.937 0 1.599-.477 1.934-1.064a1.86 1.86 0 0 0 .254-.912c0-.152-.023-.312-.077-.464.201-.263.38-.578.488-.901.11-.33.172-.762.004-1.149.069-.13.12-.269.159-.403.077-.27.113-.568.113-.857 0-.288-.036-.585-.113-.856a2.144 2.144 0 0 0-.138-.362 1.9 1.9 0 0 0 .234-1.734c-.206-.592-.682-1.1-1.2-1.272-.847-.282-1.803-.276-2.516-.211a9.84 9.84 0 0 0-.443.05 9.365 9.365 0 0 0-.062-4.509A1.38 1.38 0 0 0 9.125.111L8.864.046z"/></svg>`;
@@ -12267,7 +12272,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.866";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.867";
   let winSizeMb = "";
   let macSizeMb = "";
 
