@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.863";
+const APP_FRONTEND_VERSION = "8.6.864";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12079,7 +12079,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.863";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.864";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26406,7 +26406,14 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
     if (onProgress) onProgress("⏳ Đang tải dữ liệu đơn hàng theo khoảng ngày...");
     await tai_du_lieu_google_sheets(false, startYmd, endYmd);
   }
-  if (needTongDon && (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2)) {
+  const needTongDonFetch =
+    !Array.isArray(data_tong_don_upyo) ||
+    data_tong_don_upyo.length < 2 ||
+    !thong_bao_loaded_start ||
+    !thong_bao_loaded_end ||
+    thong_bao_loaded_start > clamp_min_data_date(startYmd) ||
+    thong_bao_loaded_end < clamp_min_data_date(endYmd);
+  if (needTongDon && needTongDonFetch) {
     if (onProgress) onProgress("⏳ Đang tải dữ liệu Tổng đơn & Tỉ lệ chốt...");
     await tai_du_lieu_thong_bao_ngam(false, startYmd, endYmd).catch(() => {});
   }
@@ -26423,16 +26430,16 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
       fb_tong_map = cached_fb_tong || {};
       fb_camps_map = cached_fb_camps || {};
     } else if (cachedEntry && cachedEntry.result && Date.now() - cachedEntry.timeMs < 120000) {
-      fb_chi_tiet_map = cachedEntry.result.chi_tiet || {};
-      fb_tong_map = cachedEntry.result.tong || {};
-      fb_camps_map = cachedEntry.result.camps || {};
+      fb_chi_tiet_map = cachedEntry.result.local_chi_tiet || cachedEntry.result.chi_tiet || {};
+      fb_tong_map = cachedEntry.result.local_tong || cachedEntry.result.tong || {};
+      fb_camps_map = cachedEntry.result.local_camps || cachedEntry.result.camps || {};
     } else {
-      if (onProgress) onProgress("⏳ Đang tải chi phí & danh sách Camp Facebook Ads...");
+      if (onProgress) onProgress("⏳ Đang tải chi phí Facebook Ads...");
       const fbRes = await quet_chi_phi_facebook_helper(startYmd, endYmd, false);
       if (fbRes) {
-        fb_chi_tiet_map = fbRes.chi_tiet || {};
-        fb_tong_map = fbRes.tong || {};
-        fb_camps_map = fbRes.camps || {};
+        fb_chi_tiet_map = fbRes.local_chi_tiet || fbRes.chi_tiet || {};
+        fb_tong_map = fbRes.local_tong || fbRes.tong || {};
+        fb_camps_map = fbRes.local_camps || fbRes.camps || {};
         if (!fbRes.local_fb_errors || fbRes.local_fb_errors.length === 0) {
           fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result: fbRes });
         }
