@@ -2616,6 +2616,9 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 .settings-card-block {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: linear-gradient(180deg, rgba(255, 253, 249, 0.85) 0%, rgba(243, 232, 217, 0.56) 100%);
   border: 1.5px solid rgba(205, 183, 163, 0.8);
   border-radius: 14px;
@@ -13682,10 +13685,59 @@ html.is-mobile-pwa .od-table {
 html.is-mobile-pwa #settingsPopup {
   max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px) !important;
   overflow-y: auto !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
   -webkit-overflow-scrolling: touch;
   top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
   right: max(8px, env(safe-area-inset-right, 0px)) !important;
   max-width: calc(100vw - 16px) !important;
+}
+
+html.is-mobile-pwa #settingsPopup .settings-body-list,
+html.is-mobile-pwa #settingsPopup .settings-card-block,
+html.is-mobile-pwa #settingsPopup .settings-mini-card,
+html.is-mobile-pwa #settingsPopup .settings-dual-grid,
+html.is-mobile-pwa #settingsPopup .settings-gemini-quota-wrap,
+html.is-mobile-pwa #settingsPopup .gemini-quota-bar-track,
+html.is-mobile-pwa #settingsPopup .lang-switch-group,
+html.is-mobile-pwa #settingsPopup .settings-pair-row,
+html.is-mobile-pwa #settingsPopup .settings-push-worker-row {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+html.is-mobile-pwa #settingsPopup .settings-push-worker-input {
+  min-width: 0 !important;
+  flex: 1 1 0 !important;
+}
+
+html.is-mobile-pwa #settingsPopup .settings-jnt-head,
+html.is-mobile-pwa #settingsPopup .gemini-quota-top {
+  flex-wrap: wrap !important;
+  gap: 4px 8px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+html.is-mobile-pwa #settingsPopup .settings-jnt-head .settings-label {
+  white-space: normal !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+html.is-mobile-pwa #settingsPopup .jnt-status-badge {
+  max-width: 100% !important;
+  min-width: 0 !important;
+  flex-shrink: 1 !important;
+}
+
+html.is-mobile-pwa #settingsPopup .lang-btn {
+  min-width: 0 !important;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
 html.is-mobile-pwa #calendarPopup {
