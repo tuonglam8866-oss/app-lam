@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.862";
+const APP_FRONTEND_VERSION = "8.6.863";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10486,6 +10486,17 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   return card;
 }
 
+function filter_top_posts_under_cpds_limit(postGroups, maxCpdsPct = 25) {
+  return (Array.isArray(postGroups) ? postGroups : []).filter((g) => {
+    const spend = Number((g && g.spend) || 0) || 0;
+    const ds = Number((g && g.ds) || 0) || 0;
+    if (ds <= 0) return false;
+    if (spend <= 0) return true;
+    const pctDisp = Number(((spend / ds) * 100).toFixed(1));
+    return pctDisp < maxCpdsPct;
+  });
+}
+
 function render_top_10_camps_panel(start_str, end_str) {
   const listEl = document.getElementById("listTopCamp");
   if (!listEl) return;
@@ -10545,7 +10556,8 @@ function render_top_10_camps_panel(start_str, end_str) {
     revenueByCamp: revenueByKey,
   };
 
-  postGroups.sort((a, b) => {
+  const eligiblePosts = filter_top_posts_under_cpds_limit(postGroups, 25);
+  eligiblePosts.sort((a, b) => {
     if (Math.abs(b.loiNhuan - a.loiNhuan) > 0.001) return b.loiNhuan - a.loiNhuan;
     if (b.ds !== a.ds) return b.ds - a.ds;
     if (a.spend !== b.spend) return a.spend - b.spend;
@@ -10553,10 +10565,10 @@ function render_top_10_camps_panel(start_str, end_str) {
     return String(a.displayName || "").localeCompare(String(b.displayName || ""));
   });
 
-  const top20 = postGroups.slice(0, 20);
+  const top20 = eligiblePosts.slice(0, 20);
   const headerTopCampMeta = document.getElementById("headerTopCampMeta");
   if (headerTopCampMeta) {
-    headerTopCampMeta.textContent = postGroups.length > 0 ? `${postGroups.length} bài viết` : "";
+    headerTopCampMeta.textContent = eligiblePosts.length > 0 ? `${eligiblePosts.length} bài viết` : "";
   }
   if (top20.length === 0) {
     const empty = document.createElement("div");
@@ -12067,7 +12079,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.862";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.863";
   let winSizeMb = "";
   let macSizeMb = "";
 
