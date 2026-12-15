@@ -8138,66 +8138,9 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   transform: translateY(-0.5px);
 }
 
-.top-post-eng-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3.5px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #3D2314;
-  background: rgba(255, 253, 249, 0.85);
-  border: 1px solid rgba(140, 90, 60, 0.22);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.top-post-eng-pill .fb-eng-svg {
-  flex-shrink: 0;
-  display: block;
-}
-
-.top-post-eng-pill.is-like {
-  color: #1877F2;
-  background: rgba(24, 119, 242, 0.09);
-  border-color: rgba(24, 119, 242, 0.24);
-}
-
-.top-post-eng-pill.is-cmt {
-  color: #4B5563;
-  background: rgba(101, 103, 107, 0.1);
-  border-color: rgba(101, 103, 107, 0.24);
-}
-
-[data-theme="dark"] .top-post-camp-count-tag,
-[data-theme="dark"] .top-post-camp-count-btn {
-  color: #E8C7A6;
-  background: rgba(215, 192, 174, 0.12);
-  border-color: rgba(215, 192, 174, 0.26);
-}
-
 [data-theme="dark"] .top-post-camp-count-btn:hover {
   background: rgba(215, 192, 174, 0.22);
   border-color: #D4B494;
-}
-
-[data-theme="dark"] .top-post-eng-pill {
-  color: #F3E2D2;
-  background: rgba(48, 36, 28, 0.85);
-  border-color: rgba(160, 120, 90, 0.35);
-}
-
-[data-theme="dark"] .top-post-eng-pill.is-like {
-  color: #60A5FA;
-  background: rgba(24, 119, 242, 0.18);
-  border-color: rgba(96, 165, 250, 0.34);
-}
-
-[data-theme="dark"] .top-post-eng-pill.is-cmt {
-  color: #D1D5DB;
-  background: rgba(156, 163, 175, 0.16);
-  border-color: rgba(156, 163, 175, 0.3);
 }
 
 .exp-data-badge {

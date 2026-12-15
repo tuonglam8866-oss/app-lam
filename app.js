@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.860";
+const APP_FRONTEND_VERSION = "8.6.861";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10376,11 +10376,6 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   const ownerMktTitle = mkts.join(", ");
   const spCode = String(postGrp.sp || "").trim();
   const campCount = Number(postGrp.campCount || 1) || 1;
-  const likesStr = postGrp.hasEngagement ? format_compact_eng_count(postGrp.likes) : "--";
-  const cmtsStr = postGrp.hasEngagement ? format_compact_eng_count(postGrp.comments) : "--";
-  const engTip = postGrp.hasEngagement
-    ? `Lượt thích: ${Number(postGrp.likes || 0).toLocaleString("vi-VN")} • Bình luận: ${Number(postGrp.comments || 0).toLocaleString("vi-VN")}`
-    : "Cập nhật Apps Script bản v8.6.858 để hiện số Like & Comment bài viết";
 
   const mktTitlePart =
     mkts.length > 0
@@ -10397,12 +10392,7 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   card.style.cursor = "pointer";
   card.title = `${postTitleText}${campCount > 1 ? ` (${campCount} Camp dùng chung bài viết)` : ""} — Bấm để mở bài viết Facebook trên Chrome`;
 
-  const fbLikeSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8.864.046C7.908-.193 7.02.53 6.956 1.466c-.072 1.051-.23 2.016-.428 2.59-.125.36-.479 1.013-1.04 1.639-.557.623-1.282 1.178-2.131 1.41C2.685 7.288 2 7.87 2 8.72v4.001c0 .845.682 1.464 1.448 1.545 1.07.114 1.564.415 2.068.723l.048.03c.272.165.578.348.97.484.397.136.861.217 1.466.217h3.5c.937 0 1.599-.477 1.934-1.064a1.86 1.86 0 0 0 .254-.912c0-.152-.023-.312-.077-.464.201-.263.38-.578.488-.901.11-.33.172-.762.004-1.149.069-.13.12-.269.159-.403.077-.27.113-.568.113-.857 0-.288-.036-.585-.113-.856a2.144 2.144 0 0 0-.138-.362 1.9 1.9 0 0 0 .234-1.734c-.206-.592-.682-1.1-1.2-1.272-.847-.282-1.803-.276-2.516-.211a9.84 9.84 0 0 0-.443.05 9.365 9.365 0 0 0-.062-4.509A1.38 1.38 0 0 0 9.125.111L8.864.046z"/></svg>`;
-  const fbCmtSvg = `<svg class="fb-eng-svg" viewBox="0 0 16 16" width="11.5" height="11.5" fill="currentColor" aria-hidden="true"><path d="M8 1.5C4.134 1.5 1 4.186 1 7.5c0 1.535.676 2.936 1.787 3.997-.116.957-.53 1.882-1.05 2.528a.35.35 0 0 0 .272.57c1.276-.02 2.473-.473 3.383-1.07.82.226 1.703.35 2.608.35 3.866 0 7-2.686 7-6s-3.134-6.375-7-6.375z"/></svg>`;
-
   const badgesHtml = [
-    `<span class="top-post-eng-pill is-like" title="${escape_html(engTip)}">${fbLikeSvg}<span>${escape_html(likesStr)}</span></span>`,
-    `<span class="top-post-eng-pill is-cmt" title="${escape_html(engTip)}">${fbCmtSvg}<span>${escape_html(cmtsStr)}</span></span>`,
     `<button type="button" class="top-post-camp-count-btn" title="${escape_html(`Bấm để xem ${campCount} Camp dùng bài viết này:\n${postGrp.campNames.join("\n")}`)}">${campCount} Camp</button>`,
     gKey ? `<button type="button" class="top-camp-orders-btn" data-view-camp-id="${escape_html(gKey)}" title="Xem danh sách khách hàng mua từ bài viết này (${campCount} Camp)">Xem đơn</button>` : "",
     (postUrl || primaryCid) ? `<button type="button" class="mc-copy-link-btn" data-copy-camp-id="${escape_html(primaryCid)}" title="Mở bài viết Facebook trên Chrome">Mở bài viết</button>` : "",
@@ -12044,7 +12034,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.860";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.861";
   let winSizeMb = "";
   let macSizeMb = "";
 
