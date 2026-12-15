@@ -179,7 +179,7 @@ button, input, select, textarea, optgroup {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 6px 8px 5px 8px;
+  padding: 4px 5px 4px 5px;
   width: 100%;
   max-width: 100%;
   margin: 0;
@@ -191,9 +191,9 @@ button, input, select, textarea, optgroup {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   padding-top: 0;
-  padding-bottom: 6px;
+  padding-bottom: 5px;
   flex-shrink: 0;
 }
 
@@ -1079,7 +1079,7 @@ button, input, select, textarea, optgroup {
 
 /* Company Summary Badge Holder */
 .badge-holder {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   flex-shrink: 0;
 }
 
@@ -1613,7 +1613,7 @@ button, input, select, textarea, optgroup {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 6px;
 }
 
 .dashboard-col {
@@ -1622,6 +1622,7 @@ button, input, select, textarea, optgroup {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  container-type: inline-size;
 }
 
 .col-header-row {
@@ -1645,7 +1646,7 @@ button, input, select, textarea, optgroup {
 
 .cards-list-frame > .col-header-row,
 .cards-list-frame > .col-sticky-top {
-  margin: 0 5px 8px 0;
+  margin: 0 2px 6px 0;
 }
 
 .col-mkt.is-mkt-detail .col-header-row {
@@ -1918,9 +1919,9 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .cozy-card {
-  padding: 8px 9px 9px 9px;
+  padding: 7px 8px 8px 8px;
   min-height: 90px;
-  border-radius: 14px;
+  border-radius: 12px;
   gap: 4px;
 }
 
@@ -1935,7 +1936,7 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .card-name {
-  font-size: 13px;
+  font-size: clamp(13.5px, 3.9cqi, 16px);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1943,45 +1944,45 @@ html.is-mobile-pwa .card-badges-row {
 }
 
 #contentBox .rank-pill {
-  font-size: 11px;
+  font-size: clamp(11px, 3.1cqi, 13px);
   padding: 2px 7px;
   flex-shrink: 0;
 }
 
 #contentBox .card-count-val {
-  font-size: 16px;
+  font-size: clamp(16.5px, 4.9cqi, 21px);
 }
 
 #contentBox .card-count-unit {
-  font-size: 11px;
+  font-size: clamp(11px, 3.1cqi, 13px);
 }
 
 #contentBox .card-metrics-grid {
-  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1.24fr) minmax(0, 0.92fr) minmax(0, 0.72fr);
-  column-gap: 3px;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1.22fr) minmax(0, 0.94fr) minmax(0, 0.74fr);
+  column-gap: 2px;
 }
 
 #contentBox .metric-label {
-  font-size: clamp(9px, 0.62vw, 10.5px);
-  letter-spacing: 0.1px;
+  font-size: clamp(10px, 2.85cqi, 12px);
+  letter-spacing: 0.15px;
 }
 
 #contentBox .metric-value {
-  font-size: clamp(10px, 0.72vw, 12px);
+  font-size: clamp(11.5px, 3.6cqi, 15px);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.25px;
-  min-height: 21px;
+  min-height: 22px;
   overflow: visible;
 }
 
 #contentBox .cpds-pill {
-  padding: 1px 5px;
-  font-size: clamp(9.5px, 0.68vw, 11.5px);
+  padding: 1px 6px;
+  font-size: clamp(11px, 3.3cqi, 13.5px);
 }
 
 #contentBox .card-badges-row {
   gap: 4px;
-  margin: 3px 0 4px 0;
+  margin: 2px 0 4px 0;
   flex-wrap: wrap;
 }
 
@@ -1993,61 +1994,29 @@ html.is-mobile-pwa .card-badges-row {
 #contentBox .card-badges-row .mc-mkt-owner-tag,
 #contentBox .card-badges-row .mc-sp-tag,
 #contentBox .card-badges-row .mc-status-pill {
-  padding: 1px 5.5px;
-  font-size: 10px;
+  padding: 1.5px 6px;
+  font-size: clamp(10px, 2.85cqi, 11.5px);
   line-height: 1.35;
 }
 
 @media (min-width: 1680px) {
   .dashboard-columns {
-    gap: 12px;
+    gap: 8px;
   }
   #contentBox .cozy-card {
-    padding: 10px 12px 11px 12px;
-  }
-  #contentBox .card-name {
-    font-size: 14.5px;
-  }
-  #contentBox .card-count-val {
-    font-size: 18px;
-  }
-  #contentBox .metric-value {
-    font-size: clamp(11.5px, 0.72vw, 13.5px);
-    letter-spacing: -0.15px;
-  }
-  #contentBox .cpds-pill {
-    font-size: clamp(11px, 0.7vw, 12.5px);
-    padding: 1px 7px;
+    padding: 9px 11px 10px 11px;
   }
 }
 
 @media (max-width: 1460px) and (min-width: 1181px) {
   .dashboard-columns {
-    gap: 8px;
+    gap: 5px;
   }
   #contentBox .cozy-card {
-    padding: 7px 8px 8px 8px;
-  }
-  #contentBox .card-name {
-    font-size: 12.5px;
-  }
-  #contentBox .card-count-val {
-    font-size: 15px;
-  }
-  #contentBox .metric-label {
-    font-size: 9px;
-    letter-spacing: 0;
-  }
-  #contentBox .metric-value {
-    font-size: clamp(9.5px, 0.72vw, 11px);
-    letter-spacing: -0.3px;
-  }
-  #contentBox .cpds-pill {
-    font-size: 10px;
-    padding: 1px 4px;
+    padding: 7px 7px 8px 7px;
   }
   .top-camp-name {
-    font-size: 12px;
+    font-size: 12.5px;
   }
 }
 
@@ -2068,10 +2037,10 @@ html.is-mobile-pwa .card-badges-row {
   display: flex;
   flex-direction: column;
   position: relative;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1.5px solid rgba(205, 183, 163, 0.72);
   background: rgba(255, 253, 249, 0.56);
-  padding: 9px 4px 4px 9px;
+  padding: 6px 4px 4px 6px;
   margin-bottom: 0;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.78),
@@ -2122,11 +2091,11 @@ html.is-mobile-pwa .card-badges-row {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 2px 3px 8px 2px;
+  gap: 6px;
+  padding: 1px 6px 6px 1px;
 }
 
 .cards-list-frame.is-scrolled::before {
