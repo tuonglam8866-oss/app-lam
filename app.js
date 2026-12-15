@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.856";
+const APP_FRONTEND_VERSION = "8.6.857";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11804,7 +11804,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.856";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.857";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26110,8 +26110,8 @@ function close_export_data_modal() {
 }
 
 async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProgress) {
-  const needFb = selectedKeys.some((k) => k === "summary" || k === "mkt" || k === "camp" || k === "sp");
-  const needTongDon = selectedKeys.some((k) => k === "summary" || k === "camp" || k === "sp" || k === "closing" || k === "call_time");
+  const needFb = selectedKeys.some((k) => k === "summary" || k === "mkt" || k === "sp");
+  const needTongDon = selectedKeys.some((k) => k === "summary" || k === "sp" || k === "closing" || k === "call_time");
   const dateLabel =
     startYmd === endYmd
       ? format_date_vn_display(startYmd)
@@ -26298,73 +26298,7 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
     });
   }
 
-  // 4. Danh sách Camp
-  if (selectedKeys.includes("camp")) {
-    const allCamps = lay_tat_ca_camp_cong_ty(fb_camps_map || {});
-    const { countsByCampId, closedByCampId, revenueByCampId } = tinh_ket_qua_camp_tu_tong_don(
-      "__ALL__",
-      allCamps,
-      startYmd,
-      endYmd,
-      ""
-    );
-    const list = allCamps
-      .map((c) => {
-        const kq = (countsByCampId && countsByCampId[c.campaign_id]) || 0;
-        const chot = (closedByCampId && closedByCampId[c.campaign_id]) || 0;
-        const ds = (revenueByCampId && revenueByCampId[c.campaign_id]) || 0;
-        const cp = Number(c.spend || 0) || 0;
-        return { c, kq, chot, ds, cp, lai: ds - cp };
-      })
-      .filter((x) => x.kq > 0 || x.cp > 0 || x.ds > 0)
-      .sort((a, b) => b.lai - a.lai || b.ds - a.ds || a.cp - b.cp || b.kq - a.kq);
-
-    let tKq = 0, tChot = 0, tDs = 0, tCp = 0;
-    const rows = list.map((x, i) => {
-      tKq += x.kq; tChot += x.chot; tDs += x.ds; tCp += x.cp;
-      const stRaw = String((x.c && x.c.effective_status) || "").toUpperCase();
-      const stLabel = stRaw === "ACTIVE" ? "Đang bật" : stRaw === "PAUSED" ? "Đang tắt" : stRaw || "—";
-      const cpd = x.kq > 0 ? Math.round(x.cp / x.kq) : 0;
-      const cpds = x.ds > 0 ? x.cp / x.ds : 0;
-      return [
-        i + 1,
-        String(x.c.campaign_name || ""),
-        String(x.c.mkt_owner || x.c.mkt || ""),
-        String(x.c.sp_code || trich_xuat_ten_mau_thong_minh(x.c.campaign_name || "") || ""),
-        stLabel,
-        x.kq,
-        x.chot,
-        Math.round(x.ds),
-        Math.round(x.cp),
-        cpd,
-        cpds,
-        Math.round(x.lai),
-      ];
-    });
-    sheets.push({
-      name: "DanhSachCamp",
-      title: `DANH SÁCH CAMP (${dateLabel})`,
-      headers: ["Hạng", "Tên Camp", "MKT", "Sản phẩm", "Trạng thái", "Số KQ", "Chốt", "Doanh số (đ)", "Chi phí (đ)", "CP/KQ (đ)", "CP/DS", "Lợi nhuận (đ)"],
-      colTypes: ["center", "text", "center", "center", "center", "num", "num", "num", "num", "num", "pct", "num"],
-      rows,
-      totalRow: [
-        "",
-        "TỔNG CỘNG",
-        "",
-        "",
-        "",
-        tKq,
-        tChot,
-        Math.round(tDs),
-        Math.round(tCp),
-        tKq > 0 ? Math.round(tCp / tKq) : 0,
-        tDs > 0 ? tCp / tDs : 0,
-        Math.round(tDs - tCp),
-      ],
-    });
-  }
-
-  // 5. Top Sản phẩm
+  // 4. Top Sản phẩm
   if (selectedKeys.includes("sp")) {
     const globalSpSpend = {};
     for (const spDict of Object.values(fb_chi_tiet_map || {})) {
