@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.879";
+const APP_FRONTEND_VERSION = "8.6.880";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10592,21 +10592,27 @@ function apply_fb_story_eng_to_dom() {
 let _fb_story_eng_bg_timer = null;
 
 function get_active_top_post_act_ids() {
-  const mktNeeded = new Set();
+  const mktOrder = [];
+  const mktSeen = new Set();
   document.querySelectorAll("#listTopCamp .top-camp-card[data-post-mkts]").forEach((el) => {
     const raw = el.getAttribute("data-post-mkts") || "";
     raw.split(",").forEach((m) => {
       const clean = m.trim().toUpperCase();
-      if (clean) mktNeeded.add(clean);
+      if (clean && !mktSeen.has(clean)) {
+        mktSeen.add(clean);
+        mktOrder.push(clean);
+      }
     });
   });
   const actIds = [];
   const seen = new Set();
-  for (const m of LIST_MKT_FB) {
-    if (!m || !m.id || seen.has(m.id)) continue;
-    if (mktNeeded.size > 0 && !mktNeeded.has(String(m.ten || "").trim().toUpperCase())) continue;
-    seen.add(m.id);
-    actIds.push(m.id);
+  for (const mktKey of mktOrder) {
+    for (const m of LIST_MKT_FB) {
+      if (!m || !m.id || seen.has(m.id)) continue;
+      if (String(m.ten || "").trim().toUpperCase() !== mktKey) continue;
+      seen.add(m.id);
+      actIds.push(m.id);
+    }
   }
   if (actIds.length === 0) {
     for (const m of LIST_MKT_FB) {
@@ -10646,9 +10652,9 @@ async function load_fb_story_engagements_bg(force = false) {
       const fetchedStories = {};
       let okCount = 0;
 
-      // Tải nền nhẹ nhàng theo từng cặp 2 tài khoản một để không làm nghẽn nút Tải Lại
-      for (let idx = 0; idx < targetActs.length; idx += 2) {
-        const chunkActs = targetActs.slice(idx, idx + 2);
+      // Tải song song từng nhóm 4 tài khoản (ưu tiên MKT đứng top #1, #2... lên trước) để Like/Comment khớp nhanh
+      for (let idx = 0; idx < targetActs.length; idx += 4) {
+        const chunkActs = targetActs.slice(idx, idx + 4);
         await Promise.all(
           chunkActs.map(async (actId) => {
             const url = typeof build_apps_script_url === "function"
@@ -10686,8 +10692,8 @@ async function load_fb_story_engagements_bg(force = false) {
           rebuild_fb_story_eng_index(mergedStories);
           apply_fb_story_eng_to_dom();
         }
-        if (idx + 2 < targetActs.length) {
-          await new Promise((r) => setTimeout(r, 150));
+        if (idx + 4 < targetActs.length) {
+          await new Promise((r) => setTimeout(r, 50));
         }
       }
 
@@ -10974,7 +10980,7 @@ function render_top_10_camps_panel(start_str, end_str) {
     _fb_story_eng_bg_timer = setTimeout(() => {
       _fb_story_eng_bg_timer = null;
       load_fb_story_engagements_bg(false).catch(() => {});
-    }, 450);
+    }, 60);
   }
 }
 
@@ -11193,9 +11199,9 @@ async function tai_va_cap_nhat_theo_ngay(
       thong_bao_loaded_start <= current_start_date &&
       thong_bao_loaded_end >= current_end_date
     );
-    if (!tbCoversReqRange) {
-      tai_du_lieu_thong_bao_ngam(false, "", "", bypassServerCache).catch(() => {});
-    }
+    const tbPromise = !tbCoversReqRange
+      ? tai_du_lieu_thong_bao_ngam(false, "", "", bypassServerCache).catch(() => data_tong_don_upyo)
+      : Promise.resolve(data_tong_don_upyo);
 
     const buildFbPromise = () =>
       canReuseFb
@@ -11236,7 +11242,7 @@ async function tai_va_cap_nhat_theo_ngay(
       );
       const fbPromise = buildFbPromise();
 
-      fbResult = await fbPromise;
+      [fbResult, gsResult] = await Promise.all([fbPromise, sheetsPromise, tbPromise]);
       if (mySyncId !== _syncRequestId) return;
       cached_fb_chi_tiet = fbResult.local_chi_tiet;
       cached_fb_tong = fbResult.local_tong;
@@ -11244,9 +11250,6 @@ async function tai_va_cap_nhat_theo_ngay(
       if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
         show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
       }
-
-      gsResult = await sheetsPromise;
-      if (mySyncId !== _syncRequestId) return;
       sheetRefreshOk = Boolean(gsResult);
       gsSuccess = Boolean(data_hien_tai && data_hien_tai.length > 0);
       await finishDashboardSkeletonAndRender();
@@ -11258,6 +11261,7 @@ async function tai_va_cap_nhat_theo_ngay(
           ? Promise.resolve(true)
           : tai_du_lieu_google_sheets(!skipSheetsIfLoaded, "", "", false, bypassServerCache),
         fbPromise,
+        tbPromise,
       ]);
       if (mySyncId !== _syncRequestId) return;
       gsSuccess = Boolean(gsResult && data_hien_tai && data_hien_tai.length > 0);
@@ -12499,7 +12503,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.879";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.880";
   let winSizeMb = "";
   let macSizeMb = "";
 
