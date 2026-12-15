@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.861";
+const APP_FRONTEND_VERSION = "8.6.862";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11317,6 +11317,8 @@ function toggle_calendar_popup(targetType, anchorBtn) {
     calPopup.classList.add("hidden");
     calPopup.classList.remove("is-modal-cal");
     anchorBtn.classList.remove("is-open");
+    const expCardReset = document.getElementById("exportDataCard");
+    if (expCardReset) expCardReset.style.transform = "";
     current_cal_target = null;
     cal_pick_step = 0;
     cal_temp_start = null;
@@ -11361,19 +11363,50 @@ function toggle_calendar_popup(targetType, anchorBtn) {
   const rect = anchorBtn.getBoundingClientRect();
   const popupWidth = calPopup.offsetWidth || 444;
   const popupHeight = calPopup.offsetHeight || 410;
-  let left = rect.left;
-  if (left + popupWidth > window.innerWidth - 12) {
-    left = window.innerWidth - popupWidth - 12;
+  const expDataCard = document.getElementById("exportDataCard");
+  if (expDataCard && current_cal_target !== "exp_data") {
+    expDataCard.style.transform = "";
   }
-  if (left < 12) left = 12;
 
+  let left = rect.left;
   let top = rect.bottom + 7;
-  if (top + popupHeight > window.innerHeight - 12) {
-    const aboveTop = rect.top - popupHeight - 7;
-    if (aboveTop >= 12) {
-      top = aboveTop;
+
+  if (current_cal_target === "exp_data" && expDataCard) {
+    expDataCard.style.transform = "";
+    const cardRect = expDataCard.getBoundingClientRect();
+    const gap = 14;
+    if (window.innerWidth >= cardRect.width + popupWidth + gap + 24) {
+      let desiredCalLeft = cardRect.right + gap;
+      const maxCalLeft = window.innerWidth - popupWidth - 12;
+      if (desiredCalLeft > maxCalLeft) {
+        const shiftLeft = desiredCalLeft - maxCalLeft;
+        expDataCard.style.transform = `translateX(${-Math.round(shiftLeft)}px)`;
+        desiredCalLeft = maxCalLeft;
+      }
+      left = desiredCalLeft;
+      top = Math.max(12, Math.min(cardRect.top, window.innerHeight - popupHeight - 12));
     } else {
-      top = Math.max(12, window.innerHeight - popupHeight - 12);
+      if (left + popupWidth > window.innerWidth - 12) {
+        left = window.innerWidth - popupWidth - 12;
+      }
+      if (left < 12) left = 12;
+      if (top + popupHeight > window.innerHeight - 12) {
+        const aboveTop = rect.top - popupHeight - 7;
+        top = aboveTop >= 12 ? aboveTop : Math.max(12, window.innerHeight - popupHeight - 12);
+      }
+    }
+  } else {
+    if (left + popupWidth > window.innerWidth - 12) {
+      left = window.innerWidth - popupWidth - 12;
+    }
+    if (left < 12) left = 12;
+    if (top + popupHeight > window.innerHeight - 12) {
+      const aboveTop = rect.top - popupHeight - 7;
+      if (aboveTop >= 12) {
+        top = aboveTop;
+      } else {
+        top = Math.max(12, window.innerHeight - popupHeight - 12);
+      }
     }
   }
 
@@ -12034,7 +12067,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.861";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.862";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26330,6 +26363,8 @@ function open_export_data_modal() {
 function close_export_data_modal() {
   const modal = document.getElementById("exportDataModal");
   if (modal) modal.classList.add("hidden");
+  const expCard = document.getElementById("exportDataCard");
+  if (expCard) expCard.style.transform = "";
   if (current_cal_target === "exp_data") {
     const calPopup = document.getElementById("calendarPopup");
     calPopup?.classList.add("hidden");
@@ -26866,6 +26901,8 @@ function init_export_data_modal() {
       calPopup?.classList.add("hidden");
       calPopup?.classList.remove("is-modal-cal");
       document.getElementById("btnExpDataDateRange")?.classList.remove("is-open");
+      const expCard = document.getElementById("exportDataCard");
+      if (expCard) expCard.style.transform = "";
       current_cal_target = null;
     }
   });
