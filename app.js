@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.848";
+const APP_FRONTEND_VERSION = "8.6.849";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10640,6 +10640,7 @@ function update_cal_range_highlight() {
   const isMcCal = current_cal_target === "mc_filter";
   const isExpCpCal = current_cal_target === "exp_cp";
   const isExpShipCal = current_cal_target === "exp_ship";
+  const isExpDataCal = current_cal_target === "exp_data";
   let rStart = isOdCal
     ? (od_date_start || "")
     : isMcCal
@@ -10648,6 +10649,8 @@ function update_cal_range_highlight() {
     ? (exp_cp_date_start || current_start_date)
     : isExpShipCal
     ? (exp_ship_date_start || "")
+    : isExpDataCal
+    ? (exp_data_date_start || current_start_date)
     : current_start_date;
   let rEnd = isOdCal
     ? (od_date_end || od_date_start || "")
@@ -10657,6 +10660,8 @@ function update_cal_range_highlight() {
     ? (exp_cp_date_end || exp_cp_date_start || current_end_date)
     : isExpShipCal
     ? (exp_ship_date_end || exp_ship_date_start || "")
+    : isExpDataCal
+    ? (exp_data_date_end || exp_data_date_start || current_end_date)
     : current_end_date;
 
   if (cal_pick_step === 1 && cal_temp_start) {
@@ -10839,6 +10844,8 @@ function render_calendar_grid(year, month) {
           ap_dung_khoang_ngay_xuat_cp(st, en);
         } else if (current_cal_target === "exp_ship") {
           ap_dung_khoang_ngay_xuat_ship(st, en);
+        } else if (current_cal_target === "exp_data") {
+          ap_dung_khoang_ngay_xuat_du_lieu(st, en);
         } else {
           set_and_refresh(st, en);
         }
@@ -10888,6 +10895,8 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       ? (exp_cp_date_end || exp_cp_date_start || current_end_date || current_start_date)
       : current_cal_target === "exp_ship"
       ? (exp_ship_date_end || exp_ship_date_start || current_end_date || current_start_date)
+      : current_cal_target === "exp_data"
+      ? (exp_data_date_end || exp_data_date_start || current_end_date || current_start_date)
       : (current_end_date || current_start_date);
   const dt = parse_ymd_date(baseDateStr);
   current_cal_year = dt.getFullYear();
@@ -10901,7 +10910,8 @@ function toggle_calendar_popup(targetType, anchorBtn) {
     current_cal_target === "od_filter" ||
       current_cal_target === "mc_filter" ||
       current_cal_target === "exp_cp" ||
-      current_cal_target === "exp_ship"
+      current_cal_target === "exp_ship" ||
+      current_cal_target === "exp_data"
   );
   calPopup.classList.remove("hidden");
   anchorBtn.classList.add("is-open");
@@ -10923,6 +10933,7 @@ function sync_cal_preset_sidebar_ui() {
   const isMcCal = current_cal_target === "mc_filter";
   const isExpCpCal = current_cal_target === "exp_cp";
   const isExpShipCal = current_cal_target === "exp_ship";
+  const isExpDataCal = current_cal_target === "exp_data";
   const allBtn = document.getElementById("btnCalAllDates");
   if (allBtn) allBtn.classList.toggle("hidden", !(isAllTableOd || isExpShipCal));
 
@@ -10934,6 +10945,8 @@ function sync_cal_preset_sidebar_ui() {
     ? (exp_cp_date_start || current_start_date)
     : isExpShipCal
     ? exp_ship_date_start
+    : isExpDataCal
+    ? (exp_data_date_start || current_start_date)
     : current_start_date;
   const en = isOdCal
     ? od_date_end
@@ -10943,6 +10956,8 @@ function sync_cal_preset_sidebar_ui() {
     ? (exp_cp_date_end || current_end_date)
     : isExpShipCal
     ? exp_ship_date_end
+    : isExpDataCal
+    ? (exp_data_date_end || current_end_date)
     : current_end_date;
   const activePreset = detect_active_cal_preset(st, en, isAllTableOd || isExpShipCal);
 
@@ -10969,6 +10984,8 @@ function apply_cal_preset_choice(preset) {
     ap_dung_khoang_ngay_xuat_cp(st, en);
   } else if (current_cal_target === "exp_ship") {
     ap_dung_khoang_ngay_xuat_ship(st, en);
+  } else if (current_cal_target === "exp_data" && st && en) {
+    ap_dung_khoang_ngay_xuat_du_lieu(st, en);
   } else if (st && en) {
     set_and_refresh(st, en);
   }
@@ -11557,7 +11574,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.848";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.849";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13677,6 +13694,18 @@ window.addEventListener("DOMContentLoaded", async () => {
         current_cal_target = null;
         return;
       }
+      if (current_cal_target === "exp_data" && calPop && !calPop.classList.contains("hidden")) {
+        calPop.classList.add("hidden");
+        calPop.classList.remove("is-modal-cal");
+        document.getElementById("btnExpDataDateRange")?.classList.remove("is-open");
+        current_cal_target = null;
+        return;
+      }
+      const expDataModal = document.getElementById("exportDataModal");
+      if (expDataModal && !expDataModal.classList.contains("hidden")) {
+        close_export_data_modal();
+        return;
+      }
       const vtpSyncModal = document.getElementById("vtpStatusSyncModal");
       if (vtpSyncModal && !vtpSyncModal.classList.contains("hidden")) {
         close_vtp_status_sync_modal();
@@ -13710,6 +13739,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   init_export_cp_modal();
   init_export_ship_modal();
+  if (typeof init_export_data_modal === "function") init_export_data_modal();
   init_import_mvd_modal();
   if (typeof init_vtp_status_sync_modal === "function") init_vtp_status_sync_modal();
 
@@ -25538,4 +25568,767 @@ function init_vtp_status_sync_modal() {
       render_vtp_sync_modal();
     }
   });
+}
+
+
+// ==============================================================
+// MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.849)
+// ==============================================================
+let exp_data_date_start = "";
+let exp_data_date_end = "";
+let _exp_data_busy = false;
+
+function build_multi_sheet_xlsx_blob(sheets) {
+  const safeSheets = (Array.isArray(sheets) ? sheets : []).filter(
+    (s) => s && s.name && Array.isArray(s.headers) && s.headers.length > 0
+  );
+  if (safeSheets.length === 0) {
+    throw new Error("Không có bảng nào để xuất Excel.");
+  }
+
+  const usedNames = new Set();
+  const normSheets = safeSheets.map((s, idx) => {
+    let nm = String(s.name || `Sheet${idx + 1}`)
+      .replace(/[\\/?*[\]:]/g, "-")
+      .trim()
+      .slice(0, 31);
+    if (!nm) nm = `Sheet${idx + 1}`;
+    let uniq = nm;
+    let n = 2;
+    while (usedNames.has(uniq.toLowerCase())) {
+      const suf = `_${n++}`;
+      uniq = nm.slice(0, Math.max(1, 31 - suf.length)) + suf;
+    }
+    usedNames.add(uniq.toLowerCase());
+    return { ...s, sheetName: uniq };
+  });
+
+  const cellStr = (ref, val, sIdx) =>
+    `<c r="${ref}" t="inlineStr" s="${sIdx}"><is><t>${xlsx_xml_escape(val == null ? "" : String(val))}</t></is></c>`;
+  const cellNum = (ref, num, sIdx) =>
+    `<c r="${ref}" s="${sIdx}"><v>${Number.isFinite(Number(num)) ? Math.round(Number(num) * 10000) / 10000 : 0}</v></c>`;
+
+  const stylesXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<numFmts count="2">` +
+    `<numFmt numFmtId="164" formatCode="#,##0"/>` +
+    `<numFmt numFmtId="165" formatCode="0.0%"/>` +
+    `</numFmts>` +
+    `<fonts count="4">` +
+    `<font><sz val="10"/><color rgb="FF3D2314"/><name val="Arial"/></font>` +
+    `<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FF3D2314"/><name val="Arial"/></font>` +
+    `</fonts>` +
+    `<fills count="5">` +
+    `<fill><patternFill patternType="none"/></fill>` +
+    `<fill><patternFill patternType="gray125"/></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FF523726"/><bgColor indexed="64"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FF8F5B3C"/><bgColor indexed="64"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFF1E3D0"/><bgColor indexed="64"/></patternFill></fill>` +
+    `</fills>` +
+    `<borders count="2">` +
+    `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+    `<border>` +
+    `<left style="thin"><color rgb="FFCDB7A3"/></left>` +
+    `<right style="thin"><color rgb="FFCDB7A3"/></right>` +
+    `<top style="thin"><color rgb="FFCDB7A3"/></top>` +
+    `<bottom style="thin"><color rgb="FFCDB7A3"/></bottom>` +
+    `<diagonal/>` +
+    `</border>` +
+    `</borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+    `<cellXfs count="10">` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` + // 0: default
+    `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` + // 1: title banner
+    `<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` + // 2: header
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` + // 3: text left
+    `<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` + // 4: number
+    `<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` + // 5: percent
+    `<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` + // 6: total text
+    `<xf numFmtId="164" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` + // 7: total number
+    `<xf numFmtId="165" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` + // 8: total percent
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` + // 9: center text
+    `</cellXfs>` +
+    `</styleSheet>`;
+
+  const zipEntries = [];
+  const contentTypeOverrides = [
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>`,
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`,
+  ];
+  const wbSheetsXml = [];
+  const wbRelsXml = [];
+
+  normSheets.forEach((sh, idx) => {
+    const sheetIdx = idx + 1;
+    const colCount = sh.headers.length;
+    const colTypes = Array.isArray(sh.colTypes) ? sh.colTypes : [];
+    const widths = sh.headers.map((h, ci) =>
+      Math.max(10, Math.min(46, (Array.isArray(sh.colWidths) && sh.colWidths[ci]) || String(h || "").length + 4))
+    );
+
+    const rowsXml = [];
+    const merges = [];
+    let curRow = 1;
+
+    if (sh.title) {
+      const titleCells = [];
+      for (let c = 0; c < colCount; c++) {
+        const ref = `${xlsx_col_letter(c)}${curRow}`;
+        titleCells.push(c === 0 ? cellStr(ref, sh.title, 1) : `<c r="${ref}" s="1"/>`);
+      }
+      if (colCount > 1) merges.push(`A${curRow}:${xlsx_col_letter(colCount - 1)}${curRow}`);
+      rowsXml.push(`<row r="${curRow}" ht="26" customHeight="1">${titleCells.join("")}</row>`);
+      curRow++;
+    }
+
+    // Header row
+    const hdrCells = sh.headers.map((h, c) => cellStr(`${xlsx_col_letter(c)}${curRow}`, h, 2));
+    rowsXml.push(`<row r="${curRow}" ht="24" customHeight="1">${hdrCells.join("")}</row>`);
+    curRow++;
+
+    // Data rows
+    const dataRows = Array.isArray(sh.rows) ? sh.rows : [];
+    for (const rowArr of dataRows) {
+      const cells = [];
+      for (let c = 0; c < colCount; c++) {
+        const ref = `${xlsx_col_letter(c)}${curRow}`;
+        const val = rowArr && c < rowArr.length ? rowArr[c] : "";
+        const ct = colTypes[c] || "text";
+        if (ct === "num") {
+          cells.push(cellNum(ref, Number(val) || 0, 4));
+          widths[c] = Math.max(widths[c], Math.min(24, String(Math.round(Number(val) || 0)).length + 5));
+        } else if (ct === "pct") {
+          cells.push(cellNum(ref, Number(val) || 0, 5));
+        } else if (ct === "center") {
+          cells.push(cellStr(ref, val, 9));
+          widths[c] = Math.max(widths[c], Math.min(26, String(val || "").length + 3));
+        } else {
+          cells.push(cellStr(ref, val, 3));
+          widths[c] = Math.max(widths[c], Math.min(48, String(val || "").length + 3));
+        }
+      }
+      rowsXml.push(`<row r="${curRow}" ht="20" customHeight="1">${cells.join("")}</row>`);
+      curRow++;
+    }
+
+    // Optional Total row
+    if (Array.isArray(sh.totalRow) && sh.totalRow.length > 0) {
+      const totCells = [];
+      for (let c = 0; c < colCount; c++) {
+        const ref = `${xlsx_col_letter(c)}${curRow}`;
+        const val = c < sh.totalRow.length ? sh.totalRow[c] : "";
+        const ct = colTypes[c] || "text";
+        if (val === "" || val === null || val === undefined) {
+          totCells.push(cellStr(ref, "", 6));
+        } else if (ct === "num" && typeof val === "number") {
+          totCells.push(cellNum(ref, val, 7));
+        } else if (ct === "pct" && typeof val === "number") {
+          totCells.push(cellNum(ref, val, 8));
+        } else {
+          totCells.push(cellStr(ref, val, 6));
+        }
+      }
+      rowsXml.push(`<row r="${curRow}" ht="22" customHeight="1">${totCells.join("")}</row>`);
+    }
+
+    const colsXml = `<cols>${widths
+      .map((w, ci) => `<col min="${ci + 1}" max="${ci + 1}" width="${w}" customWidth="1"/>`)
+      .join("")}</cols>`;
+    const mergeXml =
+      merges.length > 0
+        ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>`
+        : "";
+
+    const wsXml =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<sheetViews><sheetView workbookViewId="0"/></sheetViews>` +
+      `${colsXml}` +
+      `<sheetData>${rowsXml.join("")}</sheetData>` +
+      `${mergeXml}` +
+      `</worksheet>`;
+
+    zipEntries.push({ name: `xl/worksheets/sheet${sheetIdx}.xml`, data: wsXml });
+    contentTypeOverrides.push(
+      `<Override PartName="/xl/worksheets/sheet${sheetIdx}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    );
+    wbSheetsXml.push(`<sheet name="${xlsx_xml_escape(sh.sheetName)}" sheetId="${sheetIdx}" r:id="rId${sheetIdx}"/>`);
+    wbRelsXml.push(
+      `<Relationship Id="rId${sheetIdx}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sheetIdx}.xml"/>`
+    );
+  });
+
+  const styleRelId = normSheets.length + 1;
+  wbRelsXml.push(
+    `<Relationship Id="rId${styleRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+  );
+
+  const contentTypesXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+    `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+    `<Default Extension="xml" ContentType="application/xml"/>` +
+    contentTypeOverrides.join("") +
+    `</Types>`;
+
+  const rootRelsXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+    `</Relationships>`;
+
+  const workbookXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `<sheets>${wbSheetsXml.join("")}</sheets>` +
+    `</workbook>`;
+
+  const workbookRelsXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    wbRelsXml.join("") +
+    `</Relationships>`;
+
+  return xlsx_build_zip([
+    { name: "[Content_Types].xml", data: contentTypesXml },
+    { name: "_rels/.rels", data: rootRelsXml },
+    { name: "xl/workbook.xml", data: workbookXml },
+    { name: "xl/_rels/workbook.xml.rels", data: workbookRelsXml },
+    { name: "xl/styles.xml", data: stylesXml },
+    ...zipEntries,
+  ]);
+}
+
+function update_exp_data_date_btn_ui() {
+  const startEl = document.getElementById("expDataDateStartText");
+  const sepEl = document.getElementById("expDataDateSep");
+  const endEl = document.getElementById("expDataDateEndText");
+  const badgeEl = document.getElementById("expDataDayCountBadge");
+  cap_nhat_nut_khoang_ngay_ui(startEl, sepEl, endEl, exp_data_date_start, exp_data_date_end, "Chọn ngày");
+  if (badgeEl && exp_data_date_start && exp_data_date_end) {
+    const d1 = parse_ymd_date(exp_data_date_start);
+    const d2 = parse_ymd_date(exp_data_date_end);
+    const days = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+    badgeEl.textContent = `${days} ngày`;
+  }
+}
+
+function ap_dung_khoang_ngay_xuat_du_lieu(st, en) {
+  const calPopup = document.getElementById("calendarPopup");
+  calPopup?.classList.add("hidden");
+  calPopup?.classList.remove("is-modal-cal");
+  document.getElementById("btnExpDataDateRange")?.classList.remove("is-open");
+  current_cal_target = null;
+
+  if (st && en) {
+    const s = clamp_min_data_date(st);
+    const e = clamp_min_data_date(en);
+    exp_data_date_start = s <= e ? s : e;
+    exp_data_date_end = s <= e ? e : s;
+    update_exp_data_date_btn_ui();
+  }
+}
+
+function open_export_data_modal() {
+  const modal = document.getElementById("exportDataModal");
+  if (!modal) return;
+  hide_all_popups();
+  exp_data_date_start = current_start_date || format_ymd_date(new Date());
+  exp_data_date_end = current_end_date || exp_data_date_start;
+  update_exp_data_date_btn_ui();
+  const stBox = document.getElementById("expDataStatusBox");
+  if (stBox) {
+    stBox.textContent = "";
+    stBox.className = "exp-data-status hidden";
+  }
+  modal.classList.remove("hidden");
+}
+
+function close_export_data_modal() {
+  const modal = document.getElementById("exportDataModal");
+  if (modal) modal.classList.add("hidden");
+  if (current_cal_target === "exp_data") {
+    const calPopup = document.getElementById("calendarPopup");
+    calPopup?.classList.add("hidden");
+    calPopup?.classList.remove("is-modal-cal");
+    document.getElementById("btnExpDataDateRange")?.classList.remove("is-open");
+    current_cal_target = null;
+  }
+}
+
+async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProgress) {
+  const needFb = selectedKeys.some((k) => k === "summary" || k === "mkt" || k === "camp" || k === "sp");
+  const needTongDon = selectedKeys.some((k) => k === "summary" || k === "camp" || k === "sp");
+  const dateLabel =
+    startYmd === endYmd
+      ? format_date_vn_display(startYmd)
+      : `${format_date_vn_display(startYmd)} → ${format_date_vn_display(endYmd)}`;
+
+  const needSheetFetch =
+    !Array.isArray(data_hien_tai) ||
+    data_hien_tai.length === 0 ||
+    !thong_ke_loaded_start ||
+    !thong_ke_loaded_end ||
+    thong_ke_loaded_start > startYmd ||
+    thong_ke_loaded_end < endYmd;
+
+  if (needSheetFetch) {
+    if (onProgress) onProgress("⏳ Đang tải dữ liệu đơn hàng theo khoảng ngày...");
+    await tai_du_lieu_google_sheets(false, startYmd, endYmd);
+  }
+  if (needTongDon && (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2)) {
+    if (onProgress) onProgress("⏳ Đang tải dữ liệu Tổng đơn & Tỉ lệ chốt...");
+    await tai_du_lieu_thong_bao_ngam(false, startYmd, endYmd).catch(() => {});
+  }
+
+  let fb_chi_tiet_map = {};
+  let fb_tong_map = {};
+  let fb_camps_map = {};
+  if (needFb) {
+    const sameDashRange = startYmd === current_start_date && endYmd === current_end_date;
+    const fbCacheKey = `${startYmd}|${endYmd}`;
+    const cachedEntry = fb_range_cache.get(fbCacheKey);
+    if (sameDashRange && cached_fb_tong && Object.keys(cached_fb_tong).length > 0) {
+      fb_chi_tiet_map = cached_fb_chi_tiet || {};
+      fb_tong_map = cached_fb_tong || {};
+      fb_camps_map = cached_fb_camps || {};
+    } else if (cachedEntry && cachedEntry.result && Date.now() - cachedEntry.timeMs < 120000) {
+      fb_chi_tiet_map = cachedEntry.result.chi_tiet || {};
+      fb_tong_map = cachedEntry.result.tong || {};
+      fb_camps_map = cachedEntry.result.camps || {};
+    } else {
+      if (onProgress) onProgress("⏳ Đang tải chi phí & danh sách Camp Facebook Ads...");
+      const fbRes = await quet_chi_phi_facebook_helper(startYmd, endYmd, false);
+      if (fbRes) {
+        fb_chi_tiet_map = fbRes.chi_tiet || {};
+        fb_tong_map = fbRes.tong || {};
+        fb_camps_map = fbRes.camps || {};
+        if (!fbRes.local_fb_errors || fbRes.local_fb_errors.length === 0) {
+          fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result: fbRes });
+        }
+      }
+    }
+  }
+
+  if (onProgress) onProgress("⏳ Đang tổng hợp số liệu & tạo file Excel...");
+  const prevRetStats = last_return_rate_stats;
+  const stats = dem_don_chi_tiet_theo_ngay(startYmd, endYmd);
+  const retStats = last_return_rate_stats || { total_valid: 0, total_hoan: 0, by_mkt: {}, by_sp: {} };
+  last_return_rate_stats = prevRetStats;
+
+  const crData = needTongDon ? tinh_ty_le_chot_theo_ngay(startYmd, endYmd) : null;
+  const sheets = [];
+
+  // 1. Tổng quan công ty
+  if (selectedKeys.includes("summary")) {
+    const tongDon = Object.values(stats.sorted_mkt || {}).reduce((a, b) => a + b, 0);
+    const tongDs = Object.values(stats.stats_mkt_dt || {}).reduce((a, b) => a + b, 0);
+    const tongCp = Object.values(fb_tong_map || {}).reduce((a, b) => a + b, 0);
+    const cpDon = tongDon > 0 ? Math.round(tongCp / tongDon) : 0;
+    const cpDs = tongDs > 0 ? tongCp / tongDs : 0;
+    const loiNhuan = Math.round(tongDs - tongCp);
+    const tongHoan = retStats.total_hoan || 0;
+    const hoanDenom = (retStats.total_valid || 0) + tongHoan;
+    const hoanPct = hoanDenom > 0 ? tongHoan / hoanDenom : 0;
+    const chotPct = crData && crData.tong_dem > 0 ? crData.tong_chot / crData.tong_dem : 0;
+
+    sheets.push({
+      name: "TongQuan",
+      title: `TỔNG QUAN CÔNG TY (${dateLabel})`,
+      headers: ["Chỉ số", "Giá trị"],
+      colTypes: ["text", "text"],
+      colWidths: [28, 24],
+      rows: [
+        ["Khoảng thời gian", dateLabel],
+        ["Tổng số đơn tính DS", tongDon],
+        ["Tổng doanh số (VNĐ)", format_tien_vnd(tongDs)],
+        ["Tổng chi phí Ads (VNĐ)", format_tien_vnd(tongCp)],
+        ["Chi phí / Đơn (VNĐ)", format_tien_vnd(cpDon)],
+        ["Tỉ lệ CP / DS", `${(cpDs * 100).toFixed(1)}%`],
+        ["Lợi nhuận (DS - CP)", format_tien_vnd(loiNhuan)],
+        ["Tỉ lệ chốt Landing", crData && crData.tong_dem > 0 ? `${(chotPct * 100).toFixed(1)}% (${crData.tong_chot}/${crData.tong_dem})` : "0%"],
+        ["Đơn hoàn / Tỉ lệ hoàn", `${tongHoan} đơn (${(hoanPct * 100).toFixed(1)}%)`],
+      ],
+    });
+  }
+
+  // 2. Báo cáo MKT
+  if (selectedKeys.includes("mkt")) {
+    const allMkt = new Set([...Object.keys(stats.sorted_mkt || {}), ...Object.keys(fb_tong_map || {})]);
+    const list = [];
+    for (const m of allMkt) {
+      if (m === "KHÁC" && ((stats.sorted_mkt && stats.sorted_mkt[m]) || 0) === 0) continue;
+      const don = (stats.sorted_mkt && stats.sorted_mkt[m]) || 0;
+      const ds = (stats.stats_mkt_dt && stats.stats_mkt_dt[m]) || 0;
+      const cp = (fb_tong_map && fb_tong_map[m]) || 0;
+      if (don > 0 || ds > 0 || cp > 0) {
+        const rm = (retStats.by_mkt && retStats.by_mkt[m]) || { valid: 0, hoan: 0 };
+        list.push({ m, don, ds, cp, hoan: rm.hoan || 0, giao: rm.valid || 0 });
+      }
+    }
+    list.sort((a, b) => (b.ds - b.cp) - (a.ds - a.cp) || b.ds - a.ds || a.cp - b.cp || b.don - a.don);
+    let tDon = 0, tDs = 0, tCp = 0, tHoan = 0, tGiao = 0;
+    const rows = list.map((it, i) => {
+      tDon += it.don; tDs += it.ds; tCp += it.cp; tHoan += it.hoan; tGiao += it.giao;
+      const cpd = it.don > 0 ? Math.round(it.cp / it.don) : 0;
+      const cpds = it.ds > 0 ? it.cp / it.ds : 0;
+      const hoanRate = it.giao + it.hoan > 0 ? it.hoan / (it.giao + it.hoan) : 0;
+      return [i + 1, it.m, it.don, Math.round(it.ds), Math.round(it.cp), cpd, cpds, Math.round(it.ds - it.cp), it.hoan, hoanRate];
+    });
+    sheets.push({
+      name: "BaoCaoMKT",
+      title: `BÁO CÁO MKT (${dateLabel})`,
+      headers: ["Hạng", "MKT", "Số đơn", "Doanh số (đ)", "Chi phí Ads (đ)", "CP/Đơn (đ)", "CP/DS", "Lợi nhuận (đ)", "Đơn hoàn", "Tỉ lệ hoàn"],
+      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "num", "num", "pct"],
+      rows,
+      totalRow: [
+        "",
+        "TỔNG CỘNG",
+        tDon,
+        Math.round(tDs),
+        Math.round(tCp),
+        tDon > 0 ? Math.round(tCp / tDon) : 0,
+        tDs > 0 ? tCp / tDs : 0,
+        Math.round(tDs - tCp),
+        tHoan,
+        tGiao + tHoan > 0 ? tHoan / (tGiao + tHoan) : 0,
+      ],
+    });
+  }
+
+  // 3. Báo cáo Sale
+  if (selectedKeys.includes("sale")) {
+    const allSale = new Set([...Object.keys(stats.stats_sale_don || {}), ...Object.keys(stats.stats_sale_hoan || {})]);
+    const list = [];
+    let tongDsSale = 0;
+    for (const sName of allSale) {
+      const don = (stats.stats_sale_don && stats.stats_sale_don[sName]) || 0;
+      const ds = (stats.stats_sale_dt && stats.stats_sale_dt[sName]) || 0;
+      const giao = (stats.stats_sale_giao && stats.stats_sale_giao[sName]) || 0;
+      const hoan = (stats.stats_sale_hoan && stats.stats_sale_hoan[sName]) || 0;
+      if (don > 0 || ds > 0 || hoan > 0) {
+        tongDsSale += ds;
+        list.push({ sName, don, ds, giao, hoan });
+      }
+    }
+    list.sort((a, b) => b.ds - a.ds || b.don - a.don || a.sName.localeCompare(b.sName, "vi"));
+    let tDon = 0, tDs = 0, tHoan = 0, tGiao = 0;
+    const rows = list.map((it, i) => {
+      tDon += it.don; tDs += it.ds; tHoan += it.hoan; tGiao += it.giao;
+      const aov = it.don > 0 ? Math.round(it.ds / it.don) : 0;
+      const hoanRate = it.giao + it.hoan > 0 ? it.hoan / (it.giao + it.hoan) : 0;
+      const share = tongDsSale > 0 ? it.ds / tongDsSale : 0;
+      return [i + 1, it.sName, it.don, Math.round(it.ds), aov, it.hoan, hoanRate, share];
+    });
+    sheets.push({
+      name: "BaoCaoSale",
+      title: `BÁO CÁO SALE (${dateLabel})`,
+      headers: ["Hạng", "Sale", "Số đơn", "Doanh số (đ)", "TB/Đơn (đ)", "Đơn hoàn", "Tỉ lệ hoàn", "Tỉ trọng DS"],
+      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "pct"],
+      rows,
+      totalRow: [
+        "",
+        "TỔNG CỘNG",
+        tDon,
+        Math.round(tDs),
+        tDon > 0 ? Math.round(tDs / tDon) : 0,
+        tHoan,
+        tGiao + tHoan > 0 ? tHoan / (tGiao + tHoan) : 0,
+        tongDsSale > 0 ? 1 : 0,
+      ],
+    });
+  }
+
+  // 4. Danh sách Camp
+  if (selectedKeys.includes("camp")) {
+    const allCamps = lay_tat_ca_camp_cong_ty(fb_camps_map || {});
+    const { countsByCampId, closedByCampId, revenueByCampId } = tinh_ket_qua_camp_tu_tong_don(
+      "__ALL__",
+      allCamps,
+      startYmd,
+      endYmd,
+      ""
+    );
+    const list = allCamps
+      .map((c) => {
+        const kq = (countsByCampId && countsByCampId[c.campaign_id]) || 0;
+        const chot = (closedByCampId && closedByCampId[c.campaign_id]) || 0;
+        const ds = (revenueByCampId && revenueByCampId[c.campaign_id]) || 0;
+        const cp = Number(c.spend || 0) || 0;
+        return { c, kq, chot, ds, cp, lai: ds - cp };
+      })
+      .filter((x) => x.kq > 0 || x.cp > 0 || x.ds > 0)
+      .sort((a, b) => b.lai - a.lai || b.ds - a.ds || a.cp - b.cp || b.kq - a.kq);
+
+    let tKq = 0, tChot = 0, tDs = 0, tCp = 0;
+    const rows = list.map((x, i) => {
+      tKq += x.kq; tChot += x.chot; tDs += x.ds; tCp += x.cp;
+      const stRaw = String((x.c && x.c.effective_status) || "").toUpperCase();
+      const stLabel = stRaw === "ACTIVE" ? "Đang bật" : stRaw === "PAUSED" ? "Đang tắt" : stRaw || "—";
+      const cpd = x.kq > 0 ? Math.round(x.cp / x.kq) : 0;
+      const cpds = x.ds > 0 ? x.cp / x.ds : 0;
+      return [
+        i + 1,
+        String(x.c.campaign_name || ""),
+        String(x.c.mkt_owner || x.c.mkt || ""),
+        String(x.c.sp_code || trich_xuat_ten_mau_thong_minh(x.c.campaign_name || "") || ""),
+        stLabel,
+        x.kq,
+        x.chot,
+        Math.round(x.ds),
+        Math.round(x.cp),
+        cpd,
+        cpds,
+        Math.round(x.lai),
+      ];
+    });
+    sheets.push({
+      name: "DanhSachCamp",
+      title: `DANH SÁCH CAMP (${dateLabel})`,
+      headers: ["Hạng", "Tên Camp", "MKT", "Sản phẩm", "Trạng thái", "Số KQ", "Chốt", "Doanh số (đ)", "Chi phí (đ)", "CP/KQ (đ)", "CP/DS", "Lợi nhuận (đ)"],
+      colTypes: ["center", "text", "center", "center", "center", "num", "num", "num", "num", "num", "pct", "num"],
+      rows,
+      totalRow: [
+        "",
+        "TỔNG CỘNG",
+        "",
+        "",
+        "",
+        tKq,
+        tChot,
+        Math.round(tDs),
+        Math.round(tCp),
+        tKq > 0 ? Math.round(tCp / tKq) : 0,
+        tDs > 0 ? tCp / tDs : 0,
+        Math.round(tDs - tCp),
+      ],
+    });
+  }
+
+  // 5. Top Sản phẩm
+  if (selectedKeys.includes("sp")) {
+    const globalSpSpend = {};
+    for (const spDict of Object.values(fb_chi_tiet_map || {})) {
+      for (const [spName, spCp] of Object.entries(spDict || {})) {
+        globalSpSpend[spName] = (globalSpSpend[spName] || 0) + (Number(spCp) || 0);
+      }
+    }
+    const allSp = new Set([...Object.keys(stats.sorted_sp || {}), ...Object.keys(globalSpSpend)]);
+    const list = [];
+    for (const sp of allSp) {
+      const don = (stats.sorted_sp && stats.sorted_sp[sp]) || 0;
+      const ds = (stats.stats_sp_dt && stats.stats_sp_dt[sp]) || 0;
+      const cp = globalSpSpend[sp] || 0;
+      if (don > 0 || ds > 0 || cp > 0) {
+        const rs = (retStats.by_sp && retStats.by_sp[sp]) || { valid: 0, hoan: 0 };
+        const crSp = (crData && crData.by_sp && crData.by_sp[sp]) || { dem: 0, chot: 0 };
+        list.push({ sp, don, ds, cp, hoan: rs.hoan || 0, giao: rs.valid || 0, dem: crSp.dem || 0, chot: crSp.chot || 0 });
+      }
+    }
+    list.sort((a, b) => (b.ds - b.cp) - (a.ds - a.cp) || b.ds - a.ds || a.cp - b.cp || b.don - a.don);
+    let tDon = 0, tDs = 0, tCp = 0, tHoan = 0, tGiao = 0, tDem = 0, tChot = 0;
+    const rows = list.map((it, i) => {
+      tDon += it.don; tDs += it.ds; tCp += it.cp; tHoan += it.hoan; tGiao += it.giao; tDem += it.dem; tChot += it.chot;
+      const cpd = it.don > 0 ? Math.round(it.cp / it.don) : 0;
+      const cpds = it.ds > 0 ? it.cp / it.ds : 0;
+      const chotRate = it.dem > 0 ? it.chot / it.dem : 0;
+      const hoanRate = it.giao + it.hoan > 0 ? it.hoan / (it.giao + it.hoan) : 0;
+      return [i + 1, it.sp, it.don, Math.round(it.ds), Math.round(it.cp), cpd, cpds, Math.round(it.ds - it.cp), chotRate, it.hoan, hoanRate];
+    });
+    sheets.push({
+      name: "TopSanPham",
+      title: `TOP SẢN PHẨM (${dateLabel})`,
+      headers: ["Hạng", "Sản phẩm", "Số đơn", "Doanh số (đ)", "Chi phí Ads (đ)", "CP/Đơn (đ)", "CP/DS", "Lợi nhuận (đ)", "Tỉ lệ chốt", "Đơn hoàn", "Tỉ lệ hoàn"],
+      colTypes: ["center", "text", "num", "num", "num", "num", "pct", "num", "pct", "num", "pct"],
+      rows,
+      totalRow: [
+        "",
+        "TỔNG CỘNG",
+        tDon,
+        Math.round(tDs),
+        Math.round(tCp),
+        tDon > 0 ? Math.round(tCp / tDon) : 0,
+        tDs > 0 ? tCp / tDs : 0,
+        Math.round(tDs - tCp),
+        tDem > 0 ? tChot / tDem : 0,
+        tHoan,
+        tGiao + tHoan > 0 ? tHoan / (tGiao + tHoan) : 0,
+      ],
+    });
+  }
+
+  // 6. Chi tiết đơn hàng
+  if (selectedKeys.includes("orders")) {
+    const patternsArr = tao_cac_dang_ngay_khop(startYmd, endYmd);
+    const allRows = lay_tat_ca_don_hang_tu_bang_a_den_p(false).filter((o) =>
+      khop_ngay_chinh_xac(String(o.thoi_gian || o.ngay_only || "").trim(), patternsArr)
+    );
+    let tGia = 0, tShip = 0, tCod = 0;
+    const rows = allRows.map((o, i) => {
+      const gia = Math.round(Number(o.gia_ban) || 0);
+      const ship = Math.round(Number(o.phi_ship) || 0);
+      const cod = Math.round(Number(o.cod_thu_ve) || 0);
+      tGia += gia; tShip += ship; tCod += cod;
+      return [
+        i + 1,
+        o.thoi_gian || o.ngay_only || "",
+        o.ma_van_don || o.parent_ma_van_don || "",
+        o.ho_ten || o.parent_ho_ten || "",
+        o.sdt || o.parent_sdt || "",
+        o.dia_chi || o.parent_dia_chi || "",
+        o.dong_sp || "",
+        o.mau_sac || "",
+        o.size || "",
+        gia,
+        ship,
+        o.nen_tang || "",
+        o.sale || o.parent_sale || "",
+        o.mkt || "",
+        o.trang_thai || "",
+        cod,
+        o.so_luong || "1",
+      ];
+    });
+    sheets.push({
+      name: "ChiTietDon",
+      title: `CHI TIẾT ĐƠN HÀNG (${dateLabel})`,
+      headers: ["STT", "Thời gian", "MVĐ", "Họ tên", "SĐT", "Địa chỉ", "Dòng SP", "Màu", "Size", "Giá bán (đ)", "Phí ship (đ)", "Nền tảng", "Sale", "MKT", "Trạng thái", "COD thu về (đ)", "SL"],
+      colTypes: ["center", "text", "text", "text", "text", "text", "text", "text", "center", "num", "num", "center", "center", "center", "text", "num", "center"],
+      rows,
+      totalRow: ["", `Tổng: ${allRows.length} dòng`, "", "", "", "", "", "", "", tGia, tShip, "", "", "", "", tCod, ""],
+    });
+  }
+
+  return sheets;
+}
+
+function init_export_data_modal() {
+  const modal = document.getElementById("exportDataModal");
+  const openBtn = document.getElementById("btnExportDataModal");
+  if (!modal || !openBtn) return;
+
+  const setStatus = (msg, kind = "") => {
+    const stBox = document.getElementById("expDataStatusBox");
+    if (!stBox) return;
+    if (!msg) {
+      stBox.textContent = "";
+      stBox.className = "exp-data-status hidden";
+      return;
+    }
+    stBox.textContent = msg;
+    stBox.className = `exp-data-status${kind === "done" ? " is-done" : kind === "error" ? " is-error" : ""}`;
+  };
+
+  const syncSelectedUI = () => {
+    const chks = Array.from(modal.querySelectorAll(".exp-data-chk"));
+    let cnt = 0;
+    chks.forEach((chk) => {
+      if (chk.checked) cnt++;
+      chk.closest(".exp-data-table-opt")?.classList.toggle("is-checked", chk.checked);
+    });
+    const cntEl = document.getElementById("expDataSelectedCount");
+    if (cntEl) cntEl.textContent = String(cnt);
+    const submitBtn = document.getElementById("btnDoExportDataXlsx");
+    if (submitBtn && !_exp_data_busy) {
+      submitBtn.disabled = cnt === 0;
+    }
+  };
+
+  openBtn.addEventListener("click", () => {
+    open_export_data_modal();
+    syncSelectedUI();
+  });
+
+  document.getElementById("btnCloseExportData")?.addEventListener("click", close_export_data_modal);
+  document.getElementById("btnCancelExportData")?.addEventListener("click", close_export_data_modal);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) close_export_data_modal();
+  });
+
+  document.getElementById("btnExpDataDateRange")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_calendar_popup("exp_data", e.currentTarget);
+  });
+
+  document.getElementById("expDataTablesGrid")?.addEventListener("change", (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains("exp-data-chk")) {
+      syncSelectedUI();
+    }
+  });
+
+  document.getElementById("btnExpDataSelectAll")?.addEventListener("click", () => {
+    modal.querySelectorAll(".exp-data-chk").forEach((chk) => { chk.checked = true; });
+    syncSelectedUI();
+  });
+
+  document.getElementById("btnExpDataClearAll")?.addEventListener("click", () => {
+    modal.querySelectorAll(".exp-data-chk").forEach((chk) => { chk.checked = false; });
+    syncSelectedUI();
+  });
+
+  document.getElementById("btnDoExportDataXlsx")?.addEventListener("click", async () => {
+    if (_exp_data_busy) return;
+    const selectedKeys = Array.from(modal.querySelectorAll(".exp-data-chk:checked")).map((c) => c.value);
+    if (selectedKeys.length === 0) {
+      setStatus("Vui lòng chọn ít nhất 1 bảng dữ liệu cần xuất.", "error");
+      return;
+    }
+    const st = exp_data_date_start || current_start_date;
+    const en = exp_data_date_end || current_end_date || st;
+    if (!st || !en) {
+      setStatus("Vui lòng chọn khoảng thời gian xuất dữ liệu.", "error");
+      return;
+    }
+
+    _exp_data_busy = true;
+    const submitBtn = document.getElementById("btnDoExportDataXlsx");
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "⏳ Đang xuất Excel...";
+    }
+    try {
+      const sheets = await collect_export_data_sheets(selectedKeys, st, en, (m) => setStatus(m, ""));
+      const blob = build_multi_sheet_xlsx_blob(sheets);
+      const fileName =
+        st === en
+          ? `BaoCao_APPLAM_${st}.xlsx`
+          : `BaoCao_APPLAM_${st}_den_${en}.xlsx`;
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
+      setStatus(`✓ Đã xuất ${sheets.length} bảng ra file: ${fileName}`, "done");
+    } catch (err) {
+      setStatus(`Lỗi xuất Excel: ${(err && err.message) || err}`, "error");
+    } finally {
+      _exp_data_busy = false;
+      if (submitBtn) {
+        submitBtn.textContent = "Xuất file Excel (.xlsx)";
+      }
+      syncSelectedUI();
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (
+      current_cal_target === "exp_data" &&
+      !e.target.closest("#calendarPopup") &&
+      !e.target.closest("#btnExpDataDateRange")
+    ) {
+      const calPopup = document.getElementById("calendarPopup");
+      calPopup?.classList.add("hidden");
+      calPopup?.classList.remove("is-modal-cal");
+      document.getElementById("btnExpDataDateRange")?.classList.remove("is-open");
+      current_cal_target = null;
+    }
+  });
+
+  syncSelectedUI();
 }

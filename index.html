@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.848" />
+  <link rel="stylesheet" href="styles.css?v=8.6.849" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -159,6 +159,7 @@
           </button>
           <button type="button" id="btnOdExportShip" class="rounded-btn od-export-ship-btn" title="Lên đơn hàng loạt (Viettel Post)">Lên đơn</button>
           <button type="button" id="btnVtpStatusModal" class="rounded-btn od-sync-vtp-btn" title="Kiểm tra trạng thái thực tế từ Viettel Post và cập nhật lên Google Sheet">Update trạng thái đơn</button>
+          <button type="button" id="btnExportDataModal" class="rounded-btn od-export-data-btn" title="Xuất báo cáo dữ liệu ra file Excel (.xlsx) theo bảng và khoảng thời gian">Xuất dữ liệu</button>
         </div>
 
         <!-- Right Action Buttons -->
@@ -511,7 +512,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.848</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.849</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -937,6 +938,111 @@
     </div>
   </div>
 
+  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.849) -->
+  <div id="exportDataModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất dữ liệu Excel">
+    <div class="export-cp-card exp-data-card" id="exportDataCard">
+      <div class="export-cp-header">
+        <div class="export-cp-title-col">
+          <div class="export-cp-title-wrap">
+            <span class="exp-cp-mkt-badge exp-data-badge">EXCEL</span>
+            <h2 class="export-cp-title">XUẤT DỮ LIỆU</h2>
+          </div>
+          <div class="export-cp-subtitle">Chọn các bảng báo cáo &amp; khoảng thời gian muốn xuất ra file Excel (.xlsx)</div>
+        </div>
+        <button type="button" class="od-close-btn" id="btnCloseExportData" title="Đóng">✕</button>
+      </div>
+      <div class="export-cp-body">
+        <div class="export-cp-panel">
+          <div class="export-cp-panel-top">
+            <span class="export-cp-section-label">Khoảng thời gian xuất</span>
+            <span class="export-cp-days-badge" id="expDataDayCountBadge">1 ngày</span>
+          </div>
+          <button type="button" id="btnExpDataDateRange" class="rounded-btn btn-date-picker btn-date-range-unified exp-cp-date-btn" aria-haspopup="dialog" title="Chọn khoảng thời gian xuất dữ liệu">
+            <span class="cal-icon-badge" aria-hidden="true">
+              <svg class="cal-svg-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1.75" y="3" width="12.5" height="11.25" rx="2.75" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M1.75 6.5H14.25" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M5 1.5V3.75M11 1.5V3.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="5.3" cy="9.4" r="1" fill="currentColor"/>
+                <circle cx="8" cy="9.4" r="1" fill="currentColor"/>
+                <circle cx="10.7" cy="9.4" r="1" fill="currentColor"/>
+              </svg>
+            </span>
+            <span id="expDataDateStartText">--/--/----</span>
+            <span id="expDataDateSep" class="date-range-sep">→</span>
+            <span id="expDataDateEndText">--/--/----</span>
+            <svg class="exp-cp-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M4.25 6.25L8 10L11.75 6.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="export-cp-panel">
+          <div class="export-cp-panel-top">
+            <span class="export-cp-section-label">Chọn các bảng muốn xuất (<span id="expDataSelectedCount">5</span>/6)</span>
+            <div class="exp-data-quick-actions">
+              <button type="button" id="btnExpDataSelectAll" class="exp-data-mini-link">Chọn tất cả</button>
+              <span class="exp-data-mini-sep">•</span>
+              <button type="button" id="btnExpDataClearAll" class="exp-data-mini-link">Bỏ chọn</button>
+            </div>
+          </div>
+          <div class="exp-data-tables-grid" id="expDataTablesGrid">
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="summary" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Tổng quan công ty</span>
+                <span class="exp-data-opt-sub">Tổng đơn, DS, CP, CP/DS, chốt, hoàn</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="mkt" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Báo cáo MKT</span>
+                <span class="exp-data-opt-sub">Đơn, DS, CP, CP/Đơn, CP/DS, lãi, hoàn</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="sale" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Báo cáo Sale</span>
+                <span class="exp-data-opt-sub">Đơn, DS, TB/Đơn, hoàn, tỉ trọng DS</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="camp" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Danh sách Camp</span>
+                <span class="exp-data-opt-sub">KQ, chốt, DS, CP, CP/DS, lãi theo Camp</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt is-checked">
+              <input type="checkbox" class="exp-data-chk" value="sp" checked />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Top Sản phẩm</span>
+                <span class="exp-data-opt-sub">Đơn, DS, CP, chốt, hoàn theo từng mã</span>
+              </span>
+            </label>
+            <label class="exp-data-table-opt">
+              <input type="checkbox" class="exp-data-chk" value="orders" />
+              <span class="exp-data-opt-body">
+                <span class="exp-data-opt-title">Chi tiết đơn hàng</span>
+                <span class="exp-data-opt-sub">Danh sách từng dòng đơn (A → Q)</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="exp-data-status hidden" id="expDataStatusBox"></div>
+      </div>
+      <div class="export-cp-footer">
+        <button type="button" class="rounded-btn btn-default" id="btnCancelExportData">Đóng</button>
+        <button type="button" class="rounded-btn od-export-data-btn exp-data-submit-btn" id="btnDoExportDataXlsx">
+          Xuất file Excel (.xlsx)
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL XUẤT BẢN CHI PHÍ (EXCEL & GOOGLE SHEETS) -->
   <div id="exportCpModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất bản chi phí">
     <div class="export-cp-card" id="exportCpCard">
@@ -1340,7 +1446,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.848</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.849</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1553,6 +1659,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.848" defer></script>
+  <script src="app.js?v=8.6.849" defer></script>
 </body>
 </html>

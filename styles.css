@@ -7988,6 +7988,198 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   cursor: wait;
 }
 
+.date-control-frame .od-export-data-btn {
+  height: 37px !important;
+  padding: 0 14px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
+  border-width: 1.5px !important;
+}
+
+.od-export-data-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #FAF5ED;
+  background: linear-gradient(135deg, #2E6F4E 0%, #1F5239 100%);
+  border: 1px solid #1B4631;
+  box-shadow: 0 2px 8px rgba(31, 82, 57, 0.22);
+  white-space: nowrap;
+}
+
+.od-export-data-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #265D41 0%, #18412D 100%);
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .od-export-data-btn {
+  color: #FFFDF9;
+  background: linear-gradient(135deg, #337D58 0%, #245C40 100%);
+  border-color: #489970;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .od-export-data-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #3C8F65 0%, #2A6B4B 100%);
+}
+
+.od-export-data-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.exp-data-card {
+  width: min(560px, calc(100vw - 28px)) !important;
+}
+
+.exp-data-badge {
+  background: linear-gradient(135deg, #2E6F4E 0%, #1F5239 100%) !important;
+  color: #FFFDF9 !important;
+}
+
+.exp-data-quick-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exp-data-mini-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7A4B2A;
+  cursor: pointer;
+}
+
+.exp-data-mini-link:hover {
+  text-decoration: underline;
+}
+
+[data-theme="dark"] .exp-data-mini-link {
+  color: #E3B686;
+}
+
+.exp-data-mini-sep {
+  color: var(--choco-muted);
+  font-size: 11px;
+}
+
+.exp-data-tables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .exp-data-tables-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.exp-data-table-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-soft);
+  background: rgba(255, 253, 249, 0.78);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.exp-data-table-opt:hover {
+  border-color: #9E7353;
+}
+
+.exp-data-table-opt.is-checked {
+  border-color: #2E6F4E;
+  background: rgba(46, 111, 78, 0.08);
+  box-shadow: 0 2px 8px rgba(46, 111, 78, 0.09);
+}
+
+[data-theme="dark"] .exp-data-table-opt {
+  background: rgba(42, 31, 24, 0.72);
+  border-color: rgba(112, 86, 68, 0.72);
+}
+
+[data-theme="dark"] .exp-data-table-opt.is-checked {
+  border-color: #489970;
+  background: rgba(51, 125, 88, 0.18);
+}
+
+.exp-data-chk {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  accent-color: #2E6F4E;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.exp-data-opt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exp-data-opt-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--choco-dark);
+  line-height: 1.25;
+}
+
+.exp-data-opt-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--choco-muted);
+  line-height: 1.25;
+}
+
+.exp-data-status {
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid rgba(138, 102, 74, 0.26);
+  background: rgba(242, 230, 214, 0.55);
+  color: var(--choco-dark);
+}
+
+.exp-data-status.is-done {
+  border-color: rgba(22, 163, 74, 0.35);
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803D;
+}
+
+.exp-data-status.is-error {
+  border-color: rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.1);
+  color: #B91C1C;
+}
+
+[data-theme="dark"] .exp-data-status.is-done {
+  color: #4ADE80;
+}
+
+[data-theme="dark"] .exp-data-status.is-error {
+  color: #FCA5A5;
+}
+
+.exp-data-submit-btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
 /* ==================== MODAL UPDATE TRẠNG THÁI ĐƠN VTP (v8.6.365) ==================== */
 .vtp-pass-card {
   width: min(476px, 94vw);
