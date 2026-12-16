@@ -22931,7 +22931,7 @@ function init_export_ship_modal() {
         remarks: r.note ? JSON.stringify([String(r.note)]) : "[]",
         packageImageUrl: "",
         orderMarksForValueAddedServices: [],
-        isCallBeforeReturn: 2,
+        isCallBeforeReturn: 1,
         isStayWarehouse: 0,
         stayWarehouseDays: 1,
         isExchange: 0,
