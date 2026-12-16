@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.898";
+const APP_FRONTEND_VERSION = "8.6.899";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12590,7 +12590,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.898";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.899";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17247,10 +17247,14 @@ function get_vtp_wards_for_dist(vtpDistId) {
       const shortRaw = entry.slice(tilde + 2);
       const full = (VTP_WARD_PREFIX_MAP[typeCode] || "") + shortRaw;
       const normShort = norm_vn_geo_fuzzy(shortRaw);
+      const romanMap = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
+      const romM = normShort.match(/^(.+\s)(i|ii|iii|iv|v|vi|vii|viii|ix|x)$/);
+      const altArabicShort = romM && romanMap[romM[2]] ? romM[1] + romanMap[romM[2]] : "";
       const explicitKeys = [];
       if (normShort) {
         if (typeCode === "1") {
           explicitKeys.push("phuong " + normShort, "p " + normShort);
+          if (altArabicShort) explicitKeys.push("phuong " + altArabicShort, "p " + altArabicShort, altArabicShort);
           if (/^\d{1,2}$/.test(normShort)) {
             explicitKeys.push("p" + normShort);
             if (normShort.length === 1) {
@@ -17259,8 +17263,10 @@ function get_vtp_wards_for_dist(vtpDistId) {
           }
         } else if (typeCode === "2") {
           explicitKeys.push("xa " + normShort, "x " + normShort);
+          if (altArabicShort) explicitKeys.push("xa " + altArabicShort, "x " + altArabicShort, altArabicShort);
         } else if (typeCode === "3") {
           explicitKeys.push("thi tran " + normShort, "tt " + normShort);
+          if (altArabicShort) explicitKeys.push("thi tran " + altArabicShort, "tt " + altArabicShort, altArabicShort);
         }
       }
       const bareKey = !/^\d+$/.test(normShort) && normShort.length >= 3 ? normShort : "";
