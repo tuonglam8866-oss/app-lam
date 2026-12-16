@@ -58,7 +58,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.891" />
+  <link rel="stylesheet" href="styles.css?v=8.6.893" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -474,8 +474,8 @@
         </div>
       </div>
 
-      <!-- Hàng 3: Tài khoản VTP | Tài khoản J&T -->
-      <div class="settings-section settings-card-block settings-jnt-card">
+      <!-- Hàng 3 (Full 2 cột): Tài khoản VTP -->
+      <div class="settings-section settings-card-block settings-jnt-card settings-footer-span">
         <div class="settings-jnt-head">
           <label class="settings-label" id="lblSettingVtpAccount">Tài khoản VTP:</label>
           <span class="jnt-status-badge" id="vtpAccountStatusBadge">Đang kiểm tra...</span>
@@ -485,21 +485,6 @@
             Mở web VTP
           </button>
           <button type="button" id="btnLogoutVtp" class="rounded-btn btn-default settings-sub-btn btn-jnt-logout settings-jnt-full-btn hidden" title="Đăng xuất tài khoản Viettel Post khỏi máy này">
-            Đăng xuất
-          </button>
-        </div>
-      </div>
-
-      <div class="settings-section settings-card-block settings-jnt-card">
-        <div class="settings-jnt-head">
-          <label class="settings-label" id="lblSettingJntAccount">Tài khoản J&amp;T:</label>
-          <span class="jnt-status-badge" id="jntAccountStatusBadge">Đang kiểm tra...</span>
-        </div>
-        <div class="settings-jnt-action-row">
-          <button type="button" id="btnOpenJntWebSettings" class="rounded-btn btn-default settings-sub-btn settings-jnt-full-btn" title="Mở web khachhang.jtexpress.vn ngay trong APPLAM (dùng chung 1 phiên, không bị đá nhau)">
-            Mở web J&amp;T
-          </button>
-          <button type="button" id="btnLogoutJnt" class="rounded-btn btn-default settings-sub-btn btn-jnt-logout settings-jnt-full-btn hidden" title="Đăng xuất tài khoản J&amp;T khỏi máy này">
             Đăng xuất
           </button>
         </div>
@@ -538,7 +523,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.891</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.893</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -979,7 +964,7 @@
     </div>
   </div>
 
-  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.891) -->
+  <!-- MODAL XUẤT DỮ LIỆU EXCEL ĐA BẢNG (v8.6.892) -->
   <div id="exportDataModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất dữ liệu Excel">
     <div class="export-cp-card exp-data-card" id="exportDataCard">
       <div class="export-cp-header">
@@ -1284,7 +1269,7 @@
                 <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-v2-cta" id="btnDoPushVtpApi" title="Đẩy đơn trực tiếp lên Viettel Post qua Token (chuẩn Thu tiền xem hàng 30.000đ)">
                   <span>Đẩy đơn thẳng Viettel Post</span>
                 </button>
-                <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-btn-jt-api export-ship-v2-cta hidden" id="btnDoPushJtApi" title="Đẩy đơn trực tiếp lên J&amp;T Express qua Token">
+                <button type="button" class="export-cp-btn export-ship-btn-vtp-api export-ship-btn-jt-api export-ship-v2-cta hidden" id="btnDoPushJtApi" title="Đẩy đơn trực tiếp lên J&amp;T Express qua Open API chính thống">
                   <span>Đẩy đơn thẳng J&amp;T Express</span>
                 </button>
                 <button type="button" class="export-cp-btn export-cp-btn-excel hidden" id="btnDoExportShipXlsx">
@@ -1435,7 +1420,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.891</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.893</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1648,6 +1633,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.891" defer></script>
+  <script src="app.js?v=8.6.893" defer></script>
 </body>
 </html>
