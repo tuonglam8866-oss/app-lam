@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.896";
+const APP_FRONTEND_VERSION = "8.6.897";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12590,7 +12590,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.896";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.897";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -19027,11 +19027,24 @@ function validate_and_map_gemini_addr_obj(rawAddr, obj) {
   const gProv = detect_vn_province_info(String(obj.province || ""));
   if (!gProv || !gProv.vtpId) return null;
 
-  const syntheticDistAddr = `${obj.district}, ${gProv.name}`;
-  let gDist = detect_vtp_district_info(syntheticDistAddr, gProv.vtpId, gProv);
+  const rawDistStr = String(obj.district || "").trim();
+  const dList = get_vtp_districts_for_prov(gProv.vtpId);
+  const rawDistNorm = norm_vn_geo_fuzzy(rawDistStr);
+  const rawDistBare = rawDistNorm.replace(/^(?:thanh pho|tp|thi xa|tx|quan|q|huyen|h)\s+/, "").trim();
+  let gDist = null;
+  if (Array.isArray(dList) && dList.length > 0 && rawDistNorm) {
+    const exactHit =
+      dList.find((d) => norm_vn_geo_fuzzy(d.full) === rawDistNorm) ||
+      (rawDistBare ? dList.find((d) => (d.bareKey || norm_vn_geo_fuzzy(d.full)) === rawDistBare) : null);
+    if (exactHit) {
+      gDist = { name: exactHit.full, id: exactHit.id, matchIdx: 0, matchKey: exactHit.bareKey || rawDistBare };
+    }
+  }
   if (!gDist || !gDist.id) {
-    const dList = get_vtp_districts_for_prov(gProv.vtpId);
-    const dFuzzy = fuzzy_find_geo_best(String(obj.district || ""), dList, (d) => d.bareKey || norm_vn_geo_fuzzy(d.full), 0.78);
+    gDist = detect_vtp_district_info(rawDistStr, gProv.vtpId, gProv);
+  }
+  if (!gDist || !gDist.id) {
+    const dFuzzy = fuzzy_find_geo_best(rawDistStr, dList, (d) => d.bareKey || norm_vn_geo_fuzzy(d.full), 0.78);
     if (dFuzzy && dFuzzy.item) {
       gDist = { name: dFuzzy.item.full, id: dFuzzy.item.id, matchIdx: -1, matchKey: "" };
     }
