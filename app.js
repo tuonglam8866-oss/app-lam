@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.888";
+const APP_FRONTEND_VERSION = "8.6.891";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4149,10 +4149,16 @@ function show_update_toast_notification(msg) {
   }, 4500);
 }
 
-function hien_thi_bang_chuc_mung_cap_nhat(version) {
+function hien_thi_bang_chuc_mung_cap_nhat(version, skipReload = false) {
   const modal = document.getElementById("updateCelebrationModal");
   const verText = document.getElementById("ucVersionText");
   const cleanVer = String(version || "").replace(/^v/i, "");
+  if (cleanVer) {
+    last_notified_update_version = cleanVer;
+    try {
+      localStorage.setItem("app_lam_last_notified_version", cleanVer);
+    } catch (e) {}
+  }
   if (verText && cleanVer) {
     verText.textContent = `Phiên bản v${cleanVer}`;
   }
@@ -4175,9 +4181,11 @@ function hien_thi_bang_chuc_mung_cap_nhat(version) {
   const closeXBtn = document.getElementById("btnCloseCelebration");
   const dong_modal = () => {
     if (modal) modal.classList.add("hidden");
-    setTimeout(() => {
-      window.location.reload();
-    }, 250);
+    if (!skipReload) {
+      setTimeout(() => {
+        window.location.reload();
+      }, 250);
+    }
   };
 
   if (closeXBtn) {
@@ -12047,12 +12055,65 @@ function cap_nhat_giao_dien_toggle_init() {
 // ==============================================================
 // LUỒNG ĐỒNG BỘ SỰ KIỆN NATIVE EXE (quet_don_dinh_ky)
 // ==============================================================
+let _pendingSeamlessReloadVer = "";
+let _seamlessReloadTimer = null;
+
+function is_user_busy_for_silent_reload() {
+  const modalIds = [
+    "exportShipModal",
+    "orderDetailModal",
+    "vtpStatusSyncModal",
+    "vtpSyncPassModal",
+    "exportDataModal",
+    "exportCpModal",
+    "settingsPopup",
+    "calendarPopup",
+    "campCustomersModal",
+    "mktCampModal",
+    "allCodesPopup",
+    "closingRatePopup",
+    "avgCallTimePopup",
+    "carrierReturnPopup",
+    "authLockScreen"
+  ];
+  for (const id of modalIds) {
+    const el = document.getElementById(id);
+    if (el && !el.classList.contains("hidden")) return true;
+  }
+  return false;
+}
+
+function schedule_seamless_live_reload(cleanVer) {
+  if (!cleanVer) return;
+  _pendingSeamlessReloadVer = cleanVer;
+  const attemptReload = () => {
+    if (is_user_busy_for_silent_reload()) return;
+    if (_seamlessReloadTimer) {
+      clearInterval(_seamlessReloadTimer);
+      _seamlessReloadTimer = null;
+    }
+    try {
+      sessionStorage.setItem("applam_just_hot_updated_ver", _pendingSeamlessReloadVer);
+      sessionStorage.setItem("applam_hot_reload_scroll_y", String(window.scrollY || 0));
+    } catch (e) {}
+    window.location.reload();
+  };
+  if (!is_user_busy_for_silent_reload()) {
+    attemptReload();
+    return;
+  }
+  if (!_seamlessReloadTimer) {
+    _seamlessReloadTimer = setInterval(attemptReload, 900);
+  }
+}
+
 async function quet_don_dinh_ky() {
   if (document.hidden) return;
   try {
     // Chế độ Native EXE: Chỉ nhận sự kiện cập nhật phiên bản từ C# server (đã bỏ hoàn toàn quét & thông báo đơn mới)
     if (native_exe_mode) {
-      const res = await fetch(`/api/events?t=${Date.now()}`, {
+      const busyFlag = is_user_busy_for_silent_reload() ? "1" : "0";
+      const res = await fetch(`/api/events?t=${Date.now()}&busy=${busyFlag}`, {
         cache: "no-store",
       });
       if (res.ok) {
@@ -12071,6 +12132,13 @@ async function quet_don_dinh_ky() {
                 }
               } catch (eRef) {}
             }
+            if (ev.justUpdated) {
+              const cleanVer = String(ev.version || "").replace(/^v/i, "");
+              if (cleanVer && compare_semver(cleanVer, last_notified_update_version) > 0 && typeof hien_thi_bang_chuc_mung_cap_nhat === "function") {
+                hien_thi_bang_chuc_mung_cap_nhat(cleanVer, true);
+              }
+              continue;
+            }
             if (ev.silentUpdate || ev.newVersionReady) {
               const cleanVer = String(ev.version || "").replace(/^v/i, "");
               const headerVerEl = document.getElementById("headerVersionBadge");
@@ -12087,9 +12155,8 @@ async function quet_don_dinh_ky() {
                 cssLink.href = `${baseHref}?t=${Date.now()}`;
               }
 
-              if (cleanVer && cleanVer !== last_notified_update_version && compare_semver(cleanVer, last_notified_update_version) > 0) {
-                last_notified_update_version = cleanVer;
-                hien_thi_bang_chuc_mung_cap_nhat(cleanVer);
+              if (cleanVer && cleanVer !== APP_FRONTEND_VERSION && compare_semver(cleanVer, APP_FRONTEND_VERSION) > 0) {
+                schedule_seamless_live_reload(cleanVer);
               }
             }
           }
@@ -12508,7 +12575,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.888";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.891";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -13357,6 +13424,25 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   doc_cau_hinh_tu_storage();
   apply_language_ui(false);
+
+  try {
+    const hotUpdatedVer = sessionStorage.getItem("applam_just_hot_updated_ver");
+    if (hotUpdatedVer) {
+      sessionStorage.removeItem("applam_just_hot_updated_ver");
+      const savedScrollY = Number(sessionStorage.getItem("applam_hot_reload_scroll_y") || 0);
+      sessionStorage.removeItem("applam_hot_reload_scroll_y");
+      if (savedScrollY > 0) {
+        setTimeout(() => { try { window.scrollTo(0, savedScrollY); } catch (e) {} }, 120);
+      }
+      if (compare_semver(hotUpdatedVer, last_notified_update_version) > 0) {
+        setTimeout(() => {
+          if (typeof hien_thi_bang_chuc_mung_cap_nhat === "function") {
+            hien_thi_bang_chuc_mung_cap_nhat(hotUpdatedVer, true);
+          }
+        }, 280);
+      }
+    }
+  } catch (e) {}
 
   const today = new Date();
   const todayStr = format_ymd_date(today);
