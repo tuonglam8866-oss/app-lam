@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.894";
+const APP_FRONTEND_VERSION = "8.6.895";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2743,6 +2743,24 @@ async function tai_du_lieu_google_sheets(
   thong_ke_fetch_range_key = rangeKey;
   thong_ke_fetch_promise = (async () => {
     try {
+      const jntSyncUrl = build_apps_script_url(force || bypassServerCache ? "mode=jnt_sync_pending&force=1" : "mode=jnt_sync_pending");
+      const nowJntMs = Date.now();
+      if (jntSyncUrl && !window._jnt_bg_sync_inflight) {
+        if (force || bypassServerCache) {
+          if (nowJntMs - (window._last_jnt_bg_sync_ms || 0) > 15000) {
+            window._last_jnt_bg_sync_ms = nowJntMs;
+            window._jnt_bg_sync_inflight = true;
+            await Promise.race([
+              fetch(`${jntSyncUrl}&t=${nowJntMs}`, { cache: "no-store" }).catch(() => null),
+              new Promise((r) => setTimeout(r, 2000)),
+            ]);
+            window._jnt_bg_sync_inflight = false;
+          }
+        } else if (nowJntMs - (window._last_jnt_bg_sync_ms || 0) > 120000) {
+          window._last_jnt_bg_sync_ms = nowJntMs;
+          fetch(`${jntSyncUrl}&t=${nowJntMs}`, { cache: "no-store" }).catch(() => null);
+        }
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 45000);
       const res = await fetch(`${directUrl}&t=${Date.now()}`, {
@@ -12572,7 +12590,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.894";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.895";
   let winSizeMb = "";
   let macSizeMb = "";
 
