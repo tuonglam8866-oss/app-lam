@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.908";
+const APP_FRONTEND_VERSION = "8.6.909";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3799,23 +3799,38 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
 
     // Bỏ qua các dòng không có sản phẩm và không có giá bán (dòng mẫu trống chỉ điền sẵn ngày/nền tảng/trạng thái)
     if (!dongSp && giaBanVal <= 0) {
+      lastCustomerCtx = null;
       continue;
     }
 
     const mapped = map_sheet_row_a_to_p(r, i + 1, null);
     const hasIdentityInfo = Boolean(hoTen || sdtRaw || diaChi);
+    const rowTagNorm = bo_dau_tieng_viet(String(mapped.trang_thai || "").trim()).toUpperCase().replace(/\s+/g, " ").trim();
+    const rowSaleNorm = bo_dau_tieng_viet(String(mapped.sale || "").trim()).toUpperCase().replace(/\s+/g, " ").trim();
+    const rowMktNorm = bo_dau_tieng_viet(String(mapped.mkt || "").trim()).toUpperCase().replace(/\s+/g, " ").trim();
+    const rowIsHnvp = rowTagNorm === "KHACH MUA VP" || rowTagNorm === "KHACH MUA HN";
     const samePrevCtxDate = Boolean(lastCustomerCtx) && (!mapped.ngay_only || !lastCustomerCtx.ngay_only || mapped.ngay_only === lastCustomerCtx.ngay_only);
     const sameOrEmptyPrevMvd = Boolean(lastCustomerCtx) && (!maVanDon || !lastCustomerCtx.ma_van_don || maVanDon.toUpperCase() === lastCustomerCtx.ma_van_don.toUpperCase());
-    const isContinuationRow = !hasIdentityInfo && samePrevCtxDate && sameOrEmptyPrevMvd;
+    const samePrevSale = !rowSaleNorm || !lastCustomerCtx || !lastCustomerCtx.sale_norm || rowSaleNorm === lastCustomerCtx.sale_norm;
+    const samePrevMkt = !rowMktNorm || !lastCustomerCtx || !lastCustomerCtx.mkt_norm || rowMktNorm === lastCustomerCtx.mkt_norm;
+    const conflictHnvpTag = Boolean(lastCustomerCtx) && (
+      (rowIsHnvp && lastCustomerCtx.tag_norm !== rowTagNorm) ||
+      (lastCustomerCtx.is_hnvp && rowTagNorm && rowTagNorm !== lastCustomerCtx.tag_norm)
+    );
+    const isContinuationRow = !hasIdentityInfo && samePrevCtxDate && sameOrEmptyPrevMvd && samePrevSale && samePrevMkt && !conflictHnvpTag;
 
-    if (!isContinuationRow && (hasIdentityInfo || maVanDon)) {
+    if (!isContinuationRow) {
       groupCounter += 1;
       mapped.group_id = groupCounter;
       lastCustomerCtx = {
         group_id: groupCounter,
         ngay_only: mapped.ngay_only,
         mkt: mapped.mkt,
+        mkt_norm: rowMktNorm,
         sale: mapped.sale,
+        sale_norm: rowSaleNorm,
+        tag_norm: rowTagNorm,
+        is_hnvp: rowIsHnvp,
         ma_van_don: mapped.ma_van_don,
         ho_ten: mapped.ho_ten,
         sdt: mapped.sdt,
@@ -12873,7 +12888,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.908";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.909";
   let winSizeMb = "";
   let macSizeMb = "";
 
