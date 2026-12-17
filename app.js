@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.900";
+const APP_FRONTEND_VERSION = "8.6.901";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3331,7 +3331,7 @@ function rebuild_cust_first_mkt_index() {
 
       if (r.length <= 12) continue;
       const ttNoDau = r.length > 13 ? bo_dau_tieng_viet(String(r[13] || "").trim()).toUpperCase() : "";
-      if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG") || ttNoDau.includes("TEST")) continue;
+      if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG")) continue;
 
       const mktDash = chuan_hoa_mkt_dashboard(r[12]);
       if (mktDash === "KHÁC") continue;
@@ -5403,6 +5403,194 @@ function parse_gia_ghi_chu_sale(raw) {
   return v >= 100000 ? v : 0;
 }
 
+function chuan_hoa_link_landing_key(rawUrl) {
+  let s = String(rawUrl || "").trim();
+  if (!s) return "";
+  s = s.replace(/^https?:\/\//i, "").replace(/^www\./i, "");
+  const qIdx = s.search(/[?#]/);
+  if (qIdx >= 0) s = s.slice(0, qIdx);
+  s = s.replace(/\/+$/, "").toLowerCase().trim();
+  return s.includes("/") || s.includes(".") ? s : "";
+}
+
+function suy_luan_mkt_tu_url_landing(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+
+  const mapTokenToMkt = (tokRaw) => {
+    const t = bo_dau_tieng_viet(String(tokRaw || "").trim()).toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!t) return "";
+    if (t === "thanhlam" || t === "thlam") return "THANH LÂM";
+    if (t === "lam") return "LÂM";
+    if (t === "phuc") return "PHÚC";
+    if (t === "tam") return "TÂM";
+    if (t === "san") return "SAN";
+    if (t === "dung") return "DŨNG";
+    return "";
+  };
+
+  // 1. Ưu tiên query param ghi rõ MKT (mkt=, utm_source=, utm_content=, utm_term=)
+  const qIdx = s.indexOf("?");
+  if (qIdx >= 0) {
+    const qStr = s.slice(qIdx + 1).split("#")[0];
+    const pairs = qStr.split("&");
+    for (const pair of pairs) {
+      const eq = pair.indexOf("=");
+      if (eq < 0) continue;
+      const k = pair.slice(0, eq).trim().toLowerCase();
+      if (!["mkt", "marketer", "utm_source", "utm_medium", "utm_content", "utm_term"].includes(k)) continue;
+      let val = pair.slice(eq + 1);
+      try {
+        val = decodeURIComponent(val);
+      } catch (e) {}
+      const direct = mapTokenToMkt(val);
+      if (direct) return direct;
+      const parts = bo_dau_tieng_viet(val).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      for (let i = 0; i < parts.length; i++) {
+        if ((parts[i] === "thanh" || parts[i] === "th") && parts[i + 1] === "lam") return "THANH LÂM";
+        const m = mapTokenToMkt(parts[i]);
+        if (m) return m;
+      }
+    }
+  }
+
+  // 2. Kiểm tra token trong host + path của Link Landing (vd: upyo.vn/roman-lam, lam.upyo.vn/roman)
+  const key = chuan_hoa_link_landing_key(s);
+  if (!key) return "";
+  const segs = bo_dau_tieng_viet(key).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 0; i < segs.length; i++) {
+    if ((segs[i] === "thanh" || segs[i] === "th") && segs[i + 1] === "lam") return "THANH LÂM";
+    const m = mapTokenToMkt(segs[i]);
+    if (m) return m;
+  }
+  return "";
+}
+
+function build_tong_don_mkt_resolver(tdRows, cols = {}) {
+  const colMkt = cols.colMkt ?? 6;
+  const colLink = cols.colLink ?? 12;
+  const colMaQc = cols.colMaQc ?? 15;
+  const colCampId = cols.colCampId ?? 16;
+
+  // Tự học map Link Landing (host + path) -> MKT từ chính bảng TỔNG ĐƠN UPYO
+  const linkStats = new Map();
+  if (Array.isArray(tdRows)) {
+    for (let i = 0; i < tdRows.length; i++) {
+      const r = tdRows[i];
+      if (!Array.isArray(r)) continue;
+      if (i === 0) {
+        const c0 = bo_dau_tieng_viet(String(r[0] || "").trim()).toUpperCase();
+        if (c0.includes("THOI GIAN") || c0 === "STT") continue;
+      }
+      const mktNorm = r.length > colMkt ? chuan_hoa_mkt_so_sanh(r[colMkt]) : "";
+      const linkKey = r.length > colLink ? chuan_hoa_link_landing_key(r[colLink]) : "";
+      if (!mktNorm || !linkKey) continue;
+      if (!linkStats.has(linkKey)) linkStats.set(linkKey, new Map());
+      const mMap = linkStats.get(linkKey);
+      mMap.set(mktNorm, (mMap.get(mktNorm) || 0) + 1);
+    }
+  }
+
+  const linkToMktMap = new Map();
+  const linkToMktHighConf = new Set();
+  linkStats.forEach((mMap, linkKey) => {
+    let total = 0;
+    let bestMkt = "";
+    let bestCnt = 0;
+    mMap.forEach((cnt, mkt) => {
+      total += cnt;
+      if (cnt > bestCnt) {
+        bestCnt = cnt;
+        bestMkt = mkt;
+      }
+    });
+    if (bestMkt && total > 0 && bestCnt / total >= 0.85) {
+      linkToMktMap.set(linkKey, bestMkt);
+      if (bestCnt >= 2 && bestCnt / total >= 0.9) {
+        linkToMktHighConf.add(linkKey);
+      }
+    }
+  });
+
+  // Map Campaign ID -> MKT từ dữ liệu FB Ads đã tải (nếu có)
+  const campExactMap = new Map();
+  const campP14Map = new Map();
+  if (typeof cached_fb_camps !== "undefined" && cached_fb_camps && typeof cached_fb_camps === "object") {
+    for (const [mktKey, camps] of Object.entries(cached_fb_camps)) {
+      const ownerNorm = chuan_hoa_mkt_so_sanh(mktKey);
+      if (!ownerNorm || !Array.isArray(camps)) continue;
+      for (const c of camps) {
+        const cid = typeof chuan_hoa_id_camp_digits === "function"
+          ? chuan_hoa_id_camp_digits(c && c.campaign_id)
+          : String((c && c.campaign_id) || "").replace(/\D/g, "");
+        if (!cid || cid.length < 8) continue;
+        if (!campExactMap.has(cid)) campExactMap.set(cid, ownerNorm);
+        if (cid.length >= 14) {
+          const p14 = cid.slice(0, 14);
+          if (!campP14Map.has(p14)) campP14Map.set(p14, ownerNorm);
+        }
+      }
+    }
+  }
+
+  const lookupCampMkt = (r) => {
+    if (campExactMap.size === 0) return "";
+    const rawIds = [
+      r.length > colCampId ? r[colCampId] : "",
+      r.length > colMaQc ? r[colMaQc] : "",
+      r.length > colLink && typeof extract_utm_campaign_from_url === "function"
+        ? extract_utm_campaign_from_url(r[colLink])
+        : "",
+    ];
+    for (const raw of rawIds) {
+      const cid = String(raw || "").replace(/\D/g, "");
+      if (cid.length < 8) continue;
+      if (campExactMap.has(cid)) return campExactMap.get(cid);
+      if (cid.length >= 14 && campP14Map.has(cid.slice(0, 14))) return campP14Map.get(cid.slice(0, 14));
+    }
+    return "";
+  };
+
+  return (r) => {
+    const rawMktStr = Array.isArray(r) && r.length > colMkt ? String(r[colMkt] || "").trim() : "";
+    const colMktNorm = chuan_hoa_mkt_so_sanh(rawMktStr);
+    const linkRaw = Array.isArray(r) && r.length > colLink ? String(r[colLink] || "").trim() : "";
+    const linkKey = chuan_hoa_link_landing_key(linkRaw);
+    const linkLearnedMkt = linkKey ? (linkToMktMap.get(linkKey) || "") : "";
+    const campMkt = Array.isArray(r) ? lookupCampMkt(r) : "";
+    const urlTokenMkt = linkRaw ? suy_luan_mkt_tu_url_landing(linkRaw) : "";
+    const inferredMkt = campMkt || linkLearnedMkt || urlTokenMkt;
+
+    if (!colMktNorm && inferredMkt) {
+      return {
+        mktNorm: inferredMkt,
+        mktRaw: inferredMkt,
+        source: campMkt ? "Camp FB" : "Link Landing",
+        linkRaw,
+      };
+    }
+    if (
+      colMktNorm &&
+      inferredMkt &&
+      inferredMkt !== colMktNorm &&
+      (campMkt || urlTokenMkt || (linkKey && linkToMktHighConf.has(linkKey)))
+    ) {
+      return {
+        mktNorm: inferredMkt,
+        mktRaw: inferredMkt,
+        source: campMkt ? "Camp FB" : "Link Landing",
+        linkRaw,
+      };
+    }
+    return {
+      mktNorm: colMktNorm,
+      mktRaw: rawMktStr,
+      source: "Tổng đơn",
+      linkRaw,
+    };
+  };
+}
+
 function build_customer_source_mkt_index() {
   const tdRows = Array.isArray(data_tong_don_upyo) ? data_tong_don_upyo : [];
   const pkOrders = Array.isArray(data_pancake_orders) ? data_pancake_orders : [];
@@ -5432,6 +5620,9 @@ function build_customer_source_mkt_index() {
     let colMkt = 6;
     let colDongSp = 7;
     let colSize = 10;
+    let colLink = 12;
+    let colMaQc = 15;
+    let colCampId = 16;
     let colGhiChuSale = 20;
     let colDaChot = 24;
 
@@ -5445,9 +5636,14 @@ function build_customer_source_mkt_index() {
       else if (h === "mkt" || h === "marketer") colMkt = i;
       else if (h === "dong sp" || h === "san pham") colDongSp = i;
       else if (h === "size") colSize = i;
+      else if (h === "link landing") colLink = i;
+      else if (h === "ma qc") colMaQc = i;
+      else if (h === "campaign id") colCampId = i;
       else if (h === "ghi chu sale") colGhiChuSale = i;
       else if (h === "don da chot") colDaChot = i;
     }
+
+    const resolveTdRowMkt = build_tong_don_mkt_resolver(tdRows, { colMkt, colLink, colMaQc, colCampId });
 
     for (let i = 0; i < tdRows.length; i++) {
       const r = tdRows[i];
@@ -5459,8 +5655,8 @@ function build_customer_source_mkt_index() {
       const sdtNorm = r.length > colSdt ? chuan_hoa_sdt_so_sanh(r[colSdt]) : "";
       const diaChiRaw = r.length > colDiaChi ? String(r[colDiaChi] || "").trim() : "";
       const addrKey = chuan_hoa_ten_hoac_dia_chi_trung(diaChiRaw, 3, 10);
-      const mktRaw = r.length > colMkt ? String(r[colMkt] || "").trim() : "";
-      const mktNorm = chuan_hoa_mkt_so_sanh(mktRaw);
+      const resolvedMkt = resolveTdRowMkt(r);
+      const mktNorm = resolvedMkt.mktNorm;
       if (!mktNorm) continue;
 
       addSourceMkt(sdtNorm, addrKey, mktNorm);
@@ -5580,6 +5776,9 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
   let colMkt = 6;
   let colDongSp = 7;
   let colSize = 10;
+  let colLink = 12;
+  let colMaQc = 15;
+  let colCampId = 16;
   let colGhiChuSale = 20;
   let colDaChot = 24;
 
@@ -5594,16 +5793,22 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
       else if (h === "mkt" || h === "marketer") colMkt = i;
       else if (h === "dong sp" || h === "san pham") colDongSp = i;
       else if (h === "size") colSize = i;
+      else if (h === "link landing") colLink = i;
+      else if (h === "ma qc") colMaQc = i;
+      else if (h === "campaign id") colCampId = i;
       else if (h === "ghi chu sale") colGhiChuSale = i;
       else if (h === "don da chot") colDaChot = i;
     }
   }
+
+  const resolveTdRowMkt = build_tong_don_mkt_resolver(tdRows, { colMkt, colLink, colMaQc, colCampId });
 
   const results = [];
   const addedThRowNums = new Set();
   const matchedValidThRowNums = new Set();
   const tdRecords = [];
   const tdRecordsBySdt = new Map();
+  const tdRecordsByAddr = new Map();
   const tdMktsBySdt = new Map();
   const tdMktsByAddr = new Map();
 
@@ -5631,8 +5836,10 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
     const sdtNorm = r.length > colSdt ? chuan_hoa_sdt_so_sanh(r[colSdt]) : "";
     const diaChiRaw = r.length > colDiaChi ? String(r[colDiaChi] || "").trim() : "";
     const addrKey = chuan_hoa_ten_hoac_dia_chi_trung(diaChiRaw, 3, 10);
-    const mktTdRaw = r.length > colMkt ? String(r[colMkt] || "").trim() : "";
-    const mktTdNorm = chuan_hoa_mkt_so_sanh(mktTdRaw);
+    const resolvedMkt = resolveTdRowMkt(r);
+    const mktTdRaw = resolvedMkt.mktRaw;
+    const mktTdNorm = resolvedMkt.mktNorm;
+    const mktTdSource = resolvedMkt.source;
 
     if (mktTdNorm) {
       if (sdtNorm) {
@@ -5645,7 +5852,7 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
       }
     }
 
-    if (!sdtNorm) continue;
+    if (!sdtNorm && !addrKey) continue;
 
     let ymd = "";
     let dmy = "";
@@ -5680,18 +5887,26 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
       dmy,
       timeMs,
       sdtNorm,
+      addrKey,
       mktRaw: mktTdRaw,
       mktNorm: mktTdNorm,
+      mktSource: mktTdSource,
       dongSp: dongSpRaw,
       spNorm: chuan_hoa_sp_so_sanh(dongSpRaw),
       chot,
     };
     tdRecords.push(rec);
-    if (!tdRecordsBySdt.has(sdtNorm)) tdRecordsBySdt.set(sdtNorm, []);
-    tdRecordsBySdt.get(sdtNorm).push(rec);
+    if (sdtNorm) {
+      if (!tdRecordsBySdt.has(sdtNorm)) tdRecordsBySdt.set(sdtNorm, []);
+      tdRecordsBySdt.get(sdtNorm).push(rec);
+    }
+    if (addrKey) {
+      if (!tdRecordsByAddr.has(addrKey)) tdRecordsByAddr.set(addrKey, []);
+      tdRecordsByAddr.get(addrKey).push(rec);
+    }
   }
 
-  // Loại bỏ khách đặt >= 2 MKT (ở ĐƠN TỔNG HỢP, TỔNG ĐƠN UPYO hoặc PANCAKE) khỏi Lỗi vào đơn -> đưa vào Đơn trùng MKT
+  // Loại bỏ khách đặt >= 2 MKT (ở ĐƠN TỔNG HỢP, TỔNG ĐƠN UPYO hoặc PANCAKE) khỏi Lỗi thiếu MKT -> đưa vào Đơn trùng MKT
   const laDonBiTrung = (row) => {
     if (!row) return false;
     if (dupMktRowNums && dupMktRowNums.has(row.row_num)) return true;
@@ -5701,24 +5916,13 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
     const sdtVal = row.sdt || row.parent_sdt || "";
     const addrVal = row.dia_chi || row.parent_dia_chi || "";
     if (srcIdx.isMultiSourceMkt(sdtVal, addrVal)) return true;
-
-    if (!isWrongMktMode) return false;
-    const sdtNorm = chuan_hoa_sdt_so_sanh(sdtVal);
-    const addrKey = chuan_hoa_ten_hoac_dia_chi_trung(addrVal, 3, 10);
-    const tdMkts = new Set();
-    if (sdtNorm && tdMktsBySdt.has(sdtNorm)) {
-      tdMktsBySdt.get(sdtNorm).forEach((m) => tdMkts.add(m));
-    }
-    if (addrKey && tdMktsByAddr.has(addrKey)) {
-      tdMktsByAddr.get(addrKey).forEach((m) => tdMkts.add(m));
-    }
-    return tdMkts.size !== 1;
+    return false;
   };
 
   // Nếu có form chưa chốt trước đó <= 7 ngày CÙNG SP -> tính cho người đầu tiên; nếu đổi SP -> tính cho người đặt sau
   const getValidMktsForClosedRec = (rec) => {
     const valid = new Set();
-    const allForSdt = tdRecordsBySdt.get(rec.sdtNorm) || [];
+    const allForSdt = (rec.sdtNorm ? tdRecordsBySdt.get(rec.sdtNorm) : null) || (rec.addrKey ? tdRecordsByAddr.get(rec.addrKey) : null) || [];
     const earlierSameSpUnclosed = allForSdt
       .filter((e) => {
         if (!e.mktNorm || e.rowIdx === rec.rowIdx || e.chot > 0) return false;
@@ -5737,9 +5941,17 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
     return { valid, preferredMkt };
   };
 
+  // Kiểm tra 1 dòng ĐƠN TỔNG HỢP có phải tranh chấp trùng MKT thật sự cho cùng đợt/cùng SP không
+  // (Chỉ coi là trùng khi chính tập bản ghi Landing khớp cho đơn này có >= 2 MKT khác nhau VÀ MKT ghi trên Sheet nằm trong số đó)
+  const isGenuineCollisionForPool = (mktThNorm, matchedPool) => {
+    if (!mktThNorm || !Array.isArray(matchedPool) || matchedPool.length < 2) return false;
+    const poolRawMkts = new Set(matchedPool.map((rec) => rec.mktNorm).filter(Boolean));
+    return poolRawMkts.size >= 2 && poolRawMkts.has(mktThNorm);
+  };
+
   let syntheticId = 900000;
   for (const rec of tdRecords) {
-    if (rec.chot <= 0) continue;
+    if (rec.chot <= 0 || !rec.sdtNorm) continue;
 
     const { valid: validMkts, preferredMkt } = getValidMktsForClosedRec(rec);
     const candidates = thBySdt.get(rec.sdtNorm) || [];
@@ -5795,6 +6007,7 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
     for (const mRow of candidatesInWindow) {
       if (addedThRowNums.has(mRow.row_num) || matchedValidThRowNums.has(mRow.row_num)) continue;
       const mktThNorm = chuan_hoa_mkt_so_sanh(mRow.mkt);
+      const ttNoDau = bo_dau_tieng_viet(String(mRow.trang_thai || "")).toUpperCase();
       if (!isWrongMktMode) {
         if (!mktThNorm && !laDonBiTrung(mRow)) {
           addedThRowNums.add(mRow.row_num);
@@ -5805,19 +6018,32 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
             ghi_chu: [mRow.ghi_chu, preferredMkt ? `MKT đúng: ${preferredMkt}` : "Chưa điền MKT"].filter(Boolean).join(" • "),
           });
         }
-      } else if (mktThNorm && validMkts.size > 0 && !validMkts.has(mktThNorm) && !laDonBiTrung(mRow)) {
+      } else if (mktThNorm && validMkts.size > 0 && !validMkts.has(mktThNorm) && !ttNoDau.includes("TRUNG")) {
+        const mSpNorm = chuan_hoa_sp_so_sanh(mRow.dong_sp);
+        if (mSpNorm && rec.spNorm && mSpNorm !== rec.spNorm) {
+          // Để vòng 2 đối chiếu theo đúng sản phẩm của mRow
+          continue;
+        }
+        const mYmd = parse_order_ymd(mRow);
+        const sameWinTd = (tdRecordsBySdt.get(rec.sdtNorm) || []).filter((e) => e.mktNorm && isThMatchedWindow(mYmd, e.ymd));
+        const sameSpWinTd = mSpNorm ? sameWinTd.filter((e) => e.spNorm === mSpNorm) : [];
+        const checkPool = sameSpWinTd.length > 0 ? sameSpWinTd : sameWinTd;
+        if (isGenuineCollisionForPool(mktThNorm, checkPool)) continue;
+
         addedThRowNums.add(mRow.row_num);
+        const srcTag = rec.mktSource || "Tổng đơn";
         results.push({
           ...mRow,
+          _is_wrong_mkt: true,
           mkt: `${mRow.mkt} (Đúng: ${preferredMkt})`,
           trang_thai: mRow.trang_thai ? `${mRow.trang_thai} • SAI MKT` : "SAI MKT",
-          ghi_chu: [mRow.ghi_chu, `Sai MKT (Tổng đơn: ${preferredMkt})`].filter(Boolean).join(" • "),
+          ghi_chu: [mRow.ghi_chu, `Sai MKT (${srcTag}: ${preferredMkt})`].filter(Boolean).join(" • "),
         });
       }
     }
   }
 
-  // Kiểm tra thêm các dòng trong ĐƠN TỔNG HỢP có Nền tảng LANDING PAGE (hoặc ZALO / KHÁCH NGOÀI chưa điền MKT mà từng đặt Landing)
+  // Kiểm tra thêm các dòng trong ĐƠN TỔNG HỢP có Nền tảng LANDING PAGE (hoặc ZALO / KHÁCH NGOÀI chưa điền/sai MKT mà từng đặt Landing)
   for (const o of thList) {
     if (addedThRowNums.has(o.row_num) || matchedValidThRowNums.has(o.row_num)) continue;
     const hasCust = Boolean(o.ma_van_don || o.ho_ten || o.sdt || o.dia_chi);
@@ -5825,30 +6051,68 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
 
     const ntUpper = String(o.nen_tang || "").trim().toUpperCase();
     const sdtNorm = chuan_hoa_sdt_so_sanh(o.sdt || o.parent_sdt);
+    const addrKey = chuan_hoa_ten_hoac_dia_chi_trung(o.dia_chi || o.parent_dia_chi || "", 3, 10);
     const oYmd = parse_order_ymd(o);
-    const allTdForSdt = sdtNorm ? (tdRecordsBySdt.get(sdtNorm) || []) : [];
-    const tdInWindow = allTdForSdt
+    const oSpNorm = chuan_hoa_sp_so_sanh(o.dong_sp);
+    const bySdtTd = sdtNorm ? (tdRecordsBySdt.get(sdtNorm) || []) : [];
+    const byAddrTd = bySdtTd.length === 0 && addrKey ? (tdRecordsByAddr.get(addrKey) || []) : [];
+    const allTdForCust = bySdtTd.length > 0 ? bySdtTd : byAddrTd;
+    const tdInWindow = allTdForCust
       .filter((rec) => isThMatchedWindow(oYmd, rec.ymd))
       .sort((a, b) => (getDiffDays(oYmd, a.ymd) ?? 999) - (getDiffDays(oYmd, b.ymd) ?? 999));
 
     const isZaloOutside = is_zalo_or_outside_platform(o.nen_tang);
-    const isLandingRow = ntUpper.includes("LANDING") || (!ntUpper && tdInWindow.length > 0);
+    const isLandingRow = ntUpper.includes("LANDING") || (!ntUpper && allTdForCust.length > 0);
     const mktThNorm = chuan_hoa_mkt_so_sanh(o.mkt);
+    const ttNoDau = bo_dau_tieng_viet(String(o.trang_thai || "")).toUpperCase();
 
     if (isWrongMktMode) {
-      // Nút "Đơn sai MKT": chỉ lọc đơn KHÔNG trùng nhưng đã điền sai MKT
-      if (!mktThNorm || laDonBiTrung(o) || !isLandingRow) continue;
-      if (tdInWindow.some((rec) => Boolean(rec.mktNorm))) {
-        const closestWithMkt = tdInWindow.find((rec) => Boolean(rec.mktNorm)) || null;
-        const hintMkt = closestWithMkt ? getValidMktsForClosedRec(closestWithMkt).preferredMkt : "";
-        const hasAnyMatchingMkt = tdInWindow.some((rec) => getValidMktsForClosedRec(rec).valid.has(mktThNorm));
-        if (!hasAnyMatchingMkt && hintMkt) {
+      // Nút "Lỗi vào đơn": bắt TẤT CẢ đơn điền sai MKT (không để dupMktRowNums / isMultiSourceMkt / ĐƠN TEST che mất)
+      if (!mktThNorm || ttNoDau.includes("TRUNG")) continue;
+      if (!isLandingRow && !isZaloOutside && ntUpper) continue;
+
+      const winWithMkt = tdInWindow.filter((rec) => Boolean(rec.mktNorm));
+      const allWithMkt = allTdForCust
+        .filter((rec) => Boolean(rec.mktNorm))
+        .sort((a, b) => {
+          const da = getSignedDays(oYmd, a.ymd);
+          const db = getSignedDays(oYmd, b.ymd);
+          const aBefore = da !== null && da >= -2 ? 0 : 1;
+          const bBefore = db !== null && db >= -2 ? 0 : 1;
+          if (aBefore !== bBefore) return aBefore - bBefore;
+          return (getDiffDays(oYmd, a.ymd) ?? 9999) - (getDiffDays(oYmd, b.ymd) ?? 9999);
+        });
+
+      let matchedPool = [];
+      if (winWithMkt.length > 0) {
+        const sameSpWin = oSpNorm ? winWithMkt.filter((rec) => rec.spNorm === oSpNorm) : [];
+        matchedPool = sameSpWin.length > 0 ? sameSpWin : winWithMkt;
+      } else if (allWithMkt.length > 0) {
+        const sameSpAll = oSpNorm ? allWithMkt.filter((rec) => rec.spNorm === oSpNorm) : [];
+        if (sameSpAll.length > 0) {
+          matchedPool = [sameSpAll[0]];
+        } else {
+          // Nếu ngoài cửa sổ 14 ngày và khác/không rõ SP, chỉ dùng fallback khi khách có 1 MKT duy nhất trên Landing
+          const allDistinctMkts = new Set(allWithMkt.map((rec) => rec.mktNorm));
+          if (allDistinctMkts.size === 1) {
+            matchedPool = [allWithMkt[0]];
+          }
+        }
+      }
+
+      if (matchedPool.length > 0) {
+        const closestWithMkt = matchedPool[0];
+        const hintMkt = getValidMktsForClosedRec(closestWithMkt).preferredMkt || closestWithMkt.mktNorm;
+        const hasAnyMatchingMkt = matchedPool.some((rec) => getValidMktsForClosedRec(rec).valid.has(mktThNorm));
+        if (!hasAnyMatchingMkt && hintMkt && !isGenuineCollisionForPool(mktThNorm, matchedPool)) {
           addedThRowNums.add(o.row_num);
+          const srcTag = closestWithMkt.mktSource || "Tổng đơn";
           results.push({
             ...o,
+            _is_wrong_mkt: true,
             mkt: `${o.mkt} (Đúng: ${hintMkt})`,
             trang_thai: o.trang_thai ? `${o.trang_thai} • SAI MKT` : "SAI MKT",
-            ghi_chu: [o.ghi_chu, `Sai MKT (Tổng đơn: ${hintMkt})`].filter(Boolean).join(" • "),
+            ghi_chu: [o.ghi_chu, `Sai MKT (${srcTag}: ${hintMkt})`].filter(Boolean).join(" • "),
           });
         }
       }
@@ -5914,7 +6178,7 @@ function lay_danh_sach_don_khong_mkt(cachedSrcIdx = null, cachedDupRowNums = nul
     if (dupMktRowNums.has(o.row_num)) continue;
 
     const ttNoDau = bo_dau_tieng_viet(String(o.trang_thai || "")).toUpperCase();
-    if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG") || ttNoDau.includes("TEST")) continue;
+    if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG")) continue;
 
     const sdt = o.sdt || o.parent_sdt || "";
     const addr = o.dia_chi || o.parent_dia_chi || "";
@@ -5976,7 +6240,7 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
   for (const pk of pkOrders) {
     const expectedNorm = chuan_hoa_mkt_so_sanh(pk.mkt);
     const pkPrimaryPh = Array.isArray(pk.phones) && pk.phones.length > 0 ? pk.phones[0] : "";
-    if (srcIdx.isMultiSourceMkt(pkPrimaryPh, pk.diaChi)) continue;
+    const isPkMultiSrc = srcIdx.isMultiSourceMkt(pkPrimaryPh, pk.diaChi);
     const matchedMap = new Map();
 
     if (pk.pkeCode && thByMvd.has(pk.pkeCode)) {
@@ -5995,6 +6259,7 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
 
     const matchedRows = Array.from(matchedMap.values());
     if (matchedRows.length === 0) {
+      if (isPkMultiSrc) continue;
       const dedupKey = pk.pkeCode || `${pk.convId}|${pk.ymd}`;
       if (addedSyntheticKeys.has(dedupKey)) continue;
       addedSyntheticKeys.add(dedupKey);
@@ -6066,15 +6331,16 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
     for (const mRow of matchedRows) {
       if (addedThRowNums.has(mRow.row_num)) continue;
       const ttNoDau = bo_dau_tieng_viet(String(mRow.trang_thai || "")).toUpperCase();
-      if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG") || ttNoDau.includes("TEST")) continue;
+      if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG")) continue;
 
       const rowExp = getRowExpectedMkt(mRow);
       const rowExpNorm = chuan_hoa_mkt_so_sanh(rowExp.mkt);
       const rowExpLabel = rowExp.mktSheet || rowExp.mkt;
       const mktThNorm = chuan_hoa_mkt_so_sanh(mRow.mkt);
+      const custSrcMkts = srcIdx.getSourceMkts(mRow.sdt || mRow.parent_sdt, mRow.dia_chi || mRow.parent_dia_chi);
       const isDupCustomer = dupMktRowNums.has(mRow.row_num) || srcIdx.isMultiSourceMkt(mRow.sdt || mRow.parent_sdt, mRow.dia_chi || mRow.parent_dia_chi);
-      if (isDupCustomer) continue;
       if (!mktThNorm) {
+        if (isDupCustomer) continue;
         addedThRowNums.add(mRow.row_num);
         results.push({
           ...mRow,
@@ -6083,9 +6349,12 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
           ghi_chu: [mRow.ghi_chu, `Pancake Page ${rowExpLabel} • MKT đúng: ${rowExpLabel}`].filter(Boolean).join(" • "),
         });
       } else if (mktThNorm !== rowExpNorm) {
+        // Chỉ bỏ qua nếu khách có >= 2 MKT ở nguồn VÀ MKT ghi trên Sheet thực sự là 1 trong các MKT nguồn đó
+        if (custSrcMkts.size >= 2 && custSrcMkts.has(mktThNorm)) continue;
         addedThRowNums.add(mRow.row_num);
         results.push({
           ...mRow,
+          _is_wrong_mkt: true,
           mkt: `${mRow.mkt} (Đúng: ${rowExpLabel})`,
           trang_thai: mRow.trang_thai ? `${mRow.trang_thai} • SAI MKT` : "SAI MKT",
           ghi_chu: [mRow.ghi_chu, `Sai MKT (Pancake Page: ${rowExpLabel})`].filter(Boolean).join(" • "),
@@ -6109,11 +6378,13 @@ function reset_od_reconcile_memo() {
 
 function lay_danh_sach_don_loi_vao_don() {
   const m = _odReconcileMemo.loi;
+  const fbCampsRef = typeof cached_fb_camps !== "undefined" ? cached_fb_camps : null;
   if (
     m &&
     m.raw === current_od_raw_list &&
     m.tong === data_tong_don_upyo &&
-    m.pan === data_pancake_orders
+    m.pan === data_pancake_orders &&
+    m.fb === fbCampsRef
   ) {
     return m.result;
   }
@@ -6121,7 +6392,7 @@ function lay_danh_sach_don_loi_vao_don() {
   const srcIdx = build_customer_source_mkt_index();
   const dupMktRowNums = new Set(lay_danh_sach_don_trung_mkt(srcIdx).map((r) => r.row_num));
 
-  // 1. Đơn sai MKT (không trùng)
+  // 1. Đơn sai MKT (luôn giữ dù khách có nhiều đơn / trùng MKT ở bảng khác)
   for (const row of lay_danh_sach_don_sai_mkt(srcIdx, dupMktRowNums)) {
     byRowNum.set(row.row_num, row);
   }
@@ -6144,13 +6415,13 @@ function lay_danh_sach_don_loi_vao_don() {
   // 4. Đối chiếu đơn chốt trên Pancake Page (POS + Hỏa tốc)
   for (const row of lay_danh_sach_don_pancake_loi_mkt(srcIdx, dupMktRowNums)) {
     const existing = byRowNum.get(row.row_num);
-    if (!existing || existing.mkt === "CHƯA ĐIỀN MKT") {
+    if (!existing || existing.mkt === "CHƯA ĐIỀN MKT" || (row._is_wrong_mkt && !existing._is_wrong_mkt)) {
       byRowNum.set(row.row_num, row);
     }
   }
 
   const loiRes = Array.from(byRowNum.values())
-    .filter((row) => !dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi))
+    .filter((row) => row._is_wrong_mkt || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
     .sort((a, b) => {
       const ya = parse_order_ymd(a) || "";
       const yb = parse_order_ymd(b) || "";
@@ -6161,6 +6432,7 @@ function lay_danh_sach_don_loi_vao_don() {
     raw: current_od_raw_list,
     tong: data_tong_don_upyo,
     pan: data_pancake_orders,
+    fb: fbCampsRef,
     result: loiRes,
   };
   return loiRes;
@@ -12595,7 +12867,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.900";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.901";
   let winSizeMb = "";
   let macSizeMb = "";
 
