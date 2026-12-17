@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.906";
+const APP_FRONTEND_VERSION = "8.6.907";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12873,7 +12873,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.906";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.907";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -20944,20 +20944,29 @@ function prepare_hnvp_export_rows(orders, opts) {
 
   for (const grp of groupedList) {
     const o = grp.primary;
-    const name = String(o.ho_ten || o.parent_ho_ten || "").trim() || "(Khách lẻ)";
+    const rawName = String(o.ho_ten || o.parent_ho_ten || "").trim();
+    const name = rawName || "(Khách lẻ)";
     const { phone } = normalize_vn_phone_for_ship(o.sdt || o.parent_sdt);
     const rowSkus = [];
-    const sheetRows = [];
+    const rowSpecs = [];
     let qty = 0;
     let cod = 0;
     for (const it of grp.items) {
       const itSp = String(it.dong_sp || "").trim();
       const itColor = String(it.mau_sac || "").trim();
       const itSize = String(it.size || "").trim();
+      const itGia = Math.max(0, Math.round(Number(it.gia_ban) || 0));
+      const itSale = String(it.sale || o.sale || "").trim();
       rowSkus.push(resolve_product_sku_code(itSp, itColor, itSize));
-      if (Number(it.row_num) >= 2) sheetRows.push(Number(it.row_num));
+      rowSpecs.push({
+        dongSp: itSp,
+        mauSac: itColor,
+        size: itSize,
+        giaBan: itGia,
+        sale: itSale,
+      });
       qty += infer_ship_order_qty(it);
-      cod += Math.max(0, Math.round(Number(it.gia_ban) || 0));
+      cod += itGia;
     }
     seq += 1;
     totalCod += cod;
@@ -20971,10 +20980,13 @@ function prepare_hnvp_export_rows(orders, opts) {
       hnvpLabel: grp.hnvpLabel,
       orderDateYmd: String(o.ngay_only || o.thoi_gian || "").trim(),
       name,
+      rawName,
       phone: phone || "",
       itemName: grp.items.map((it) => `${it.dong_sp || ""} ${it.mau_sac || ""} ${it.size || ""}`.trim()).filter(Boolean).join(", "),
       rowSkus,
-      sheetRows,
+      rowSpecs,
+      // Không gửi it.row_num vì đó là chỉ số dòng sau khi lọc CSV, không phải số dòng thật trên Google Sheet
+      sheetRows: [],
       rowCount: grp.items.length,
       qty,
       cod,
@@ -22620,12 +22632,15 @@ function init_export_ship_modal() {
           return {
             mvd: r.hnvpLabel,
             sdt: r.phone || "",
-            name: r.name || "",
+            name: r.rawName !== undefined ? r.rawName : (r.name === "(Khách lẻ)" ? "" : (r.name || "")),
+            sale: r.sale || "",
             orderDate: ymdDate,
             shipFee: 0,
             rowCount: Number(r.rowCount) || 1,
-            sheetRows: Array.isArray(r.sheetRows) ? r.sheetRows : [],
+            sheetRows: [],
             rowSkus: Array.isArray(r.rowSkus) ? r.rowSkus : [],
+            rowSpecs: Array.isArray(r.rowSpecs) ? r.rowSpecs : [],
+            expectedTag: r.hnvpLabel,
             carrierCode: "",
             targetStatus: "GIAO THÀNH CÔNG",
           };
