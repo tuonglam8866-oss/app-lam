@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.907";
+const APP_FRONTEND_VERSION = "8.6.908";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12873,7 +12873,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.907";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.908";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -22727,36 +22727,70 @@ function init_export_ship_modal() {
     const isHnvp = Boolean(opts && opts.isHnvp);
     const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
     if (!apiKey) return "";
-    try {
-      if (btn) btn.textContent = isHnvp ? "⏳ Đang điền cột B, Mã SP & GIAO THÀNH CÔNG..." : "⏳ Đang ghi MVĐ, Mã SP & ĐVVC lên Sheet...";
-      const gsUrl = build_apps_script_url("mode=update_mvd");
-      const gsResp = await fetch(gsUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          mode: "update_mvd",
-          key: apiKey,
-          autoMarkSent: false,
-          items: createdMvdItems,
-        }),
-        redirect: "follow",
-      });
-      const gsJson = gsResp.ok ? await gsResp.json().catch(() => null) : null;
-      if (gsJson && gsJson.ok) {
-        await tai_va_cap_nhat_theo_ngay(false, false, true, true).catch(() => {});
-        if (current_od_mode === "all_table" && typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function") {
-          current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
-          if (typeof apply_od_filters_and_render === "function") apply_od_filters_and_render(false);
+    const isTransientSheetErr = (msg) => {
+      const s = String(msg || "").toLowerCase();
+      return (
+        s.includes("quota exceeded") ||
+        s.includes("read requests") ||
+        s.includes("rate limit") ||
+        s.includes("429") ||
+        s.includes("đang bận") ||
+        s.includes("failed to fetch") ||
+        s.includes("networkerror")
+      );
+    };
+    const payloadStr = JSON.stringify({
+      mode: "update_mvd",
+      key: apiKey,
+      autoMarkSent: false,
+      items: createdMvdItems,
+    });
+    let lastErrMsg = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        if (btn) {
+          btn.textContent =
+            attempt > 0
+              ? `⏳ Google Sheet đang bận, tự thử ghi lại (${attempt + 1}/3)...`
+              : isHnvp
+                ? "⏳ Đang điền cột B, Mã SP & GIAO THÀNH CÔNG..."
+                : "⏳ Đang ghi MVĐ, Mã SP & ĐVVC lên Sheet...";
         }
-        refresh_export_ship_preview();
-        return isHnvp
-          ? ` • Đã điền cột B, Mã SP & chuyển GIAO THÀNH CÔNG cho ${gsJson.updated}/${createdMvdItems.length} đơn HN & VP lên Sheet`
-          : ` • Đã tự ghi ${gsJson.updated}/${createdMvdItems.length} MVĐ + Phí Ship + Mã SP + ĐVVC lên Sheet`;
+        const gsUrl = build_apps_script_url("mode=update_mvd");
+        const gsResp = await fetch(gsUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: payloadStr,
+          redirect: "follow",
+        });
+        const gsJson = gsResp.ok ? await gsResp.json().catch(() => null) : null;
+        if (gsJson && gsJson.ok) {
+          await tai_va_cap_nhat_theo_ngay(false, false, true, true).catch(() => {});
+          if (current_od_mode === "all_table" && typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function") {
+            current_od_raw_list = lay_tat_ca_don_hang_tu_bang_a_den_p(false);
+            if (typeof apply_od_filters_and_render === "function") apply_od_filters_and_render(false);
+          }
+          refresh_export_ship_preview();
+          return isHnvp
+            ? ` • Đã điền cột B, Mã SP & chuyển GIAO THÀNH CÔNG cho ${gsJson.updated}/${createdMvdItems.length} đơn HN & VP lên Sheet`
+            : ` • Đã tự ghi ${gsJson.updated}/${createdMvdItems.length} MVĐ + Phí Ship + Mã SP + ĐVVC lên Sheet`;
+        }
+        lastErrMsg = (gsJson && gsJson.error) || "HTTP " + gsResp.status;
+        if (attempt < 2 && isTransientSheetErr(lastErrMsg)) {
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+          continue;
+        }
+        return ` • Chưa ghi được lên Sheet (${lastErrMsg})`;
+      } catch (gsErr) {
+        lastErrMsg = (gsErr && gsErr.message) || String(gsErr);
+        if (attempt < 2 && isTransientSheetErr(lastErrMsg)) {
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+          continue;
+        }
+        return ` • Lỗi ghi lên Sheet: ${lastErrMsg}`;
       }
-      return ` • Chưa ghi được lên Sheet (${(gsJson && gsJson.error) || "HTTP " + gsResp.status})`;
-    } catch (gsErr) {
-      return ` • Lỗi ghi lên Sheet: ${(gsErr && gsErr.message) || gsErr}`;
     }
+    return ` • Chưa ghi được lên Sheet (${lastErrMsg || "Không rõ nguyên nhân"})`;
   }
 
   document.getElementById("btnCarrierTabJt")?.addEventListener("click", () => {
