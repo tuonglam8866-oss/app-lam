@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.904";
+const APP_FRONTEND_VERSION = "8.6.905";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12873,7 +12873,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.904";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.905";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17633,6 +17633,7 @@ function get_vtp_wards_for_dist(vtpDistId) {
       const romM = normShort.match(/^(.+\s)(i|ii|iii|iv|v|vi|vii|viii|ix|x)$/);
       const altArabicShort = romM && romanMap[romM[2]] ? romM[1] + romanMap[romM[2]] : "";
       const explicitKeys = [];
+      let zeroCleanBare = normShort;
       if (normShort) {
         if (typeCode === "1") {
           explicitKeys.push("phuong " + normShort, "p " + normShort);
@@ -17649,9 +17650,23 @@ function get_vtp_wards_for_dist(vtpDistId) {
         } else if (typeCode === "3") {
           explicitKeys.push("thi tran " + normShort, "tt " + normShort);
           if (altArabicShort) explicitKeys.push("thi tran " + altArabicShort, "tt " + altArabicShort, altArabicShort);
+        } else if (typeCode === "0") {
+          zeroCleanBare = normShort.replace(/^(?:phuong|p|xa|x|thi tran|tt|pho)\s+/, "").trim() || normShort;
+          explicitKeys.push(
+            "phuong " + zeroCleanBare, "p " + zeroCleanBare,
+            "xa " + zeroCleanBare, "x " + zeroCleanBare,
+            "thi tran " + zeroCleanBare, "tt " + zeroCleanBare
+          );
         }
       }
-      const bareKey = !/^\d+$/.test(normShort) && normShort.length >= 3 ? normShort : "";
+      // Xã/Phường đổi tên hoặc nâng cấp thành Thị trấn (2019-2024) chưa có trong danh mục VTP 2018
+      const VTP_RENAMED_WARD_ALIASES = {
+        "435|8149": ["thi tran trung phuoc", "tt trung phuoc", "trung phuoc"]
+      };
+      const renamedWardKeys = VTP_RENAMED_WARD_ALIASES[`${key}|${id}`];
+      if (renamedWardKeys) explicitKeys.push(...renamedWardKeys);
+      const effBare = typeCode === "0" ? zeroCleanBare : normShort;
+      const bareKey = !/^\d+$/.test(effBare) && effBare.length >= 3 ? effBare : "";
       return { id, full, explicitKeys, bareKey };
     })
     .filter(Boolean);
@@ -18612,6 +18627,28 @@ function resolve_vtp_addr_local_smart(rawText, provHint = "", distIdHint = "", o
 
   const wHit = strictExact ? detect_vtp_ward_info(txt, dInfo.id, dInfo, pInfo) : fuzzy_find_vtp_ward_in_dist(txt, dInfo.id);
   if (!wHit || !wHit.id || wHit.isDefault || wHit.ambiguous) {
+    const LOCAL_DIST_SIBLINGS = {
+      "188": ["182"], "182": ["188"],
+      "600": ["603"], "603": ["600"],
+      "344": ["341"], "341": ["344"],
+      "280": ["289"], "289": ["280"],
+      "302": ["303"], "303": ["302"],
+      "393": ["394"], "394": ["393"],
+      "434": ["435"], "435": ["434"],
+    };
+    for (const sibId of LOCAL_DIST_SIBLINGS[String(dInfo.id)] || []) {
+      const sibDist = find_vtp_dist_by_id(pInfo.vtpId, sibId);
+      if (!sibDist || !sibDist.id) continue;
+      const sibWard = detect_vtp_ward_info(txt, sibDist.id, null, pInfo);
+      if (sibWard && sibWard.id && !sibWard.isDefault && !sibWard.ambiguous) {
+        return {
+          wardOnly: false,
+          provInfo: pInfo,
+          distInfo: sibDist,
+          wardInfo: { name: sibWard.full || sibWard.name, id: sibWard.id, isDefault: false, isManual: true },
+        };
+      }
+    }
     return { partial: true, provInfo: pInfo, distInfo: dInfo };
   }
   return {
@@ -19537,6 +19574,7 @@ function validate_and_map_gemini_addr_obj(rawAddr, obj) {
     "302": ["303"], "303": ["302"],
     "393": ["394"], "394": ["393"],
     "422": ["416", "421"], "416": ["422"], "421": ["422"],
+    "434": ["435"], "435": ["434"],
   };
 
   for (const pCand of provCandidates) {
@@ -22192,6 +22230,14 @@ function init_export_ship_modal() {
                 const wards = ids ? wList.filter((wd) => ids.has(String(wd.id))) : wList;
                 for (const wd of wards) {
                   candNames.push(`${wd.full}, ${od.name}, ${op.name}`);
+                }
+              }
+            } else if (inputProv && inputProv.vtpId) {
+              // Địa chỉ 3 cấp đã xác định được huyện (vd: xã đổi tên trước 07/2025) -> cấp danh sách xã VTP trong huyện cho AI chọn chuẩn
+              const dForHint = detect_vtp_district_info(rawAddr, inputProv.vtpId, inputProv);
+              if (dForHint && dForHint.id) {
+                for (const wd of get_vtp_wards_for_dist(dForHint.id) || []) {
+                  candNames.push(`${wd.full}, ${dForHint.name}, ${inputProv.name}`);
                 }
               }
             }
