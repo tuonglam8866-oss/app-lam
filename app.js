@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.899";
+const APP_FRONTEND_VERSION = "8.6.900";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -10663,7 +10663,7 @@ async function load_fb_story_engagements_bg(force = false) {
   const nowMs = Date.now();
   const targetActs = force
     ? allTargetActs
-    : allTargetActs.filter((aid) => !(nowMs - (_fb_story_eng_act_ts[aid] || 0) < 25 * 60 * 1000));
+    : allTargetActs.filter((aid) => !(nowMs - (_fb_story_eng_act_ts[aid] || 0) < 60 * 60 * 1000));
   if (targetActs.length === 0) return;
 
   _fb_story_eng_promise = (async () => {
@@ -10677,10 +10677,11 @@ async function load_fb_story_engagements_bg(force = false) {
       const mergedStories = { ...cachedPrevStories };
       const fetchedStories = {};
       let okCount = 0;
+      let hitFbRl = false;
 
-      // Tải song song từng nhóm 4 tài khoản (ưu tiên MKT đứng top #1, #2... lên trước) để Like/Comment khớp nhanh
-      for (let idx = 0; idx < targetActs.length; idx += 4) {
-        const chunkActs = targetActs.slice(idx, idx + 4);
+      // Tải từng nhóm 2 tài khoản (tránh dội rate-limit Facebook Marketing API khi nhiều máy dùng chung token)
+      for (let idx = 0; idx < targetActs.length && !hitFbRl; idx += 2) {
+        const chunkActs = targetActs.slice(idx, idx + 2);
         await Promise.all(
           chunkActs.map(async (actId) => {
             const url = typeof build_apps_script_url === "function"
@@ -10694,6 +10695,10 @@ async function load_fb_story_engagements_bg(force = false) {
               if (timer) clearTimeout(timer);
               if (!resp.ok) return;
               const json = await resp.json().catch(() => null);
+              if (json && json.rateLimited) {
+                hitFbRl = true;
+                return;
+              }
               if (!json || !json.ok || !json.stories || typeof json.stories !== "object") return;
               const storyEntries = Object.entries(json.stories);
               if (storyEntries.length > 0) {
@@ -12590,7 +12595,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.899";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.900";
   let winSizeMb = "";
   let macSizeMb = "";
 
