@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.905";
+const APP_FRONTEND_VERSION = "8.6.906";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12873,7 +12873,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.905";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.906";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -16358,7 +16358,7 @@ function init_export_cp_modal() {
 // XUẤT FILE EXCEL TẠO ĐƠN HÀNG LOẠT (VIETTEL POST / J&T) - v8.6.311
 // ==============================================================
 const STORAGE_KEY_EXP_SHIP_PREFS = "applam_exp_ship_prefs_v1";
-let _exp_ship_carrier = "vtp"; // "vtp" | "jt"
+let _exp_ship_carrier = "jt"; // "jt" | "hnvp"
 let _exp_ship_last_prepared = null;
 let exp_ship_date_start = "";
 let exp_ship_date_end = "";
@@ -21527,7 +21527,6 @@ function render_ship_ward_choice() {
 }
 
 function get_exp_ship_carrier_code_by_tag(tagNorm) {
-  if (tagNorm === "LEN APP VTP" || tagNorm === "LEN APPVTP") return "vtp";
   if (tagNorm === "LEN APP JT" || tagNorm === "LEN APPJT") return "jt";
   if (tagNorm === "KHACH MUA VP" || tagNorm === "KHACH MUA HN") return "hnvp";
   return "";
@@ -21622,16 +21621,14 @@ function refresh_export_ship_preview() {
   const vtpXmg = vtpXmgEl ? Boolean(vtpXmgEl.checked) : false;
 
   const baseOrders = get_exp_ship_base_orders_by_date();
-  const { vtpOrders, jtOrders, hnvpOrders } = collect_exp_ship_carrier_buckets(baseOrders);
+  const { jtOrders, hnvpOrders } = collect_exp_ship_carrier_buckets(baseOrders);
 
-  const isJt = _exp_ship_carrier === "jt";
   const isHnvp = _exp_ship_carrier === "hnvp";
-  const isVtp = !isJt && !isHnvp;
-  document.getElementById("btnCarrierTabVtp")?.classList.toggle("active", isVtp);
+  const isJt = !isHnvp;
   document.getElementById("btnCarrierTabJt")?.classList.toggle("active", isJt);
   document.getElementById("btnCarrierTabHnvp")?.classList.toggle("active", isHnvp);
 
-  const carrierOrders = isHnvp ? hnvpOrders : isJt ? jtOrders : vtpOrders;
+  const carrierOrders = isHnvp ? hnvpOrders : jtOrders;
   const saleSummary = build_exp_ship_sale_summary(carrierOrders);
   render_exp_ship_sale_chips(saleSummary);
 
@@ -21653,8 +21650,7 @@ function refresh_export_ship_preview() {
 
   const prepCur = isHnvp
     ? prepare_hnvp_export_rows(filteredCarrierOrders, { onlyNoMvd })
-    : isJt
-    ? prepare_ship_export_rows(filteredCarrierOrders, {
+    : prepare_ship_export_rows(filteredCarrierOrders, {
         onlyNoMvd,
         skipErrors,
         weightGram: 2000,
@@ -21663,20 +21659,10 @@ function refresh_export_ship_preview() {
         vtpService,
         vtpXmg: false,
         defaultNote,
-      })
-    : prepare_ship_export_rows(filteredCarrierOrders, {
-        onlyNoMvd,
-        skipErrors,
-        weightGram: 1000,
-        senderPhone,
-        senderAddr,
-        vtpService,
-        vtpXmg,
-        defaultNote,
       });
 
-  const curRows = (prepCur.rows || []).map((r) => ({ ...r, _carrier: isHnvp ? "hnvp" : isJt ? "jt" : "vtp" }));
-  const vtpRows = isVtp ? curRows : [];
+  const curRows = (prepCur.rows || []).map((r) => ({ ...r, _carrier: isHnvp ? "hnvp" : "jt" }));
+  const vtpRows = [];
   const jtRows = isJt ? curRows : [];
   const prep = {
     rows: curRows,
@@ -21702,7 +21688,7 @@ function refresh_export_ship_preview() {
 
   const srcBadge = document.getElementById("expShipSourceBadge");
   if (srcBadge) {
-    const carrierShort = isHnvp ? "HN & VP" : isJt ? "J&T" : "VTP";
+    const carrierShort = isHnvp ? "HN & VP" : "J&T";
     srcBadge.textContent = hasSaleFilter
       ? `${matchedPkgCount}/${saleSummary.totalPackages} đơn ${carrierShort}`
       : isHnvp
@@ -21711,11 +21697,7 @@ function refresh_export_ship_preview() {
   }
   const titleEl = document.getElementById("expShipModalTitle");
   if (titleEl) {
-    titleEl.textContent = isHnvp
-      ? "ĐIỀN CỘT B — KHÁCH MUA HN & VP"
-      : isJt
-      ? "LÊN ĐƠN J&T EXPRESS"
-      : "LÊN ĐƠN VIETTEL POST";
+    titleEl.textContent = isHnvp ? "ĐIỀN CỘT B — KHÁCH MUA HN & VP" : "LÊN ĐƠN J&T EXPRESS";
   }
   const subEl = document.getElementById("expShipModalSubtitle");
   if (subEl) {
@@ -21724,10 +21706,9 @@ function refresh_export_ship_preview() {
         ? `Sale: ${selectedSaleLabels.join(", ")} • Tag Khách mua VP / HN • Tự điền cột B, Mã SP (R) & chuyển GIAO THÀNH CÔNG`
         : `Chỉ lọc đơn tag Khách mua VP & Khách mua HN • Tự điền cột B, Mã SP (R) & chuyển GIAO THÀNH CÔNG`;
     } else {
-      const tagTxt = isJt ? "LÊN APP JT" : "LÊN APP VTP";
       subEl.textContent = hasSaleFilter
-        ? `Sale: ${selectedSaleLabels.join(", ")} • Tag ${tagTxt} • Tự ghi MVĐ, Mã SP (R) & ĐVVC (S)`
-        : `Chỉ lọc đơn tag ${tagTxt} • Tự ghi MVĐ, Mã SP (R) & ĐVVC (S)`;
+        ? `Sale: ${selectedSaleLabels.join(", ")} • Tag LÊN APP JT • Tự ghi MVĐ, Mã SP (R) & ĐVVC (S)`
+        : `Chỉ lọc đơn tag LÊN APP JT • Tự ghi MVĐ, Mã SP (R) & ĐVVC (S)`;
     }
   }
   const readyBadge = document.getElementById("expShipReadyBadge");
@@ -21757,7 +21738,7 @@ function refresh_export_ship_preview() {
         `<div class="export-cp-kpi-card">` +
         `<span class="export-cp-kpi-label">Đơn sẽ xuất</span>` +
         `<span class="export-cp-kpi-val is-orders">${prep.rows.length} đơn</span>` +
-        `<span class="export-cp-kpi-sub">${isJt ? "J&amp;T Express" : "Viettel Post"} • ${prep.totalQty} đôi</span>` +
+        `<span class="export-cp-kpi-sub">J&amp;T Express • ${prep.totalQty} đôi</span>` +
         `</div>` +
         `<div class="export-cp-kpi-card">` +
         `<span class="export-cp-kpi-label">Cần kiểm tra</span>` +
@@ -21767,7 +21748,7 @@ function refresh_export_ship_preview() {
         `<div class="export-cp-kpi-card">` +
         `<span class="export-cp-kpi-label">Tổng thu hộ COD</span>` +
         `<span class="export-cp-kpi-val">${format_tien_vnd(prep.totalCod)}</span>` +
-        `<span class="export-cp-kpi-sub" id="expShipCodCarrierSub">${isJt ? "J&amp;T Express" : "Viettel Post"}</span>` +
+        `<span class="export-cp-kpi-sub" id="expShipCodCarrierSub">J&amp;T Express</span>` +
         `</div>`;
     }
   }
@@ -21829,9 +21810,7 @@ function refresh_export_ship_preview() {
       ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn`
       : isHnvp
       ? "Điền cột B (Khách mua VP / Khách mua HN), cột R (Mã Sản Phẩm) và đổi trạng thái thành GIAO THÀNH CÔNG"
-      : isJt
-      ? "Đẩy trực tiếp các đơn tag LÊN APP JT lên J&T Express"
-      : "Đẩy trực tiếp các đơn tag LÊN APP VTP lên Viettel Post";
+      : "Đẩy trực tiếp các đơn tag LÊN APP JT lên J&T Express";
     const spanEl = pushVtpBtn.querySelector("span") || pushVtpBtn;
     if (spanEl) {
       if (hasWarnings) {
@@ -21839,15 +21818,9 @@ function refresh_export_ship_preview() {
       } else if (prep.rows.length > 0) {
         spanEl.textContent = isHnvp
           ? `Điền cột B cho ${prep.rows.length} đơn HN & VP`
-          : isJt
-          ? `Đẩy ${prep.rows.length} đơn lên J&T Express`
-          : `Đẩy ${prep.rows.length} đơn lên Viettel Post`;
+          : `Đẩy ${prep.rows.length} đơn lên J&T Express`;
       } else {
-        spanEl.textContent = isHnvp
-          ? "Điền cột B HN & VP"
-          : isJt
-          ? "Đẩy đơn lên J&T Express"
-          : "Đẩy đơn lên Viettel Post";
+        spanEl.textContent = isHnvp ? "Điền cột B HN & VP" : "Đẩy đơn lên J&T Express";
       }
     }
   }
@@ -21863,17 +21836,14 @@ function refresh_export_ship_preview() {
 function open_export_ship_modal() {
   const modal = document.getElementById("exportShipModal");
   if (!modal) return;
-  if (typeof sync_vtp_token_with_cloud === "function") {
-    sync_vtp_token_with_cloud().catch(() => {});
-  }
 
   const prefs = read_exp_ship_prefs();
-  _exp_ship_carrier = "vtp";
+  _exp_ship_carrier = "jt";
   document.querySelectorAll("#expShipCarrierGroup .export-ship-carrier-btn").forEach((b) => {
-    b.classList.toggle("active", b.getAttribute("data-carrier") === "vtp");
+    b.classList.toggle("active", b.getAttribute("data-carrier") === "jt");
   });
   const wEl = document.getElementById("expShipWeight");
-  if (wEl) wEl.value = String(prefs.unitWeight || 1000);
+  if (wEl) wEl.value = "2000";
   const svcEl = document.getElementById("expShipVtpService");
   if (svcEl) {
     const useSavedSvc = Number(prefs.vtpServiceVer || 0) >= 3 && prefs.vtpService;
@@ -22090,7 +22060,7 @@ function init_export_ship_modal() {
 
   document.querySelectorAll("#expShipCarrierGroup .export-ship-carrier-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      _exp_ship_carrier = "vtp";
+      _exp_ship_carrier = "jt";
       document.querySelectorAll("#expShipCarrierGroup .export-ship-carrier-btn").forEach((b) => {
         b.classList.toggle("active", b === btn);
       });
@@ -22695,31 +22665,7 @@ function init_export_ship_modal() {
       }
     }
 
-    const vtpRows = prep.rows.filter((r) => r._carrier !== "jt");
     const jtRows = prep.rows.filter((r) => r._carrier === "jt");
-
-    const vtpXmg = Boolean(document.getElementById("expShipVtpXmg")?.checked ?? false);
-    const xmgMoney = Math.max(0, Math.round(Number(document.getElementById("expShipVtpXmgMoney")?.value || 30000) || 0));
-    const senderPhone = String(document.getElementById("expShipSenderPhone")?.value || "").replace(/\D/g, "");
-
-    if (vtpRows.length > 0) {
-      let hasToken = await sync_vtp_token_with_cloud();
-      if (!hasToken) {
-        const pasted = window.prompt("Chưa có Token Viettel Post. Dán Token từ Quản lý token trên viettelpost.vn:", "");
-        if (!pasted || !pasted.trim()) return;
-        const cleanTk = pasted.trim();
-        const sr = await fetch("/api/vtp-token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: cleanTk }),
-        });
-        if (!sr.ok) {
-          setStatus("Không lưu được Token Viettel Post.", "error");
-          return;
-        }
-        await push_vtp_token_to_cloud(cleanTk);
-      }
-    }
 
     const origText = btn ? btn.textContent : "";
     if (btn) btn.disabled = true;
@@ -22727,153 +22673,6 @@ function init_export_ship_modal() {
       const okList = [];
       const createdMvdItems = [];
       const failList = [];
-
-      if (vtpRows.length > 0) {
-        if (btn) btn.textContent = "⏳ Đang lấy kho gửi VTP...";
-        const invResp = await fetch("/api/vtp-proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: "/v2/user/listInventory", method: "GET" }),
-        });
-        const invData = await invResp.json();
-        const invList = Array.isArray(invData && invData.data) ? invData.data : [];
-        if (invList.length === 0) {
-          failList.push(`VTP: Không lấy được kho gửi (${(invData && invData.message) || "Kiểm tra lại Token VTP"})`);
-        } else {
-          const inv =
-            invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone && /UPYO/i.test(String(x.name || "")) && /179/.test(String(x.address || ""))) ||
-            invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone && /179/.test(String(x.address || ""))) ||
-            invList.find((x) => String(x.phone || "").replace(/\D/g, "") === senderPhone) ||
-            invList[0];
-
-          const pad2 = (n) => String(n).padStart(2, "0");
-          const now = new Date();
-          const delivDate = `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
-
-          for (let i = 0; i < vtpRows.length; i++) {
-            const r = vtpRows[i];
-            if (btn) btn.textContent = `⏳ Đang đẩy VTP ${i + 1}/${vtpRows.length}...`;
-        const geoCheck = validate_vtp_order_geo(r);
-        if (!geoCheck.ok) {
-          failList.push(`[VTP] ${r.name}: ${geoCheck.reason}`);
-          continue;
-        }
-        const svcCode = String(r.vtpService || "VSL1").split(" - ")[0].trim().toUpperCase();
-        const useXmg = Boolean(vtpXmg && r.cod > 0);
-        const payload = {
-          ORDER_NUMBER: r.orderCode,
-          GROUPADDRESS_ID: Number(inv.groupaddressId),
-          CUS_ID: Number(inv.cusId),
-          DELIVERY_DATE: delivDate,
-          SENDER_FULLNAME: String(inv.name || "UPYO").trim(),
-          SENDER_ADDRESS: String(inv.address || ""),
-          SENDER_PHONE: String(inv.phone || senderPhone),
-          SENDER_WARD: Number(inv.wardsId),
-          SENDER_DISTRICT: Number(inv.districtId),
-          SENDER_PROVINCE: Number(inv.provinceId),
-          RECEIVER_FULLNAME: r.name,
-          RECEIVER_ADDRESS: format_clean_vtp_receiver_address(r.addr),
-          RECEIVER_PHONE: r.phone,
-          RECEIVER_WARD: Number(r.vtpWardId),
-          RECEIVER_DISTRICT: Number(r.vtpDistId),
-          RECEIVER_PROVINCE: Number(r.vtpProvId),
-          PRODUCT_NAME: String(r.itemName || "").slice(0, 240),
-          PRODUCT_DESCRIPTION: String(r.itemName || "").slice(0, 240),
-          PRODUCT_QUANTITY: Number(r.qty) || 1,
-          PRODUCT_PRICE: Number(r.value) || 0,
-          PRODUCT_WEIGHT: Number(r.weightGram) || 1000,
-          PRODUCT_LENGTH: 0,
-          PRODUCT_WIDTH: 0,
-          PRODUCT_HEIGHT: 0,
-          PRODUCT_TYPE: "HH",
-          ORDER_PAYMENT: r.cod > 0 ? 3 : 1,
-          ORDER_SERVICE: svcCode,
-          ORDER_SERVICE_ADD: useXmg ? "XMG" : "",
-          XMG_EXTRA_MONEY: useXmg ? xmgMoney : 0,
-          EXTRA_MONEY: useXmg ? xmgMoney : 0,
-          ORDER_VOUCHER: "",
-          ORDER_NOTE: r.note || "",
-          MONEY_COLLECTION: Number(r.cod) || 0,
-          CHECK_UNIQUE: false,
-          LIST_ITEM:
-            Array.isArray(r.listItems) && r.listItems.length > 0
-              ? r.listItems
-              : [
-                  {
-                    PRODUCT_NAME: r.itemName,
-                    PRODUCT_PRICE: Number(r.value) || 0,
-                    PRODUCT_WEIGHT: Number(r.weightGram) || 1000,
-                    PRODUCT_QUANTITY: Number(r.qty) || 1,
-                  },
-                ],
-        };
-        const pushOrderOnce = async (orderPayload) => {
-          const cr = await fetch("/api/vtp-proxy", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ endpoint: "/v2/order/createOrder", method: "POST", payload: orderPayload }),
-          });
-          return cr.json();
-        };
-        let cd = await pushOrderOnce(payload);
-        if (cd && cd.error && /RECEIVER_WARD/i.test(String(cd.message || "")) && r.vtpDistId) {
-          try {
-            const liveWResp = await fetch("/api/vtp-proxy", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                endpoint: `/v2/categories/listWards?districtId=${encodeURIComponent(String(r.vtpDistId))}`,
-                method: "GET",
-              }),
-            });
-            const liveWData = await liveWResp.json();
-            const liveWList = Array.isArray(liveWData && liveWData.data) ? liveWData.data : [];
-            const stripWard = (s) =>
-              norm_vn_geo_fuzzy(String(s || ""))
-                .replace(/^(phuong|xa|thi tran)\s+/i, "")
-                .trim();
-            const targetW = stripWard(r.ward);
-            let hitW = liveWList.find(
-              (w) => stripWard(w.WARDS_NAME) === targetW && Number(w.WARDS_ID) !== Number(payload.RECEIVER_WARD)
-            );
-            if (!hitW && targetW) {
-              hitW = liveWList.find((w) => {
-                const cand = stripWard(w.WARDS_NAME);
-                return cand && (cand.includes(targetW) || targetW.includes(cand));
-              });
-            }
-            if (hitW && hitW.WARDS_ID) {
-              payload.RECEIVER_WARD = Number(hitW.WARDS_ID);
-              cd = await pushOrderOnce(payload);
-            }
-          } catch (eWardRetry) {}
-        }
-        if (cd && !cd.error && cd.data && cd.data.ORDER_NUMBER) {
-          const mvdStr = String(cd.data.ORDER_NUMBER).trim();
-          const shipFeeVal = Math.round(Number(cd.data.MONEY_TOTAL) || 0);
-          mark_vtp_row_pushed(pushedKeyOf(r));
-          okList.push(`${r.name}: ${mvdStr} (cước ${format_tien_vnd(shipFeeVal)})`);
-          let ymdDate = "";
-          const dm = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-          if (dm) ymdDate = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
-          else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDate = String(r.orderDateYmd).slice(0, 10);
-          createdMvdItems.push({
-            mvd: mvdStr,
-            sdt: r.phone,
-            name: r.name,
-            orderDate: ymdDate,
-            shipFee: shipFeeVal,
-            rowCount: Number(r.rowCount) || 1,
-            sheetRows: Array.isArray(r.sheetRows) ? r.sheetRows : [],
-            rowSkus: Array.isArray(r.rowSkus) ? r.rowSkus : [],
-            carrierCode: "VTP",
-          });
-        } else {
-          failList.push(`[VTP] ${r.name}: ${(cd && cd.message) || "Lỗi không xác định"}`);
-        }
-          }
-        }
-      }
 
       if (jtRows.length > 0) {
         await push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList);
@@ -22945,17 +22744,6 @@ function init_export_ship_modal() {
     }
   }
 
-  document.getElementById("btnCarrierTabVtp")?.addEventListener("click", () => {
-    if (_exp_ship_carrier === "vtp") return;
-    _exp_ship_carrier = "vtp";
-    const wEl = document.getElementById("expShipWeight");
-    if (wEl) {
-      const prefs = read_exp_ship_prefs();
-      wEl.value = String(prefs.unitWeight || 1000);
-    }
-    setStatus("", "");
-    refresh_export_ship_preview();
-  });
   document.getElementById("btnCarrierTabJt")?.addEventListener("click", () => {
     if (_exp_ship_carrier === "jt") return;
     _exp_ship_carrier = "jt";
