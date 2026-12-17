@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.901";
+const APP_FRONTEND_VERSION = "8.6.902";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6981,6 +6981,8 @@ function open_od_excel_filter(colKey, anchorEl) {
 
   if (titleEl) titleEl.textContent = `Lọc: ${meta.title}`;
   if (searchEl) searchEl.value = "";
+  const clearSearchBtn = document.getElementById("btnClearOdXlSearch");
+  if (clearSearchBtn) clearSearchBtn.classList.add("hidden");
   if (btnAsc) {
     btnAsc.textContent = (meta.isMoney || meta.isNum) ? "↑ Nhỏ → Lớn" : (meta.isDate ? "↑ Cũ → Mới" : "↑ A → Z");
     btnAsc.classList.toggle("active", od_excel_sort.col === colKey && od_excel_sort.dir === "asc");
@@ -10300,6 +10302,8 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     btnBackMkt.classList.add("hidden");
     if (headerMktIcon) headerMktIcon.textContent = "";
     headerMktText.textContent = dict.mktReportHeader;
+    const headerMktCard = document.getElementById("headerMktCard");
+    if (headerMktCard) headerMktCard.title = "";
     containerMkt.innerHTML = "";
     containerMkt.scrollTop = 0;
     if (frameMkt) frameMkt.classList.remove("is-scrolled");
@@ -10383,6 +10387,8 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
     btnBackMkt.onclick = ve_danh_sach_top_mkt;
     if (headerMktIcon) headerMktIcon.textContent = "📊";
     headerMktText.textContent = ten_mkt;
+    const headerMktCard = document.getElementById("headerMktCard");
+    if (headerMktCard) headerMktCard.title = ten_mkt;
     containerMkt.innerHTML = "";
     containerMkt.scrollTop = 0;
     if (frameMkt) frameMkt.classList.remove("is-scrolled");
@@ -12867,7 +12873,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.901";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.902";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -14527,7 +14533,33 @@ window.addEventListener("DOMContentLoaded", async () => {
     close_od_excel_filter();
   });
 
-  document.getElementById("odXlSearchInput")?.addEventListener("input", () => {
+  const odXlSearchEl = document.getElementById("odXlSearchInput");
+  const odXlClearSearchEl = document.getElementById("btnClearOdXlSearch");
+  odXlSearchEl?.addEventListener("input", () => {
+    if (odXlClearSearchEl) {
+      odXlClearSearchEl.classList.toggle("hidden", !odXlSearchEl.value.trim());
+    }
+    render_od_xl_list();
+  });
+  odXlSearchEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      if (odXlSearchEl.value) {
+        odXlSearchEl.value = "";
+        if (odXlClearSearchEl) odXlClearSearchEl.classList.add("hidden");
+        render_od_xl_list();
+      } else {
+        close_od_excel_filter();
+      }
+    }
+  });
+  odXlClearSearchEl?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (odXlSearchEl) {
+      odXlSearchEl.value = "";
+      odXlSearchEl.focus();
+    }
+    odXlClearSearchEl.classList.add("hidden");
     render_od_xl_list();
   });
 

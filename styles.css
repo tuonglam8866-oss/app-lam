@@ -1743,8 +1743,14 @@ button, input, select, textarea, optgroup {
   margin: 0 2px 6px 0;
 }
 
+.col-mkt.is-mkt-detail .col-sticky-top {
+  container-type: inline-size;
+}
+
 .col-mkt.is-mkt-detail .col-header-row {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .col-mkt:not(.is-mkt-detail) .col-header-left-group {
@@ -1834,8 +1840,9 @@ button, input, select, textarea, optgroup {
 
 .col-mkt.is-mkt-detail .section-header-card {
   width: auto;
-  min-width: 0;
-  flex: 0 1 auto;
+  min-width: fit-content;
+  max-width: 100%;
+  flex: 0 0 auto;
   height: 36px;
   padding: 0 14px;
   border-radius: 10px;
@@ -1850,8 +1857,33 @@ button, input, select, textarea, optgroup {
 }
 
 .col-mkt.is-mkt-detail #headerMktText {
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@container (inline-size < 475px) {
+  .col-mkt.is-mkt-detail .col-header-left-group {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .col-mkt.is-mkt-detail .section-header-card {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .col-mkt.is-mkt-detail .col-header-right-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+  .col-mkt.is-mkt-detail .col-header-right-actions > button {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+  }
 }
 
 .section-icon {
@@ -6763,7 +6795,7 @@ input::-ms-clear {
 .od-xl-popover {
   position: fixed;
   z-index: 99999;
-  width: 248px;
+  width: 256px;
   max-width: calc(100vw - 24px);
   background: #FFFDF9;
   border: 1px solid rgba(139, 98, 69, 0.28);
@@ -6784,11 +6816,127 @@ input::-ms-clear {
   box-shadow: 0 20px 46px rgba(0, 0, 0, 0.6);
 }
 
+.od-xl-search-row {
+  padding: 9px 10px 0;
+  background: #F6EDE1;
+}
+
+[data-theme="dark"] .od-xl-search-row {
+  background: #2D2118;
+}
+
+.od-xl-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.od-xl-search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #8A6B56;
+  pointer-events: none;
+  transition: color 0.14s ease;
+}
+
+.od-xl-search-box:focus-within .od-xl-search-icon {
+  color: #5C3D28;
+}
+
+.od-xl-search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 26px 0 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(140, 93, 54, 0.32);
+  background: #FFFDF9;
+  color: #3D2314;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.od-xl-search-input::placeholder {
+  color: #9A8270;
+  font-weight: 600;
+}
+
+.od-xl-search-input:focus {
+  border-color: #7A4B28;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 2.5px rgba(122, 75, 40, 0.14);
+}
+
+.od-xl-search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(122, 94, 76, 0.14);
+  color: #5C3D28;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.od-xl-search-clear:hover {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+[data-theme="dark"] .od-xl-search-icon {
+  color: #B8A392;
+}
+
+[data-theme="dark"] .od-xl-search-box:focus-within .od-xl-search-icon {
+  color: #E6C7A8;
+}
+
+[data-theme="dark"] .od-xl-search-input {
+  background: #1E1610;
+  border-color: #4B382C;
+  color: #FAF5ED;
+}
+
+[data-theme="dark"] .od-xl-search-input:focus {
+  background: #251B14;
+  border-color: #B5835E;
+  box-shadow: 0 0 0 2.5px rgba(181, 131, 94, 0.22);
+}
+
+[data-theme="dark"] .od-xl-search-clear {
+  background: rgba(230, 199, 168, 0.14);
+  color: #E6C7A8;
+}
+
+[data-theme="dark"] .od-xl-search-clear:hover {
+  background: rgba(220, 38, 38, 0.26);
+  color: #FCA5A5;
+}
+
 .od-xl-quick-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  padding: 9px 10px;
+  padding: 8px 10px 9px;
   background: #F6EDE1;
   border-bottom: 1px solid rgba(205, 183, 163, 0.55);
 }
@@ -6856,7 +7004,7 @@ input::-ms-clear {
 }
 
 .od-xl-list {
-  max-height: 245px;
+  max-height: 220px;
   overflow-y: auto;
   padding: 6px 8px;
   display: flex;
