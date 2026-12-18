@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.918";
+const APP_FRONTEND_VERSION = "8.6.919";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13216,7 +13216,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.918";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.919";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -18181,14 +18181,15 @@ function validate_vtp_order_geo(r) {
     const uniqueOld = find_unique_old_ward_across_merged_provs(r.addr || "", rawProv);
     if (uniqueOld && uniqueOld.exactUniqueOldWard && uniqueOld.oldProv && uniqueOld.oldDist) {
       if (Number(uniqueOld.oldProv.vtpId) !== pId || Number(uniqueOld.oldDist.id) !== dId) {
-        const m2025 = detect_vtp_2025_merged_address(r.addr || "", rawProv, {});
+        const explDist = detect_vtp_district_info(r.addr || "", pId, prov);
+        const eff2025Dist = explDist && Number(explDist.id) === dId ? explDist : dist;
+        const m2025 = detect_vtp_2025_merged_address(r.addr || "", rawProv, eff2025Dist);
         const allowedBy2025 = Boolean(
           m2025 &&
           ((m2025.oldProv && Number(m2025.oldProv.vtpId) === pId && m2025.oldDist && Number(m2025.oldDist.id) === dId) ||
             (Array.isArray(m2025.candidateGroups) &&
               m2025.candidateGroups.some((g) => Number(g.oldProvId) === pId && String(g.oldDistId) === String(dId))))
         );
-        const explDist = detect_vtp_district_info(r.addr || "", pId, prov);
         const hasExplicitTargetDist = Boolean(
           explDist &&
             Number(explDist.id) === dId &&
@@ -21889,6 +21890,9 @@ function prepare_ship_export_rows(orders, opts) {
       wardInfo = detect_vtp_ward_info(addr, distInfo.id, distInfo, provInfo);
       if (!wardInfo.ambiguous && !wardInfo.name && distInfo.id) {
         wardInfo = pick_default_vtp_ward(distInfo.id);
+        if (!addrReview && !provInfo.ambiguous && !distInfo.ambiguous && provInfo.vtpId && distInfo.id && wardInfo && wardInfo.id) {
+          wardInfo.isSameDistAutoRouted = true;
+        }
       }
     }
     const ward = wardInfo.name;
@@ -21948,9 +21952,9 @@ function prepare_ship_export_rows(orders, opts) {
     else if (!province) issues.push("Chưa rõ Tỉnh/Thành phố");
     else if (!district) issues.push("Chưa rõ Quận/Huyện");
     else if (!ward) issues.push("Chưa rõ Phường/Xã");
-    else if (merged2025 && wardInfo.isDefault) {
+    else if (merged2025 && wardInfo.isDefault && !wardInfo.isSameDistAutoRouted) {
       issues.push(merged2025.officialName ? `Địa chỉ mới 2 cấp (${merged2025.officialName}, ${merged2025.newProvName}) — cần quy đổi sang 3 cấp cũ cho VTP` : "Cần AI sửa địa chỉ lên đơn chuẩn");
-    } else if (wardInfo.isDefault) issues.push("Cần AI sửa địa chỉ lên đơn chuẩn");
+    } else if (wardInfo.isDefault && !wardInfo.isSameDistAutoRouted) issues.push("Cần AI sửa địa chỉ lên đơn chuẩn");
     else {
       const geoChk = validate_vtp_order_geo({
         addr,
@@ -23552,8 +23556,13 @@ function init_export_ship_modal() {
       return;
     }
 
-    if (prep.warnings && prep.warnings.length > 0) {
-      setStatus(`Còn ${prep.warnings.length} đơn cần kiểm tra — hãy xử lý hết lỗi trước khi đẩy đơn.`, "error");
+    if (!prep.rows || prep.rows.length === 0) {
+      setStatus(
+        prep.warnings && prep.warnings.length > 0
+          ? `Còn ${prep.warnings.length} đơn cần kiểm tra — hãy xử lý hết lỗi trước khi đẩy đơn.`
+          : "Không có đơn hợp lệ để đẩy.",
+        "error"
+      );
       return;
     }
 
