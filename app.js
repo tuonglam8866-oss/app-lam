@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.921";
+const APP_FRONTEND_VERSION = "8.6.922";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3076,10 +3076,11 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   };
 
-  // 1. Ưu tiên gọi gộp 1 request duy nhất (?fb_acts=...) để giảm từ 6 luồng Apps Script xuống 1 luồng
+  // 1. Ưu tiên gọi gộp 1 request duy nhất (?fb_acts=...&fast_bud=1) để lấy ngay spend & tương tác, không bị chặn bởi query lồng budget/creative
   let batchSucceeded = false;
+  let missingBudCids = null;
   const batchUrl = build_apps_script_url(
-    `fb_acts=${encodeURIComponent(uniqueAccounts.join(","))}&time_range=${encodeURIComponent(time_range)}${force ? "&nocache=1" : ""}`
+    `fb_acts=${encodeURIComponent(uniqueAccounts.join(","))}&time_range=${encodeURIComponent(time_range)}${force ? "&nocache=1" : ""}&fast_bud=1`
   );
   if (batchUrl) {
     let batchRes = null;
@@ -3101,6 +3102,9 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     if (batchRes && batchRes.accounts && typeof batchRes.accounts === "object") {
       batchSucceeded = true;
       window._lastFbGsVer = String(batchRes.gs_ver || "").trim();
+      if (batchRes.missing_bud_cids && typeof batchRes.missing_bud_cids === "object") {
+        missingBudCids = batchRes.missing_bud_cids;
+      }
       for (const actId of uniqueAccounts) {
         const accRes = batchRes.accounts[actId];
         if (!accRes) continue;
@@ -3239,7 +3243,92 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   }
 
+  if (missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
+    setTimeout(() => {
+      fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, {
+        local_chi_tiet,
+        local_tong,
+        local_camps,
+      }).catch(() => {});
+    }, 60);
+  }
+
   return { local_chi_tiet, local_tong, local_camps, local_fb_errors: fbErrors };
+}
+
+async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, fullResObj) {
+  if (!missingBudCids || typeof missingBudCids !== "object") return;
+  const entries = Object.entries(missingBudCids).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+  if (entries.length === 0) return;
+  // Gửi lô gọn tránh vượt giới hạn URL GET
+  const chunkMap = {};
+  let totalCids = 0;
+  for (const [aid, arr] of entries) {
+    if (totalCids >= 90) break;
+    const take = arr.slice(0, Math.min(40, 90 - totalCids));
+    if (take.length > 0) {
+      chunkMap[aid] = take;
+      totalCids += take.length;
+    }
+  }
+  const budUrl = build_apps_script_url(
+    `fb_budgets=1&cids_map=${encodeURIComponent(JSON.stringify(chunkMap))}`
+  );
+  if (!budUrl) return;
+  const resp = await fetch(`${budUrl}&t=${Date.now()}`, { cache: "no-store" });
+  if (!resp.ok) return;
+  const json = await resp.json().catch(() => null);
+  if (!json || !json.ok || !json.budgets || typeof json.budgets !== "object") return;
+
+  const flatByCid = {};
+  for (const bMap of Object.values(json.budgets)) {
+    if (!bMap || typeof bMap !== "object") continue;
+    for (const [cid, info] of Object.entries(bMap)) {
+      if (cid && info) flatByCid[cid] = info;
+    }
+  }
+  if (Object.keys(flatByCid).length === 0) return;
+
+  let changedAny = false;
+  for (const camps of Object.values(local_camps || {})) {
+    if (!Array.isArray(camps)) continue;
+    for (const c of camps) {
+      const b = c && c.campaign_id ? flatByCid[c.campaign_id] : null;
+      if (!b) continue;
+      if (!c.daily_budget && b.daily_budget) { c.daily_budget = b.daily_budget; changedAny = true; }
+      if (!c.lifetime_budget && b.lifetime_budget) { c.lifetime_budget = b.lifetime_budget; changedAny = true; }
+      if (!c.budget_type && b.budget_type) { c.budget_type = b.budget_type; changedAny = true; }
+      if (b.effective_status && c.effective_status !== b.effective_status) { c.effective_status = b.effective_status; changedAny = true; }
+      if (!c.post_url && b.post_url) { c.post_url = b.post_url; changedAny = true; }
+    }
+  }
+  if (!changedAny) return;
+
+  try {
+    const fbKey = `${start_str}|${end_str}`;
+    if (fb_range_cache.has(fbKey)) {
+      const cur = fb_range_cache.get(fbKey);
+      if (cur && cur.result) {
+        cur.result.local_camps = local_camps;
+        luu_cache_fb_last(start_str, end_str, cur.result);
+      }
+    } else if (fullResObj) {
+      luu_cache_fb_last(start_str, end_str, fullResObj);
+    }
+  } catch (_eC) {}
+
+  if (current_start_date === start_str && current_end_date === end_str) {
+    cached_fb_camps = local_camps;
+    try {
+      const mcModal = document.getElementById("mktCampModal");
+      if (mcModal && !mcModal.classList.contains("hidden") && current_mc_mkt && typeof render_mc_table_rows === "function") {
+        render_mc_table_rows();
+      }
+      if (typeof run_silent_dashboard_rerender === "function") {
+        run_silent_dashboard_rerender();
+      }
+    } catch (_eUi) {}
+  }
 }
 
 // ==============================================================
@@ -13316,7 +13405,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.921";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.922";
   let winSizeMb = "";
   let macSizeMb = "";
 
