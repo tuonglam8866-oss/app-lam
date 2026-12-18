@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.912";
+const APP_FRONTEND_VERSION = "8.6.913";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -784,7 +784,9 @@ async function tai_du_lieu_pancake(force = false) {
 
 function bo_dau_tieng_viet(str) {
   if (!str) return "";
-  return String(str)
+  const s = String(str);
+  if (!/[^\x00-\x7f]/.test(s)) return s;
+  return s
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[\u0111]/g, "d")
@@ -793,9 +795,14 @@ function bo_dau_tieng_viet(str) {
 
 function la_don_hop_le_de_dem(trang_thai_raw) {
   if (!trang_thai_raw) return false;
-  const s = String(trang_thai_raw).trim().toUpperCase();
+  const key = String(trang_thai_raw).trim();
+  if (!key) return false;
+  const cache = la_don_hop_le_de_dem._cache || (la_don_hop_le_de_dem._cache = new Map());
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const s = key.toUpperCase();
   const noDau = bo_dau_tieng_viet(s).toUpperCase();
-  return (
+  const res =
     s.includes("\u0110\u00c3 L\u00caN \u0110\u01a0N") ||
     noDau.includes("DA LEN DON") ||
     s.includes("CH\u01afA L\u00caN \u0110\u01a0N") ||
@@ -830,32 +837,51 @@ function la_don_hop_le_de_dem(trang_thai_raw) {
     noDau.includes("PHAT TIEP") ||
     noDau.includes("GIAO 1 PHAN") ||
     noDau.includes("KHACH MUA VP") ||
-    noDau.includes("KHACH MUA HN")
-  );
+    noDau.includes("KHACH MUA HN");
+  if (cache.size >= 512) cache.clear();
+  cache.set(key, res);
+  return res;
 }
 
 function la_don_hoan(trang_thai_raw) {
   if (!trang_thai_raw) return false;
-  const noDau = bo_dau_tieng_viet(String(trang_thai_raw).trim()).toUpperCase();
-  return noDau.includes("HOAN") || noDau.includes("DA TRA");
+  const key = String(trang_thai_raw).trim();
+  if (!key) return false;
+  const cache = la_don_hoan._cache || (la_don_hoan._cache = new Map());
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const noDau = bo_dau_tieng_viet(key).toUpperCase();
+  const res = noDau.includes("HOAN") || noDau.includes("DA TRA");
+  if (cache.size >= 512) cache.clear();
+  cache.set(key, res);
+  return res;
 }
 
 const MIN_COD_THU_VE_FOR_DS = 100000;
 
 function la_don_chuyen_khoan_full_text(txtRaw) {
   if (!txtRaw) return false;
-  const norm = bo_dau_tieng_viet(String(txtRaw)).toUpperCase().replace(/\s+/g, " ").trim();
-  if (!norm) return false;
-  return (
-    /\bCK\s*FULL\b/.test(norm) ||
-    /\bFULL\s*CK\b/.test(norm) ||
-    /\bCHUYEN\s*KHOAN\s*(FULL|100%|TRUOC|HET|DU)\b/.test(norm) ||
-    /\bDA\s*(CK|CHUYEN\s*KHOAN)\s*(FULL|100%|HET|DU)?\b/.test(norm) ||
-    /\bCK\s*(TRUOC|100%|HET|DU)\b/.test(norm) ||
-    /\bTHANH\s*TOAN\s*(TRUOC|FULL|100%)\b/.test(norm) ||
-    /\bTT\s*(TRUOC|FULL|100%)\b/.test(norm) ||
-    /\bPREPAID\b/.test(norm)
+  const rawStr = String(txtRaw);
+  const key = rawStr.trim();
+  if (!key || key.length < 2) return false;
+  const cache = la_don_chuyen_khoan_full_text._cache || (la_don_chuyen_khoan_full_text._cache = new Map());
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const norm = bo_dau_tieng_viet(key).toUpperCase().replace(/\s+/g, " ").trim();
+  const res = Boolean(
+    norm &&
+      (/\bCK\s*FULL\b/.test(norm) ||
+        /\bFULL\s*CK\b/.test(norm) ||
+        /\bCHUYEN\s*KHOAN\s*(FULL|100%|TRUOC|HET|DU)\b/.test(norm) ||
+        /\bDA\s*(CK|CHUYEN\s*KHOAN)\s*(FULL|100%|HET|DU)?\b/.test(norm) ||
+        /\bCK\s*(TRUOC|100%|HET|DU)\b/.test(norm) ||
+        /\bTHANH\s*TOAN\s*(TRUOC|FULL|100%)\b/.test(norm) ||
+        /\bTT\s*(TRUOC|FULL|100%)\b/.test(norm) ||
+        /\bPREPAID\b/.test(norm))
   );
+  if (cache.size >= 1024) cache.clear();
+  cache.set(key, res);
+  return res;
 }
 
 function la_dong_sheet_ck_full(r) {
@@ -866,16 +892,41 @@ function la_dong_sheet_ck_full(r) {
   return false;
 }
 
-function get_sheet_cod_thu_col_idx() {
+function get_sheet_extra_col_indices() {
   const hdrRow = Array.isArray(data_hien_tai) && data_hien_tai.length > 0 ? data_hien_tai[0] : null;
-  if (hdrRow && hdrRow.length > 14) {
-    for (let hc = 14; hc < hdrRow.length && hc <= 18; hc++) {
-      const hTxt = bo_dau_tieng_viet(String(hdrRow[hc] || "")).toUpperCase().trim();
-      if (hTxt && hTxt.includes("COD")) return hc;
-    }
-    if (hdrRow.length >= 17) return 15;
+  if (get_sheet_extra_col_indices._cols && get_sheet_extra_col_indices._hdrRef === hdrRow) {
+    return get_sheet_extra_col_indices._cols;
   }
-  return -1;
+  let hangHoaIdx = -1;
+  let codIdx = -1;
+  let soLuongIdx = -1;
+  let maSpIdx = -1;
+  let dvvcIdx = -1;
+  let ghiChuIdx = -1;
+  if (hdrRow && hdrRow.length > 14) {
+    for (let hc = 14; hc < hdrRow.length && hc <= 20; hc++) {
+      const hTxt = bo_dau_tieng_viet(String(hdrRow[hc] || "")).toUpperCase().trim();
+      if (!hTxt) continue;
+      if (hangHoaIdx < 0 && hTxt.includes("HANG HOA")) hangHoaIdx = hc;
+      else if (codIdx < 0 && hTxt.includes("COD")) codIdx = hc;
+      else if (soLuongIdx < 0 && (hTxt.includes("SO LUONG") || hTxt === "SL")) soLuongIdx = hc;
+      else if (maSpIdx < 0 && (hTxt.includes("MA SAN PHAM") || hTxt === "MA SP")) maSpIdx = hc;
+      else if (dvvcIdx < 0 && (hTxt.includes("DON VI VAN CHUYEN") || hTxt === "DVVC")) dvvcIdx = hc;
+      else if (ghiChuIdx < 0 && hTxt.includes("GHI CHU")) ghiChuIdx = hc;
+    }
+  }
+  if (hangHoaIdx < 0) hangHoaIdx = hdrRow && hdrRow.length >= 17 ? 14 : -1;
+  if (codIdx < 0) codIdx = hdrRow && hdrRow.length >= 17 ? 15 : -1;
+  if (soLuongIdx < 0) soLuongIdx = codIdx >= 0 ? codIdx + 1 : 14;
+  if (maSpIdx < 0) maSpIdx = 17;
+  if (dvvcIdx < 0) dvvcIdx = 18;
+  get_sheet_extra_col_indices._hdrRef = hdrRow;
+  get_sheet_extra_col_indices._cols = { hangHoaIdx, codIdx, soLuongIdx, maSpIdx, dvvcIdx, ghiChuIdx };
+  return get_sheet_extra_col_indices._cols;
+}
+
+function get_sheet_cod_thu_col_idx() {
+  return get_sheet_extra_col_indices().codIdx;
 }
 
 function parse_entered_cod_thu_ve(r, codIdx) {
@@ -887,13 +938,20 @@ function parse_entered_cod_thu_ve(r, codIdx) {
 
 function la_don_da_giao_khach(trang_thai_raw) {
   if (!trang_thai_raw) return false;
-  const noDau = bo_dau_tieng_viet(String(trang_thai_raw).trim()).toUpperCase();
-  return (
+  const key = String(trang_thai_raw).trim();
+  if (!key) return false;
+  const cache = la_don_da_giao_khach._cache || (la_don_da_giao_khach._cache = new Map());
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const noDau = bo_dau_tieng_viet(key).toUpperCase();
+  const res =
     noDau.includes("GIAO THANH CONG") ||
     noDau.includes("GIAO 1 PHAN") ||
     noDau.includes("KHACH MUA VP") ||
-    noDau.includes("KHACH MUA HN")
-  );
+    noDau.includes("KHACH MUA HN");
+  if (cache.size >= 512) cache.clear();
+  cache.set(key, res);
+  return res;
 }
 
 let last_return_rate_stats = {
@@ -1713,7 +1771,7 @@ function _run_animate_number_frame(now) {
 function animate_number(el, targetVal, formatter, duration = 560) {
   if (!el) return;
   const target = Number(targetVal) || 0;
-  if (target === 0 || window._silentDashboardRerender) {
+  if (target === 0 || window._silentDashboardRerender || _animNumMap.size >= 36) {
     _animNumMap.delete(el);
     el.textContent = formatter(target);
     return;
@@ -1727,6 +1785,24 @@ function animate_number(el, targetVal, formatter, duration = 560) {
   if (!_animNumRafId) {
     _animNumRafId = requestAnimationFrame(_run_animate_number_frame);
   }
+}
+
+const _shareBarFillQueue = [];
+let _shareBarFillRafId = 0;
+function _schedule_share_bar_fill(fillEl, pct) {
+  if (!fillEl) return;
+  _shareBarFillQueue.push([fillEl, pct]);
+  if (_shareBarFillRafId) return;
+  _shareBarFillRafId = requestAnimationFrame(() => {
+    _shareBarFillRafId = 0;
+    const batch = _shareBarFillQueue.splice(0, _shareBarFillQueue.length);
+    for (let i = 0; i < batch.length; i++) {
+      const pair = batch[i];
+      if (pair[0] && pair[0].isConnected) {
+        pair[0].style.width = `${pair[1]}%`;
+      }
+    }
+  });
 }
 
 // ==============================================================
@@ -3134,12 +3210,30 @@ function tao_cac_dang_ngay_khop(start_str, end_str) {
 const DATE_TOKEN_EXTRACT_RE = /(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})|(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/;
 
 function tach_ngay_ymd_tu_chuoi(tg) {
-  const m = DATE_TOKEN_EXTRACT_RE.exec(String(tg || "").trim());
-  if (!m) return "";
-  if (m[1]) {
-    return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  const s = String(tg || "").trim();
+  if (!s) return "";
+  const cache = tach_ngay_ymd_tu_chuoi._cache || (tach_ngay_ymd_tu_chuoi._cache = new Map());
+  const exactHit = cache.get(s);
+  if (exactHit !== undefined) return exactHit;
+  const spIdx = s.search(/\s/);
+  const head = spIdx > 0 ? s.slice(0, spIdx) : "";
+  if (head) {
+    const headHit = cache.get(head);
+    if (headHit) return headHit;
   }
-  return `${m[6]}-${m[5].padStart(2, "0")}-${m[4].padStart(2, "0")}`;
+  const m = DATE_TOKEN_EXTRACT_RE.exec(s);
+  const res = !m
+    ? ""
+    : m[1]
+    ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`
+    : `${m[6]}-${m[5].padStart(2, "0")}-${m[4].padStart(2, "0")}`;
+  if (cache.size >= 4096) cache.clear();
+  if (head && res && DATE_TOKEN_EXTRACT_RE.test(head)) {
+    cache.set(head, res);
+  } else {
+    cache.set(s, res);
+  }
+  return res;
 }
 
 function khop_ngay_chinh_xac(tg, patternsArr) {
@@ -3384,14 +3478,16 @@ function tim_mkt_dau_tien_cua_khach(sdtRaw, addrRaw, orderYmd, excludeRowNum) {
   }
   if (candidates.length === 0) return null;
 
-  candidates.sort((a, b) => {
-    const ya = a.ymd || "9999-99-99";
-    const yb = b.ymd || "9999-99-99";
-    if (ya !== yb) return ya.localeCompare(yb);
-    if (a.sourceRank !== b.sourceRank) return a.sourceRank - b.sourceRank;
-    if ((a.timeMs || 0) !== (b.timeMs || 0)) return (a.timeMs || 0) - (b.timeMs || 0);
-    return (a.rowNum || 0) - (b.rowNum || 0);
-  });
+  if (candidates.length > 1) {
+    candidates.sort((a, b) => {
+      const ya = a.ymd || "9999-99-99";
+      const yb = b.ymd || "9999-99-99";
+      if (ya !== yb) return ya.localeCompare(yb);
+      if (a.sourceRank !== b.sourceRank) return a.sourceRank - b.sourceRank;
+      if ((a.timeMs || 0) !== (b.timeMs || 0)) return (a.timeMs || 0) - (b.timeMs || 0);
+      return (a.rowNum || 0) - (b.rowNum || 0);
+    });
+  }
 
   for (const rec of candidates) {
     if (rec.sourceRank === 1 && excludeRowNum && rec.rowNum === excludeRowNum) continue;
@@ -3711,30 +3807,14 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
   const mktRaw = r.length > 12 ? String(r[12] || "").trim() : "";
   const mktVal = mktOverride !== undefined && mktOverride !== null ? mktOverride : (mktRaw ? mktRaw.toUpperCase() : "");
   const trangThai = r.length > 13 ? String(r[13] || "").trim() : "";
-  const hdrRow = Array.isArray(data_hien_tai) && data_hien_tai.length > 0 ? data_hien_tai[0] : null;
-  let hangHoaIdx = -1;
-  let codIdx = -1;
-  let soLuongIdx = -1;
-  let maSpIdx = -1;
-  let dvvcIdx = -1;
-  let ghiChuIdx = -1;
-  if (hdrRow && hdrRow.length > 14) {
-    for (let hc = 14; hc < hdrRow.length && hc <= 20; hc++) {
-      const hTxt = bo_dau_tieng_viet(String(hdrRow[hc] || "")).toUpperCase().trim();
-      if (!hTxt) continue;
-      if (hangHoaIdx < 0 && hTxt.includes("HANG HOA")) hangHoaIdx = hc;
-      else if (codIdx < 0 && hTxt.includes("COD")) codIdx = hc;
-      else if (soLuongIdx < 0 && (hTxt.includes("SO LUONG") || hTxt === "SL")) soLuongIdx = hc;
-      else if (maSpIdx < 0 && (hTxt.includes("MA SAN PHAM") || hTxt === "MA SP")) maSpIdx = hc;
-      else if (dvvcIdx < 0 && (hTxt.includes("DON VI VAN CHUYEN") || hTxt === "DVVC")) dvvcIdx = hc;
-      else if (ghiChuIdx < 0 && hTxt.includes("GHI CHU")) ghiChuIdx = hc;
-    }
-  }
-  if (hangHoaIdx < 0) hangHoaIdx = hdrRow && hdrRow.length >= 17 ? 14 : -1;
-  if (codIdx < 0) codIdx = hdrRow && hdrRow.length >= 17 ? 15 : -1;
-  if (soLuongIdx < 0) soLuongIdx = codIdx >= 0 ? codIdx + 1 : 14;
-  if (maSpIdx < 0) maSpIdx = 17;
-  if (dvvcIdx < 0) dvvcIdx = 18;
+  const {
+    hangHoaIdx,
+    codIdx,
+    soLuongIdx,
+    maSpIdx,
+    dvvcIdx,
+    ghiChuIdx,
+  } = get_sheet_extra_col_indices();
   const hangHoa = hangHoaIdx >= 0 && r.length > hangHoaIdx ? String(r[hangHoaIdx] || "").trim() : "";
   const codThuVe = codIdx >= 0 && r.length > codIdx ? parse_gia_tien(r[codIdx]) : 0;
   const soLuongStr = r.length > soLuongIdx ? String(r[soLuongIdx] || "").trim() : "";
@@ -3743,7 +3823,7 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
   const donViVanChuyen = dvvcIdx >= 0 && r.length > dvvcIdx ? String(r[dvvcIdx] || "").trim() : "";
   const ghiChu = ghiChuIdx >= 0 && r.length > ghiChuIdx ? String(r[ghiChuIdx] || "").trim() : "";
 
-  return build_od_search_index({
+  return {
     row_num: rowNum,
     thoi_gian: tgRaw,
     ngay_only: ngayOnly,
@@ -3771,7 +3851,7 @@ function map_sheet_row_a_to_p(r, rowNum, mktOverride) {
     don_vi_van_chuyen: donViVanChuyen,
     ghi_chu: ghiChu,
     is_ck_full: la_dong_sheet_ck_full(r),
-  });
+  };
 }
 
 // Lấy TOÀN BỘ đơn hàng thực có trong bảng từ cột A đến cột P (Loại bỏ các dòng mẫu trống ở cuối Sheet chỉ có sẵn ngày)
@@ -3850,7 +3930,7 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
         mapped.parent_sdt = lastCustomerCtx.sdt;
         mapped.parent_dia_chi = lastCustomerCtx.dia_chi;
         mapped.parent_sale = lastCustomerCtx.sale;
-        build_od_search_index(mapped);
+        if (mapped._search_raw !== undefined) mapped._search_raw = undefined;
       } else {
         groupCounter += 1;
         mapped.group_id = groupCounter;
@@ -5053,7 +5133,7 @@ function create_metrics_grid_dom(spend, doanh_so, count, zeroDsLabel) {
     <div class="metric-value js-ds">0 đ</div>
     <div class="metric-value val-highlight js-cp">0 đ</div>
     <div class="metric-value js-cpo">-</div>
-    <div class="metric-value"><span class="cpds-pill ${pct_cls}">${pct_str}</span></div>
+    <div class="metric-value"><span class="cpds-pill ${pct_cls}${/\s/.test(pct_str) ? " is-text-pill" : ""}">${pct_str}</span></div>
   `;
 
   const dsEl = grid.querySelector(".js-ds");
@@ -5215,7 +5295,7 @@ function create_mkt_table_card(
 
   const card = document.createElement("div");
   card.className = `cozy-card clickable-card ${cls}`;
-  card.style.setProperty("--card-index", String(rank));
+  card.style.setProperty("--card-index", String(Math.min(rank, 6)));
 
   const topRow = document.createElement("div");
   topRow.className = "card-top-row";
@@ -5249,16 +5329,13 @@ function create_mkt_table_card(
     maxCount > 0 ? Math.min(100, Math.round((count / maxCount) * 100)) : 0;
   const barTrack = document.createElement("div");
   barTrack.className = "card-share-bar-track";
-  const isSilentBar = Boolean(window._silentDashboardRerender);
+  const isSilentBar = Boolean(window._silentDashboardRerender) || rank > 8;
   const initWidth = isSilentBar ? sharePct : 0;
   barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${initWidth}%; background: ${barColor}"></div>`;
   card.appendChild(barTrack);
 
   if (!isSilentBar) {
-    requestAnimationFrame(() => {
-      const fill = barTrack.querySelector(".card-share-bar-fill");
-      if (fill) fill.style.width = `${sharePct}%`;
-    });
+    _schedule_share_bar_fill(barTrack.firstElementChild, sharePct);
   }
 
   const countEl = topRow.querySelector(".js-count");
@@ -10023,7 +10100,7 @@ function create_sp_detail_card(idx, ma_str, count, spend, doanh_so, maxCount) {
   const dict = t();
   const card = document.createElement("div");
   card.className = "cozy-card camp-primary-card";
-  card.style.setProperty("--card-index", String(idx));
+  card.style.setProperty("--card-index", String(Math.min(idx, 6)));
   card.style.cursor = "pointer";
   card.title = `Nhấn để xem danh sách Camp của ${ma_str}`;
 
@@ -10058,13 +10135,13 @@ function create_sp_detail_card(idx, ma_str, count, spend, doanh_so, maxCount) {
     maxCount > 0 ? Math.min(100, Math.round((count / maxCount) * 100)) : 0;
   const barTrack = document.createElement("div");
   barTrack.className = "card-share-bar-track";
-  barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: 0%; background: var(--color-highlight)"></div>`;
+  const isSilentSpBar = Boolean(window._silentDashboardRerender) || idx > 8;
+  barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${isSilentSpBar ? sharePct : 0}%; background: var(--color-highlight)"></div>`;
   card.appendChild(barTrack);
 
-  requestAnimationFrame(() => {
-    const fill = barTrack.querySelector(".card-share-bar-fill");
-    if (fill) fill.style.width = `${sharePct}%`;
-  });
+  if (!isSilentSpBar) {
+    _schedule_share_bar_fill(barTrack.firstElementChild, sharePct);
+  }
 
   const countEl = topRow.querySelector(".js-count");
   animate_number(countEl, count, (v) => String(Math.round(v)), 520);
@@ -10094,7 +10171,7 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
 
   const card = document.createElement("div");
   card.className = `cozy-card ${cls} camp-primary-card`;
-  card.style.setProperty("--card-index", String(rank));
+  card.style.setProperty("--card-index", String(Math.min(rank, 6)));
   card.style.cursor = "pointer";
   card.title = `Nhấn để xem danh sách Camp của ${name_str}`;
 
@@ -10130,16 +10207,13 @@ function create_top_sp_card(rank, name_str, count, spend, doanh_so, maxCount) {
     maxCount > 0 ? Math.min(100, Math.round((count / maxCount) * 100)) : 0;
   const barTrack = document.createElement("div");
   barTrack.className = "card-share-bar-track";
-  const isSilentBar = Boolean(window._silentDashboardRerender);
+  const isSilentBar = Boolean(window._silentDashboardRerender) || rank > 8;
   const initWidth = isSilentBar ? sharePct : 0;
   barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${initWidth}%; background: ${barColor}"></div>`;
   card.appendChild(barTrack);
 
   if (!isSilentBar) {
-    requestAnimationFrame(() => {
-      const fill = barTrack.querySelector(".card-share-bar-fill");
-      if (fill) fill.style.width = `${sharePct}%`;
-    });
+    _schedule_share_bar_fill(barTrack.firstElementChild, sharePct);
   }
 
   const countEl = topRow.querySelector(".js-count");
@@ -10180,7 +10254,7 @@ function create_sale_report_card(
 
   const card = document.createElement("div");
   card.className = `cozy-card clickable-card ${cls}`;
-  card.style.setProperty("--card-index", String(rank));
+  card.style.setProperty("--card-index", String(Math.min(rank, 6)));
   card.title = `Nhấn để xem danh sách đơn tính DS của Sale ${name_str}`;
 
   const topRow = document.createElement("div");
@@ -10232,16 +10306,13 @@ function create_sale_report_card(
   const barPct = maxDs > 0 ? Math.min(100, Math.round((doanh_so / maxDs) * 100)) : 0;
   const barTrack = document.createElement("div");
   barTrack.className = "card-share-bar-track";
-  const isSilentBar = Boolean(window._silentDashboardRerender);
+  const isSilentBar = Boolean(window._silentDashboardRerender) || rank > 8;
   const initWidth = isSilentBar ? barPct : 0;
   barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${initWidth}%; background: ${barColor}"></div>`;
   card.appendChild(barTrack);
 
   if (!isSilentBar) {
-    requestAnimationFrame(() => {
-      const fill = barTrack.querySelector(".card-share-bar-fill");
-      if (fill) fill.style.width = `${barPct}%`;
-    });
+    _schedule_share_bar_fill(barTrack.firstElementChild, barPct);
   }
 
   animate_number(topRow.querySelector(".js-count"), count, (v) => String(Math.round(v)), 520);
@@ -10973,6 +11044,7 @@ async function load_fb_story_engagements_bg(force = false) {
       const mergedStories = { ...cachedPrevStories };
       const fetchedStories = {};
       let okCount = 0;
+      let prevOkCount = 0;
       let hitFbRl = false;
 
       // Tải từng nhóm 2 tài khoản (tránh dội rate-limit Facebook Marketing API khi nhiều máy dùng chung token)
@@ -11012,7 +11084,8 @@ async function load_fb_story_engagements_bg(force = false) {
             }
           })
         );
-        if (Object.keys(fetchedStories).length > 0) {
+        if (okCount > prevOkCount && Object.keys(fetchedStories).length > 0) {
+          prevOkCount = okCount;
           for (const [sid, pair] of Object.entries(fetchedStories)) {
             mergedStories[sid] = pair;
           }
@@ -11080,7 +11153,7 @@ function create_top_camp_card(rank, postGrp, maxCount) {
 
   const card = document.createElement("div");
   card.className = `cozy-card ${cls} camp-primary-card top-camp-card`;
-  card.style.setProperty("--card-index", String(rank));
+  card.style.setProperty("--card-index", String(Math.min(rank, 6)));
   card.style.cursor = "pointer";
   card.setAttribute("data-post-group-key", gKey);
   card.setAttribute("data-post-mkts", mkts.join(","));
@@ -11125,16 +11198,13 @@ function create_top_camp_card(rank, postGrp, maxCount) {
   const sharePct = maxCount > 0 ? Math.min(100, Math.round((kq / maxCount) * 100)) : 0;
   const barTrack = document.createElement("div");
   barTrack.className = "card-share-bar-track";
-  const isSilentBar = Boolean(window._silentDashboardRerender);
+  const isSilentBar = Boolean(window._silentDashboardRerender) || rank > 8;
   const initWidth = isSilentBar ? sharePct : 0;
   barTrack.innerHTML = `<div class="card-share-bar-fill" style="width: ${initWidth}%; background: ${barColor}"></div>`;
   card.appendChild(barTrack);
 
   if (!isSilentBar) {
-    requestAnimationFrame(() => {
-      const fill = barTrack.querySelector(".card-share-bar-fill");
-      if (fill) fill.style.width = `${sharePct}%`;
-    });
+    _schedule_share_bar_fill(barTrack.firstElementChild, sharePct);
   }
 
   const countEl = topRow.querySelector(".js-count");
@@ -11312,7 +11382,7 @@ function render_top_10_camps_panel(start_str, end_str) {
     _fb_story_eng_bg_timer = setTimeout(() => {
       _fb_story_eng_bg_timer = null;
       load_fb_story_engagements_bg(false).catch(() => {});
-    }, 60);
+    }, 350);
   }
 }
 
@@ -11486,9 +11556,6 @@ async function tai_va_cap_nhat_theo_ngay(
       if (mySyncId !== _syncRequestId) return;
       if (cachedRows) {
         data_hien_tai = cachedRows;
-        try {
-          rebuild_cust_first_mkt_index();
-        } catch (e) {}
       }
     }
     if (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) {
@@ -11500,9 +11567,16 @@ async function tai_va_cap_nhat_theo_ngay(
         if (cachedTb.end) thong_bao_loaded_end = cachedTb.end;
         try {
           rebuild_td_first_landing_index();
-          rebuild_cust_first_mkt_index();
         } catch (e) {}
       }
+    }
+    if (
+      cust_first_mkt_indexed_td_ref !== data_tong_don_upyo ||
+      cust_first_mkt_indexed_th_ref !== data_hien_tai
+    ) {
+      try {
+        rebuild_cust_first_mkt_index();
+      } catch (e) {}
     }
     softMode = Boolean((isStartupSync || tkRangeCovered) && Array.isArray(data_hien_tai) && data_hien_tai.length > 0);
   }
@@ -12897,7 +12971,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.912";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.913";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -23135,6 +23209,7 @@ function init_export_ship_modal() {
 
   // Theo dõi nhẹ khi người dùng vừa đăng nhập xong trong cửa sổ Web VTP -> đẩy lên Cloud ngay cho cả team
   setInterval(async () => {
+    if (!native_exe_mode || document.hidden || window._vtp_logged_out_local) return;
     try {
       const r = await fetch("/api/vtp-token?sync=1");
       if (!r.ok) return;
@@ -23146,7 +23221,7 @@ function init_export_ship_modal() {
         if (ok) _lastPushedVtpCaptureMs = capMs;
       }
     } catch (e) {}
-  }, 5000);
+  }, 20000);
 
   document.getElementById("btnEditVtpToken")?.addEventListener("click", async () => {
     try {
