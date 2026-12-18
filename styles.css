@@ -13208,7 +13208,7 @@ html.is-mobile-pwa .header-logout-btn {
   flex-shrink: 0 !important;
 }
 
-/* Cụm KPI (Tỉ lệ chốt + Thời gian gọi TB) chia đều 2 cột, bỏ margin-left:auto gây khoảng trống thừa */
+/* Cụm KPI mobile: Tỉ lệ hoàn ĐVVC (2 pill) chiếm trọn hàng 1; Tỉ lệ chốt + Thời gian gọi TB chia đều hàng 2 */
 html.is-mobile-pwa .header-kpi-group {
   margin-left: 0 !important;
   display: grid !important;
@@ -13216,6 +13216,13 @@ html.is-mobile-pwa .header-kpi-group {
   gap: 8px !important;
   min-width: 0 !important;
   align-items: stretch !important;
+}
+
+html.is-mobile-pwa .carrier-return-anchor {
+  grid-column: 1 / -1 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  display: flex !important;
 }
 
 html.is-mobile-pwa .closing-rate-anchor,
@@ -14160,7 +14167,7 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
   }
 
   html.is-mobile-pwa .header-kpi-group {
-    grid-template-columns: 1.09fr 0.91fr !important;
+    grid-template-columns: 1.06fr 0.94fr !important;
     gap: 6px !important;
   }
 
