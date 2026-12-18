@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.913";
+const APP_FRONTEND_VERSION = "8.6.914";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -5443,6 +5443,10 @@ function get_status_pill_cls(statusRaw) {
     s.includes("TRUNG") ||
     s.includes("CHUA VAO") ||
     s.includes("SAI MKT") ||
+    s.includes("SAI MAU") ||
+    s.includes("SAI SIZE") ||
+    s.includes("THIEU MAU") ||
+    s.includes("THIEU SIZE") ||
     s.includes("CHUA DIEN")
   )
     return "pill-status-cancel";
@@ -6471,6 +6475,227 @@ function reset_od_reconcile_memo() {
   _odReconcileMemo.dup = null;
 }
 
+function kiem_tra_loi_mau_size_don(order) {
+  if (!order) return null;
+  const dongSpRaw = String(order.dong_sp || "").trim();
+  if (!dongSpRaw) return null;
+
+  const mauRaw = String(order.mau_sac || "").trim();
+  const sizeRaw = String(order.size || "").trim();
+  const products = typeof PRODUCT_SKU_CATALOG !== "undefined" && PRODUCT_SKU_CATALOG && PRODUCT_SKU_CATALOG.products;
+  const codeMap = typeof PRODUCT_SKU_CATALOG !== "undefined" && PRODUCT_SKU_CATALOG && PRODUCT_SKU_CATALOG.codeMap;
+
+  const rawSp = bo_dau_tieng_viet(dongSpRaw).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  if (!rawSp) return null;
+
+  let prodKey = "";
+  if (products) {
+    if (rawSp.includes("LOT GIAY") || rawSp.includes("MASSAGE") || rawSp.includes("1CM") || rawSp === "LOTGIAY") {
+      prodKey = rawSp.includes("3CM") || rawSp.includes("TANG CHIEU CAO") ? "LOT" : "LOTGIAY";
+    } else if (rawSp === "LOT" || rawSp.includes("TANG CHIEU CAO") || rawSp.includes("3CM")) {
+      prodKey = "LOT";
+    } else if (/\bTAT\b/.test(rawSp)) {
+      prodKey = "TAT";
+    }
+    if (!prodKey) {
+      const tokens = rawSp.split(" ").filter(Boolean);
+      for (const tk of tokens) {
+        if (products[tk]) {
+          prodKey = tk;
+          break;
+        }
+      }
+    }
+    if (!prodKey && codeMap) {
+      const mCode = rawSp.match(/\bU[DG]\d{2}\b/);
+      if (mCode && codeMap[mCode[0]]) prodKey = codeMap[mCode[0]];
+    }
+    if (!prodKey) {
+      const keysByLen = Object.keys(products).sort((a, b) => b.length - a.length);
+      for (const k of keysByLen) {
+        if (k.length >= 3 && rawSp.includes(k)) {
+          prodKey = k;
+          break;
+        }
+      }
+    }
+  }
+
+  let invalidColor = false;
+  let invalidSize = false;
+  const reasons = [];
+
+  if (prodKey && products && products[prodKey]) {
+    const skuMap = products[prodKey].m || {};
+    const entries = Object.keys(skuMap).map((k) => {
+      const parts = k.split("|");
+      return { c: parts[0] || "", s: parts[1] || "" };
+    });
+    if (entries.length === 0) return null;
+    if (entries.length === 1 && !entries[0].c && !entries[0].s) return null;
+
+    // 1. Kiểm tra Size theo danh mục của Dòng SP
+    const validSizes = new Set(entries.map((e) => e.s).filter(Boolean));
+    if (validSizes.size > 0) {
+      if (!sizeRaw) {
+        invalidSize = true;
+        reasons.push("Thiếu Size");
+      } else {
+        const szNorm = typeof norm_sku_size_key === "function" ? norm_sku_size_key(sizeRaw) : bo_dau_tieng_viet(sizeRaw).toUpperCase().trim();
+        let sizeOk = validSizes.has(szNorm);
+        if (!sizeOk && /^\d{2}$/.test(szNorm)) {
+          const n = parseInt(szNorm, 10);
+          const pairMap = { 36: "36-37", 37: "36-37", 38: "38-39", 39: "38-39", 40: "40-41", 41: "40-41", 42: "42-43", 43: "42-43" };
+          if (pairMap[n] && validSizes.has(pairMap[n])) sizeOk = true;
+        }
+        if (!sizeOk && prodKey === "TAT") {
+          const combined = bo_dau_tieng_viet(`${dongSpRaw} ${mauRaw} ${sizeRaw}`).toUpperCase();
+          const tSz = combined.includes("THAP") ? "CO THAP" : combined.includes("CAO") ? "CO CAO" : "";
+          if (tSz && validSizes.has(tSz)) sizeOk = true;
+        }
+        if (!sizeOk) {
+          invalidSize = true;
+          reasons.push(`Sai Size (${prodKey} không có size "${sizeRaw}")`);
+        }
+      }
+    }
+
+    // 2. Kiểm tra Màu sắc theo danh mục của Dòng SP
+    const validColors = Array.from(new Set(entries.map((e) => e.c).filter(Boolean)));
+    if (validColors.length > 0) {
+      if (!mauRaw) {
+        invalidColor = true;
+        reasons.push("Thiếu Màu sắc");
+      } else {
+        const inpColor = typeof norm_sku_color_key === "function" ? norm_sku_color_key(mauRaw) : bo_dau_tieng_viet(mauRaw).toUpperCase().trim();
+        const inpCompact = inpColor.replace(/\s+/g, "");
+        const ALIAS_GROUPS = [
+          ["BEIGE", "BE", "KEM"],
+          ["CHOCO", "CHOCOLATE", "NAU CHOCO", "NAUCHOCO"],
+          ["CAMEL", "NAU CAMEL", "NAUCAMEL", "BO", "NAU BO"],
+          ["LIGHTBROWN", "LIGHT BROWN", "NAU NHAT", "NAU SANG"],
+          ["NAVY", "DARK NAVY", "DARKNAVY", "XANH NAVY", "XANH THAN"],
+          ["GREY", "GRAY", "XAM", "GHI", "LIGHTGREY", "LIGHT GREY", "COOLGREY", "COOL GREY", "XAM GHI", "XAMGHI"],
+          ["DEN", "BLACK", "DEN LI", "DENLI"],
+          ["DEN DA LON", "DENDALON", "DA LON"],
+          ["DEN TRON", "DENTRON"],
+          ["TRANG", "WHITE"],
+          ["TRANG SUA", "TRANGSUA"],
+          ["TRANG BE", "TRANGBE"],
+          ["BE SUA", "BESUA"],
+          ["TRA SUA", "TRASUA"],
+          ["REU", "XANH REU"],
+          ["DO", "RED"],
+          ["CAM", "ORANGE"],
+          ["XANH DENIM", "XANHDENIM", "DENIM"],
+        ];
+        const getGroups = (cStr) => {
+          const cmp = cStr.replace(/\s+/g, "");
+          const out = [];
+          for (let gi = 0; gi < ALIAS_GROUPS.length; gi++) {
+            const g = ALIAS_GROUPS[gi];
+            if (g.some((x) => x === cStr || x.replace(/\s+/g, "") === cmp)) out.push(gi);
+          }
+          return out;
+        };
+        const inpGroups = getGroups(inpColor);
+        let bestScore = 0;
+        if (inpColor) {
+          for (const cc of validColors) {
+            const ccCmp = cc.replace(/\s+/g, "");
+            let score = 0;
+            if (cc === inpColor || ccCmp === inpCompact) {
+              score = 100;
+            } else if (cc.split(" ").includes(inpColor) || inpColor.split(" ").includes(cc)) {
+              score = 90;
+            } else {
+              const cg = getGroups(cc);
+              if (inpGroups.some((g) => cg.includes(g))) {
+                score = 82;
+              } else if (inpColor === "NAU" && (cc.includes("CHOCO") || cc.includes("CAMEL") || cc.includes("LIGHTBROWN") || cc === "NAU")) {
+                score = cc === "NAU" ? 100 : (cc.includes("CHOCO") ? 76 : 72);
+              } else if (inpColor === "XANH" && (cc.includes("NAVY") || cc.includes("XANH"))) {
+                score = 75;
+              } else if (ccCmp.includes(inpCompact) || inpCompact.includes(ccCmp)) {
+                score = 70;
+              }
+            }
+            if (score > bestScore) bestScore = score;
+          }
+        }
+        if (bestScore < 70) {
+          invalidColor = true;
+          reasons.push(`Sai Màu (${prodKey} không có màu "${mauRaw}")`);
+        }
+      }
+    }
+  } else {
+    // Dòng SP chưa có trong danh mục SKU: vẫn bắt các lỗi nhập sai rõ ràng (nhập nhầm size vào màu, màu vào size, hoặc size ngoài khoảng giày 25..48)
+    const isAccessory = /\b(LOT|TUI|HOP|QUA|TANG|VE SINH|BOT|XI|DAY GIAY)\b/.test(rawSp);
+    if (!isAccessory) {
+      if (mauRaw && /^\d{2}(\s*[-/]\s*\d{2})?$/.test(mauRaw)) {
+        invalidColor = true;
+        reasons.push(`Sai Màu ("${mauRaw}" là số Size)`);
+      }
+      if (sizeRaw) {
+        const sNorm = bo_dau_tieng_viet(sizeRaw).toUpperCase().trim();
+        const isAllowedWordSize = /^(S|M|L|XL|XXL|XXXL|FREE|FREESIZE|CO\s*CAO|CO\s*THAP)$/.test(sNorm);
+        const mRange = sNorm.match(/^(\d{1,3})\s*[-/]\s*(\d{1,3})$/);
+        const mSingle = sNorm.match(/^(\d{1,3})$/);
+        if (!isAllowedWordSize) {
+          if (mRange) {
+            const a = parseInt(mRange[1], 10);
+            const b = parseInt(mRange[2], 10);
+            if (a < 25 || a > 48 || b < 25 || b > 48 || a > b) {
+              invalidSize = true;
+              reasons.push(`Sai Size ("${sizeRaw}")`);
+            }
+          } else if (mSingle) {
+            const n = parseInt(mSingle[1], 10);
+            if (n < 25 || n > 48) {
+              invalidSize = true;
+              reasons.push(`Sai Size ("${sizeRaw}")`);
+            }
+          } else if (!/\d/.test(sNorm)) {
+            invalidSize = true;
+            reasons.push(`Sai Size ("${sizeRaw}")`);
+          }
+        }
+      }
+    }
+  }
+
+  if (!invalidColor && !invalidSize) return null;
+  const badge = invalidColor && invalidSize ? "SAI MÀU/SIZE" : invalidColor ? "SAI MÀU" : "SAI SIZE";
+  return {
+    invalidColor,
+    invalidSize,
+    badge,
+    reason: reasons.join(" • "),
+  };
+}
+
+function lay_danh_sach_don_sai_mau_size() {
+  const list = Array.isArray(current_od_raw_list) ? current_od_raw_list : [];
+  const results = [];
+  for (const o of list) {
+    if (!o) continue;
+    const ttNoDau = bo_dau_tieng_viet(String(o.trang_thai || "")).toUpperCase();
+    if (/\bHUY\b/.test(ttNoDau) || ttNoDau.includes("TRUNG")) continue;
+    const check = kiem_tra_loi_mau_size_don(o);
+    if (!check) continue;
+    results.push({
+      ...o,
+      _is_wrong_mau_size: true,
+      _mau_size_badge: check.badge,
+      _mau_size_reason: check.reason,
+      trang_thai: o.trang_thai ? `${o.trang_thai} • ${check.badge}` : check.badge,
+      ghi_chu: [o.ghi_chu, check.reason].filter(Boolean).join(" • "),
+    });
+  }
+  return results;
+}
+
 function lay_danh_sach_don_loi_vao_don() {
   const m = _odReconcileMemo.loi;
   const fbCampsRef = typeof cached_fb_camps !== "undefined" ? cached_fb_camps : null;
@@ -6515,8 +6740,28 @@ function lay_danh_sach_don_loi_vao_don() {
     }
   }
 
+  // 5. Đơn điền sai / thiếu Màu sắc hoặc Size
+  for (const row of lay_danh_sach_don_sai_mau_size()) {
+    const existing = byRowNum.get(row.row_num);
+    if (existing) {
+      const badge = row._mau_size_badge || "SAI MÀU/SIZE";
+      const nextTrangThai = existing.trang_thai && !existing.trang_thai.includes(badge)
+        ? `${existing.trang_thai} • ${badge}`
+        : (existing.trang_thai || badge);
+      const nextGhiChu = [existing.ghi_chu, row._mau_size_reason].filter(Boolean).join(" • ");
+      byRowNum.set(row.row_num, {
+        ...existing,
+        _is_wrong_mau_size: true,
+        trang_thai: nextTrangThai,
+        ghi_chu: nextGhiChu,
+      });
+    } else {
+      byRowNum.set(row.row_num, row);
+    }
+  }
+
   const loiRes = Array.from(byRowNum.values())
-    .filter((row) => row._is_wrong_mkt || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
+    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
     .sort((a, b) => {
       const ya = parse_order_ymd(a) || "";
       const yb = parse_order_ymd(b) || "";
@@ -12971,7 +13216,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.913";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.914";
   let winSizeMb = "";
   let macSizeMb = "";
 
