@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.931";
+const APP_FRONTEND_VERSION = "8.6.932";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13433,7 +13433,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.931";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.932";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26230,33 +26230,88 @@ async function push_jnt_token_to_cloud(tokenVal) {
   return false;
 }
 
-async function fetch_jnt_cloud_web_batch_status(mvds, onStatusCb) {
+let _vtp_sync_abort_ctrl = null;
+let _vtp_sync_scan_seq = 0;
+
+async function fetch_json_with_timeout(url, opts = {}, timeoutMs = 15000, parentSignal = null) {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  let onParentAbort = null;
+  if (parentSignal) {
+    if (parentSignal.aborted) throw new Error("Đã hủy quét");
+    onParentAbort = () => ctrl.abort();
+    try { parentSignal.addEventListener("abort", onParentAbort, { once: true }); } catch (e) {}
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try { ctrl.abort(); } catch (e) {}
+  }, timeoutMs);
+  try {
+    const resp = await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
+    return await resp.json().catch(() => null);
+  } catch (err) {
+    if (timedOut) {
+      return { ok: false, timedOut: true, message: "Hết thời gian chờ phản hồi từ máy chủ" };
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (parentSignal && onParentAbort) {
+      try { parentSignal.removeEventListener("abort", onParentAbort); } catch (e) {}
+    }
+  }
+}
+
+async function fetch_jnt_cloud_web_batch_status(mvds, onStatusCb, parentSignal = null) {
   const list = Array.isArray(mvds) ? mvds.map((x) => String(x || "").trim()).filter(Boolean) : [];
   if (list.length === 0) return { ok: true, results: [] };
   const apiKey = get_apps_script_api_key();
   const gsUrl = build_apps_script_url("mode=jnt_web_batch_status");
   if (!apiKey || !gsUrl) return { ok: false, message: "Thiếu cấu hình Apps Script" };
-  const allResults = [];
-  const CHUNK_SZ = 400;
+  const chunks = [];
+  const CHUNK_SZ = 200;
   for (let idx = 0; idx < list.length; idx += CHUNK_SZ) {
-    const chunk = list.slice(idx, idx + CHUNK_SZ);
-    if (typeof onStatusCb === "function" && list.length > CHUNK_SZ) {
-      try { onStatusCb(`⏳ Đang đối soát COD thực thu J&T qua Cloud (${Math.min(idx + chunk.length, list.length)}/${list.length})...`); } catch (e) {}
-    }
-    const resp = await fetch(gsUrl, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ mode: "jnt_web_batch_status", key: apiKey, mvds: chunk }),
-      redirect: "follow",
-    });
-    const d = await resp.json().catch(() => null);
-    if (!d || !d.ok) {
-      return d || { ok: false, message: "Lỗi đọc J&T Cloud Web" };
-    }
-    if (Array.isArray(d.results)) {
-      for (const r of d.results) allResults.push(r);
-    }
+    chunks.push(list.slice(idx, idx + CHUNK_SZ));
   }
+  const allResults = [];
+  let doneCount = 0;
+  let failRes = null;
+  const CONCURRENCY = 2;
+  let cursor = 0;
+  const runWorker = async () => {
+    while (cursor < chunks.length && !failRes) {
+      if (parentSignal && parentSignal.aborted) return;
+      const myIdx = cursor++;
+      const chunk = chunks[myIdx];
+      if (typeof onStatusCb === "function") {
+        try { onStatusCb(`⏳ Đang đối soát COD thực thu J&T qua Cloud (${doneCount}/${list.length})...`); } catch (e) {}
+      }
+      const d = await fetch_json_with_timeout(
+        gsUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ mode: "jnt_web_batch_status", key: apiKey, mvds: chunk }),
+          redirect: "follow",
+        },
+        16000,
+        parentSignal
+      ).catch((e) => ({ ok: false, message: (e && e.message) || "Lỗi mạng J&T Cloud Web" }));
+      if (!d || !d.ok) {
+        if (!failRes) failRes = d || { ok: false, message: "Lỗi đọc J&T Cloud Web" };
+        return;
+      }
+      if (Array.isArray(d.results)) {
+        for (const r of d.results) allResults.push(r);
+      }
+      doneCount += chunk.length;
+      if (typeof onStatusCb === "function") {
+        try { onStatusCb(`⏳ Đang đối soát COD thực thu J&T qua Cloud (${doneCount}/${list.length})...`); } catch (e) {}
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, () => runWorker()));
+  if (failRes) return failRes;
   return { ok: true, results: allResults, viaCloudWeb: true };
 }
 
@@ -26362,21 +26417,26 @@ async function fetch_jnt_proxy_with_relogin(bodyObj, onStatusCb) {
   return data;
 }
 
-async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb) {
+async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb, parentSignal = null) {
   const list = Array.isArray(mvds) ? mvds.map((x) => String(x || "").trim()).filter(Boolean) : [];
   if (list.length === 0) return { ok: true, results: [] };
   const postChunk = async (chunk) => {
-    const resp = await fetch("/api/jnt-batch-status", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mvds: chunk }),
-    });
-    return await resp.json().catch(() => null);
+    return await fetch_json_with_timeout(
+      "/api/jnt-batch-status",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mvds: chunk }),
+      },
+      18000,
+      parentSignal
+    ).catch((e) => ({ ok: false, message: (e && e.message) || "Lỗi đọc J&T Express" }));
   };
 
   const allResults = [];
-  const CHUNK_SZ = 400;
+  const CHUNK_SZ = 200;
   for (let idx = 0; idx < list.length; idx += CHUNK_SZ) {
+    if (parentSignal && parentSignal.aborted) return { ok: false, aborted: true, message: "Đã hủy quét" };
     const chunk = list.slice(idx, idx + CHUNK_SZ);
     if (typeof onStatusCb === "function" && list.length > CHUNK_SZ) {
       try { onStatusCb(`⏳ Đang quét COD thực thu J&T Express (${Math.min(idx + chunk.length, list.length)}/${list.length})...`); } catch (e) {}
@@ -26741,6 +26801,10 @@ function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, p
 async function scan_combined_status_sync_modal() {
   if (_vtp_sync_busy) return;
   _vtp_sync_busy = true;
+  const myScanSeq = ++_vtp_sync_scan_seq;
+  try { _vtp_sync_abort_ctrl?.abort(); } catch (e) {}
+  _vtp_sync_abort_ctrl = new AbortController();
+  const scanSignal = _vtp_sync_abort_ctrl.signal;
   _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, sourceType: "all", committed: false };
   set_vtp_sync_status_msg("⏳ Đang tải danh sách đơn & quét đồng thời Viettel Post + J&T Express...", "done");
 
@@ -26847,10 +26911,10 @@ async function scan_combined_status_sync_modal() {
         vtpMap.set(k, entry);
       }
     }
-    const vtpSmart = select_smart_carrier_scan_targets(vtpMap, stripPkeKey, 0);
-    const jntSmart = select_smart_carrier_scan_targets(jntMap, null, 0);
+    const vtpSmart = select_smart_carrier_scan_targets(vtpMap, stripPkeKey, 200);
+    const jntSmart = select_smart_carrier_scan_targets(jntMap, null, 240);
     const vtpTargets = vtpSmart.targets;
-    const jntTargets = jntSmart.targets;
+    const jntTargets = jntSmart.targets.sort((a, b) => String(b.ymd || "").localeCompare(String(a.ymd || "")));
 
     _vtp_sync_state.vtpChecked = vtpTargets.length;
     _vtp_sync_state.jntChecked = jntTargets.length;
@@ -26869,7 +26933,7 @@ async function scan_combined_status_sync_modal() {
     const verifiedRealtimeUpdates = {};
 
     const scanVtpPart = async () => {
-      if (vtpTargets.length === 0) return;
+      if (vtpTargets.length === 0 || scanSignal.aborted) return;
       const hasVtpTk = typeof sync_vtp_token_with_cloud === "function"
         ? await sync_vtp_token_with_cloud().catch(() => false)
         : true;
@@ -26878,51 +26942,67 @@ async function scan_combined_status_sync_modal() {
         return;
       }
       const CHUNK_SZ = 40;
+      const vtpChunks = [];
       for (let idx = 0; idx < vtpTargets.length; idx += CHUNK_SZ) {
-        const chunk = vtpTargets.slice(idx, idx + CHUNK_SZ);
-        const rVtp = await fetch("/api/vtp-batch-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mvds: chunk.map((e) => e.mvd) }),
-        });
-        const dVtp = await rVtp.json().catch(() => null);
-        if (!dVtp || !dVtp.ok) {
-          warnMsgs.push(`VTP: ${(dVtp && dVtp.message) || "lỗi tra cứu"}`);
-          break;
-        }
-        for (const rec of dVtp.results || []) {
-          const mvdKey = String(rec.mvd || "").trim().toUpperCase();
-          const info = mvdMap.get(mvdKey);
-          if (!info) continue;
-          const targetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
-          if (!targetTag) continue;
-          const targetNorm = normSt(targetTag);
-          let needUpdate = false;
-          for (const curNorm of info.rowStatuses) {
-            if (!curNorm) continue;
-            if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
-              needUpdate = true;
-              break;
-            }
-          }
-          if (!needUpdate && !info.hasBlankChildMvd) continue;
-          changedItems.push({
-            carrier: "vtp",
-            mvd: info.mvd,
-            status: targetTag,
-            name: info.name,
-            phone: info.phone,
-            date: info.date,
-            qty: info.totalQty,
-            oldStatus: info.oldStatus,
-          });
-          counts[targetTag] = (counts[targetTag] || 0) + 1;
-        }
+        vtpChunks.push(vtpTargets.slice(idx, idx + CHUNK_SZ));
       }
+      let vtpDone = 0;
+      let vtpErr = "";
+      let vtpCursor = 0;
+      const runVtpWorker = async () => {
+        while (vtpCursor < vtpChunks.length && !vtpErr && !scanSignal.aborted) {
+          const chunk = vtpChunks[vtpCursor++];
+          const dVtp = await fetch_json_with_timeout(
+            "/api/vtp-batch-status",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ mvds: chunk.map((e) => e.mvd) }),
+            },
+            15000,
+            scanSignal
+          ).catch((e) => ({ ok: false, message: (e && e.message) || "lỗi tra cứu" }));
+          if (!dVtp || !dVtp.ok) {
+            vtpErr = `VTP: ${(dVtp && dVtp.message) || "lỗi tra cứu"}`;
+            return;
+          }
+          vtpDone += chunk.length;
+          for (const rec of dVtp.results || []) {
+            const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+            const info = mvdMap.get(mvdKey);
+            if (!info) continue;
+            const targetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
+            if (!targetTag) continue;
+            const targetNorm = normSt(targetTag);
+            let needUpdate = false;
+            for (const curNorm of info.rowStatuses) {
+              if (!curNorm) continue;
+              if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
+                needUpdate = true;
+                break;
+              }
+            }
+            if (!needUpdate && !info.hasBlankChildMvd) continue;
+            changedItems.push({
+              carrier: "vtp",
+              mvd: info.mvd,
+              status: targetTag,
+              name: info.name,
+              phone: info.phone,
+              date: info.date,
+              qty: info.totalQty,
+              oldStatus: info.oldStatus,
+            });
+            counts[targetTag] = (counts[targetTag] || 0) + 1;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(2, vtpChunks.length) }, () => runVtpWorker()));
+      if (vtpErr) warnMsgs.push(vtpErr);
     };
 
     const scanJntPart = async () => {
-      if (jntTargets.length === 0) return;
+      if (jntTargets.length === 0 || scanSignal.aborted) return;
       const [openReady, hasJntTk] = await Promise.all([
         typeof window.check_jnt_open_api_ready === "function"
           ? window.check_jnt_open_api_ready().catch(() => false)
@@ -26933,17 +27013,20 @@ async function scan_combined_status_sync_modal() {
       if (hasJntTk) {
         dJnt = await fetch_jnt_batch_status_with_relogin(
           jntTargets.map((e) => e.mvd),
-          (msg) => set_vtp_sync_status_msg(msg, "done")
+          (msg) => set_vtp_sync_status_msg(msg, "done"),
+          scanSignal
         ).catch(() => null);
         if (dJnt && dJnt.ok) sync_jnt_token_with_cloud(false).catch(() => {});
       }
       if (!dJnt || !dJnt.ok) {
         dJnt = await fetch_jnt_cloud_web_batch_status(
           jntTargets.map((e) => e.mvd),
-          (msg) => set_vtp_sync_status_msg(msg, "done")
+          (msg) => set_vtp_sync_status_msg(msg, "done"),
+          scanSignal
         ).catch(() => null);
       }
-      if ((!dJnt || !dJnt.ok) && openReady) {
+      if ((!dJnt || !dJnt.ok) && openReady && !scanSignal.aborted) {
+        set_vtp_sync_status_msg("⏳ Đang đối soát hành trình J&T qua Open API...", "done");
         dJnt = await fetch_jnt_open_trace_records(jntTargets.map((e) => e.mvd));
         if (dJnt && dJnt.ok) {
           warnMsgs.push("Chưa có Token J&T Web trên Cloud (đang dùng hành trình Open API nên chưa có COD thực thu; hãy đăng nhập J&T 1 lần trong app APPLAM.exe)");
@@ -27034,14 +27117,20 @@ async function scan_combined_status_sync_modal() {
       );
     }
   } catch (err) {
+    if (myScanSeq !== _vtp_sync_scan_seq || scanSignal.aborted) return;
     _vtp_sync_state.scanned = true;
     set_vtp_sync_status_msg(`Lỗi quét trạng thái: ${(err && err.message) || err}`, "error");
   } finally {
-    _vtp_sync_busy = false;
-    if (scanBtn) {
-      set_smooth_button_state(scanBtn, false, origScanTxt || "↻ Quét lại");
+    if (myScanSeq === _vtp_sync_scan_seq) {
+      _vtp_sync_busy = false;
+      if (_vtp_sync_abort_ctrl && _vtp_sync_abort_ctrl.signal === scanSignal) {
+        _vtp_sync_abort_ctrl = null;
+      }
+      if (scanBtn) {
+        set_smooth_button_state(scanBtn, false, origScanTxt || "↻ Quét lại");
+      }
+      render_vtp_sync_modal();
     }
-    render_vtp_sync_modal();
   }
 }
 
@@ -28080,6 +28169,10 @@ function open_vtp_status_sync_modal() {
 }
 
 function close_vtp_status_sync_modal() {
+  _vtp_sync_scan_seq++;
+  try { _vtp_sync_abort_ctrl?.abort(); } catch (e) {}
+  _vtp_sync_abort_ctrl = null;
+  _vtp_sync_busy = false;
   toggle_reloading_smoke_class(document.querySelector("#vtpStatusSyncModal .vtp-sync-hgrid"), false, true);
   set_global_smoke_source("vtpSync", false, true);
   document.getElementById("vtpStatusSyncModal")?.classList.add("hidden");
