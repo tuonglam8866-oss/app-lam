@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.923";
+const APP_FRONTEND_VERSION = "8.6.926";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13430,7 +13430,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.923";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.926";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26312,10 +26312,12 @@ const CARRIER_RETURN_CANCEL_NORM = new Set([
   "DA HUY GIAO",
 ]);
 
-function map_sheet_status_to_hang_hoa(statusStr) {
+function map_sheet_status_to_hang_hoa(statusStr, codCollected = 0) {
   const stNorm = bo_dau_tieng_viet(String(statusStr || "")).toUpperCase().replace(/\s+/g, " ").trim();
   if (!stNorm) return "";
-  if (stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") return "Đã nhận";
+  if (stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") {
+    return (Number(codCollected) || 0) > 50000 ? "Đã nhận" : "";
+  }
   // Đơn đã hoàn để kho tự kiểm tra và điền tay cột Hàng hóa ("Đã hoàn")
   if (
     stNorm === "DA GUI HANG" ||
@@ -26612,14 +26614,23 @@ function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, p
     }
   }
 
-  const targetHangHoa = map_sheet_status_to_hang_hoa(finalTag);
+  const targetHangHoa = map_sheet_status_to_hang_hoa(finalTag, thuVal);
   const targetHhNorm = bo_dau_tieng_viet(targetHangHoa).toUpperCase().replace(/\s+/g, " ").trim();
   let needHangHoaUpdate = false;
-  if (targetHhNorm && info.hangHoaStatuses) {
-    for (const curHh of info.hangHoaStatuses) {
-      if (curHh !== "DA NHAN" && curHh !== "DA HOAN" && curHh !== targetHhNorm) {
-        needHangHoaUpdate = true;
-        break;
+  if (info.hangHoaStatuses) {
+    if (isDelivered && thuVal <= 50000) {
+      for (const curHh of info.hangHoaStatuses) {
+        if (curHh === "DA NHAN" || curHh === "DA GUI HANG") {
+          needHangHoaUpdate = true;
+          break;
+        }
+      }
+    } else if (targetHhNorm) {
+      for (const curHh of info.hangHoaStatuses) {
+        if (curHh !== "DA NHAN" && curHh !== "DA HOAN" && curHh !== targetHhNorm) {
+          needHangHoaUpdate = true;
+          break;
+        }
       }
     }
   }
@@ -26784,22 +26795,24 @@ async function scan_combined_status_sync_modal() {
 
     const scanJntPart = async () => {
       if (jntTargets.length === 0) return;
-      const openReady = typeof window.check_jnt_open_api_ready === "function"
-        ? await window.check_jnt_open_api_ready().catch(() => false)
-        : false;
+      const [openReady, hasJntTk] = await Promise.all([
+        typeof window.check_jnt_open_api_ready === "function"
+          ? window.check_jnt_open_api_ready().catch(() => false)
+          : Promise.resolve(false),
+        has_passive_jnt_token().catch(() => false),
+      ]);
       let dJnt = null;
-      if (openReady) {
-        dJnt = await fetch_jnt_open_trace_records(jntTargets.map((e) => e.mvd));
-      } else {
-        const hasJntTk = await has_passive_jnt_token().catch(() => false);
-        if (!hasJntTk) {
-          warnMsgs.push("Cần cập nhật Apps Script applam_v8.6.892.gs (J&T Open API)");
-          return;
-        }
+      if (hasJntTk) {
         dJnt = await fetch_jnt_batch_status_with_relogin(
           jntTargets.map((e) => e.mvd),
           (msg) => set_vtp_sync_status_msg(msg, "done")
-        );
+        ).catch(() => null);
+      }
+      if ((!dJnt || !dJnt.ok) && openReady) {
+        dJnt = await fetch_jnt_open_trace_records(jntTargets.map((e) => e.mvd));
+      } else if (!hasJntTk && !openReady) {
+        warnMsgs.push("Cần cập nhật Apps Script applam_v8.6.892.gs (J&T Open API)");
+        return;
       }
       if (!dJnt || !dJnt.ok) {
         warnMsgs.push(`J&T: ${(dJnt && dJnt.message) || "lỗi tra cứu"}`);
@@ -26809,21 +26822,24 @@ async function scan_combined_status_sync_modal() {
         const mvdKey = String(rec.mvd || "").trim().toUpperCase();
         const info = mvdMap.get(mvdKey);
         if (!info) continue;
-        const targetTag = map_jnt_status_to_sheet_tag(rec);
-        if (!targetTag) continue;
-        const targetNorm = normSt(targetTag);
-        let needUpdate = false;
-        for (const curNorm of info.rowStatuses) {
-          if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
-            needUpdate = true;
-            break;
-          }
+        const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
+        if (!rawTargetTag) continue;
+        const hasRealCod = rec.realCodValue !== undefined && rec.realCodValue !== null && rec.realCodValue !== "";
+        const realCod = hasRealCod ? Math.round(Number(rec.realCodValue) || 0) : 0;
+        const baseCod = Math.round(Number(rec.codValue) || 0);
+        const rawCodCollected = hasRealCod ? realCod : baseCod;
+        const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawCodCollected, PROTECTED_NORM);
+        const targetTag = ev.finalTag;
+        if (!ev.needStatusUpdate && !ev.needCodUpdate && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+          continue;
         }
-        if (!needUpdate) continue;
         changedItems.push({
           carrier: "jnt",
           mvd: info.mvd,
           status: targetTag,
+          codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
+          overwriteCod: ev.needCodUpdate,
+          preserveReturnedRows: ev.preserveReturnedRows,
           name: info.name,
           phone: info.phone,
           date: info.date,
@@ -26889,13 +26905,12 @@ async function scan_jnt_status_sync_modal() {
   render_vtp_sync_modal();
 
   try {
-    const useOpenApi = typeof window.check_jnt_open_api_ready === "function"
-      ? await window.check_jnt_open_api_ready().catch(() => false)
-      : false;
-    let hasTk = false;
-    if (!useOpenApi) {
-      hasTk = await has_passive_jnt_token();
-    }
+    const [useOpenApi, hasTk] = await Promise.all([
+      typeof window.check_jnt_open_api_ready === "function"
+        ? window.check_jnt_open_api_ready().catch(() => false)
+        : Promise.resolve(false),
+      has_passive_jnt_token().catch(() => false),
+    ]);
     if (!useOpenApi && !hasTk) {
       _vtp_sync_state.scanned = true;
       set_vtp_sync_status_msg("J&T Open API chưa sẵn sàng — hãy cập nhật Apps Script lên bản applam_v8.6.892.gs.", "error");
@@ -27029,7 +27044,34 @@ async function scan_jnt_status_sync_modal() {
     render_vtp_sync_modal();
 
     const jntAllResults = [];
-    if (useOpenApi) {
+    let usedWebBatchOk = false;
+    if (hasTk) {
+      const JNT_CHUNK_SZ = 200;
+      let chunkFailed = false;
+      for (let idx = 0; idx < targetMvds.length; idx += JNT_CHUNK_SZ) {
+        const chunk = targetMvds.slice(idx, idx + JNT_CHUNK_SZ);
+        const doneCnt = Math.min(idx + chunk.length, targetMvds.length);
+        if (scanBtn) scanBtn.textContent = `⏳ Tra ${doneCnt}/${targetMvds.length} MVĐ...`;
+        set_vtp_sync_status_msg(`⏳ Đang tra ${doneCnt}/${targetMvds.length} MVĐ + COD thực thu trên J&T Express...`, "done");
+        const dJnt = await fetch_jnt_batch_status_with_relogin(
+          chunk.map((e) => e.mvd),
+          (msg) => set_vtp_sync_status_msg(msg, "done")
+        ).catch(() => null);
+        if (!dJnt || !dJnt.ok) {
+          if (useOpenApi) {
+            chunkFailed = true;
+            jntAllResults.length = 0;
+            break;
+          }
+          throw new Error((dJnt && dJnt.message) || "Không tra cứu được trạng thái J&T Express.");
+        }
+        if (Array.isArray(dJnt.results)) {
+          for (const rec of dJnt.results) jntAllResults.push(rec);
+        }
+      }
+      if (!chunkFailed) usedWebBatchOk = true;
+    }
+    if (!usedWebBatchOk && useOpenApi) {
       const traceRes = await fetch_jnt_open_trace_records(
         targetMvds.map((e) => e.mvd),
         (doneCnt, totalCnt) => {
@@ -27043,24 +27085,6 @@ async function scan_jnt_status_sync_modal() {
       if (Array.isArray(traceRes.results)) {
         for (const rec of traceRes.results) jntAllResults.push(rec);
       }
-    } else {
-      const JNT_CHUNK_SZ = 200;
-      for (let idx = 0; idx < targetMvds.length; idx += JNT_CHUNK_SZ) {
-        const chunk = targetMvds.slice(idx, idx + JNT_CHUNK_SZ);
-        const doneCnt = Math.min(idx + chunk.length, targetMvds.length);
-        if (scanBtn) scanBtn.textContent = `⏳ Tra ${doneCnt}/${targetMvds.length} MVĐ...`;
-        set_vtp_sync_status_msg(`⏳ Đang tra ${doneCnt}/${targetMvds.length} MVĐ trên J&T Express...`, "done");
-        const dJnt = await fetch_jnt_batch_status_with_relogin(
-          chunk.map((e) => e.mvd),
-          (msg) => set_vtp_sync_status_msg(msg, "done")
-        );
-        if (!dJnt || !dJnt.ok) {
-          throw new Error((dJnt && dJnt.message) || "Không tra cứu được trạng thái J&T Express.");
-        }
-        if (Array.isArray(dJnt.results)) {
-          for (const rec of dJnt.results) jntAllResults.push(rec);
-        }
-      }
     }
 
     const changedItems = [];
@@ -27073,9 +27097,10 @@ async function scan_jnt_status_sync_modal() {
 
       const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
       if (!rawTargetTag) continue;
-      const realCod = Math.round(Number(rec.realCodValue) || 0);
+      const hasRealCod = rec.realCodValue !== undefined && rec.realCodValue !== null && rec.realCodValue !== "";
+      const realCod = hasRealCod ? Math.round(Number(rec.realCodValue) || 0) : 0;
       const baseCod = Math.round(Number(rec.codValue) || 0);
-      const rawCodCollected = realCod > 0 ? realCod : baseCod;
+      const rawCodCollected = hasRealCod ? realCod : baseCod;
       const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawCodCollected, PROTECTED_NORM);
       const targetTag = ev.finalTag;
       const targetNorm = ev.targetNorm;
