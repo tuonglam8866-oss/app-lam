@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.932";
+const APP_FRONTEND_VERSION = "8.6.933";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13433,7 +13433,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.932";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.933";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26710,7 +26710,39 @@ function accumulate_mvd_sheet_row(entry, o, stNorm) {
   );
 }
 
-function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, protectedNormSet) {
+function parse_jnt_money_num(raw) {
+  if (raw === undefined || raw === null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (/^-?\d+(?:\.\d{1,2})?$/.test(s)) {
+    const n = Number(s);
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+  }
+  const digits = s.replace(/[^\d]/g, "");
+  if (!digits) return null;
+  const n = Number(digits);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+}
+
+function resolve_jnt_rec_cod(rec) {
+  if (!rec || rec.isTraceFallback) {
+    return { hasCod: false, hasRealCod: false, value: 0, confirmedZero: false };
+  }
+  const realCod = parse_jnt_money_num(rec.realCodValue);
+  const baseCod = parse_jnt_money_num(rec.codValue);
+  if (realCod !== null && realCod > 0) {
+    return { hasCod: true, hasRealCod: true, value: realCod, confirmedZero: false };
+  }
+  if (realCod === 0 && (baseCod === null || baseCod === 0)) {
+    return { hasCod: true, hasRealCod: true, value: 0, confirmedZero: true };
+  }
+  if (baseCod !== null && baseCod > 0) {
+    return { hasCod: true, hasRealCod: false, value: baseCod, confirmedZero: false };
+  }
+  return { hasCod: false, hasRealCod: false, value: 0, confirmedZero: false };
+}
+
+function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, protectedNormSet, hasCodFromCarrier = true) {
   let finalTag = rawTargetTag;
   const totalGia = info.totalGiaBan || info.sheetCod || 0;
   const isMultiRow = (info.rowCount || 1) > 1 || (info.totalQty || 1) > 1;
@@ -26774,11 +26806,11 @@ function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, p
     }
   }
 
-  const targetHangHoa = map_sheet_status_to_hang_hoa(finalTag, thuVal);
+  const targetHangHoa = map_sheet_status_to_hang_hoa(finalTag, hasCodFromCarrier ? thuVal : (info.sheetCodThuVe || 0));
   const targetHhNorm = bo_dau_tieng_viet(targetHangHoa).toUpperCase().replace(/\s+/g, " ").trim();
   let needHangHoaUpdate = false;
   if (info.hangHoaStatuses) {
-    if (isDelivered && thuVal <= 50000) {
+    if (isDelivered && hasCodFromCarrier && thuVal <= 50000) {
       for (const curHh of info.hangHoaStatuses) {
         if (curHh === "DA NHAN" || curHh === "DA GUI HANG") {
           needHangHoaUpdate = true;
@@ -27010,13 +27042,18 @@ async function scan_combined_status_sync_modal() {
         has_passive_jnt_token().catch(() => false),
       ]);
       let dJnt = null;
+      let jntSourceMode = "";
+      const isDesktopLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
       if (hasJntTk) {
         dJnt = await fetch_jnt_batch_status_with_relogin(
           jntTargets.map((e) => e.mvd),
           (msg) => set_vtp_sync_status_msg(msg, "done"),
           scanSignal
         ).catch(() => null);
-        if (dJnt && dJnt.ok) sync_jnt_token_with_cloud(false).catch(() => {});
+        if (dJnt && dJnt.ok) {
+          jntSourceMode = "web_local";
+          sync_jnt_token_with_cloud(false).catch(() => {});
+        }
       }
       if (!dJnt || !dJnt.ok) {
         dJnt = await fetch_jnt_cloud_web_batch_status(
@@ -27024,12 +27061,26 @@ async function scan_combined_status_sync_modal() {
           (msg) => set_vtp_sync_status_msg(msg, "done"),
           scanSignal
         ).catch(() => null);
+        if (dJnt && dJnt.ok) jntSourceMode = "web_cloud";
+      }
+      if ((!dJnt || !dJnt.ok) && isDesktopLocal && !scanSignal.aborted) {
+        set_vtp_sync_status_msg("🔑 Chưa có phiên J&T Web trên Cloud — đang mở đăng nhập J&T 1 lần để lấy COD thực thu...", "done");
+        const loginRes = await relogin_jnt_and_sync_cloud(false).catch(() => null);
+        if (loginRes && loginRes.ok) {
+          dJnt = await fetch_jnt_batch_status_with_relogin(
+            jntTargets.map((e) => e.mvd),
+            (msg) => set_vtp_sync_status_msg(msg, "done"),
+            scanSignal
+          ).catch(() => null);
+          if (dJnt && dJnt.ok) jntSourceMode = "web_local";
+        }
       }
       if ((!dJnt || !dJnt.ok) && openReady && !scanSignal.aborted) {
         set_vtp_sync_status_msg("⏳ Đang đối soát hành trình J&T qua Open API...", "done");
         dJnt = await fetch_jnt_open_trace_records(jntTargets.map((e) => e.mvd));
         if (dJnt && dJnt.ok) {
-          warnMsgs.push("Chưa có Token J&T Web trên Cloud (đang dùng hành trình Open API nên chưa có COD thực thu; hãy đăng nhập J&T 1 lần trong app APPLAM.exe)");
+          jntSourceMode = "open_trace";
+          warnMsgs.push("Chưa có Token J&T Web trên Cloud (chỉ đối soát trạng thái, chưa có COD thực thu — mở APPLAM.exe bấm Update trạng thái đơn để đăng nhập J&T 1 lần)");
         }
       } else if ((!dJnt || !dJnt.ok) && !hasJntTk && !openReady) {
         warnMsgs.push("Cần cập nhật Apps Script applam_deploy.gs (J&T Open API)");
@@ -27039,28 +27090,32 @@ async function scan_combined_status_sync_modal() {
         warnMsgs.push(`J&T: ${(dJnt && dJnt.message) || "lỗi tra cứu"}`);
         return;
       }
+      _vtp_sync_state.jntSourceNote =
+        jntSourceMode === "web_local" || jntSourceMode === "web_cloud"
+          ? "J&T Web (có COD thực thu)"
+          : jntSourceMode === "open_trace"
+            ? "⚠️ J&T Open API (chưa có COD thực thu — cần đăng nhập J&T 1 lần trên APPLAM.exe)"
+            : "";
       for (const rec of dJnt.results || []) {
         const mvdKey = String(rec.mvd || "").trim().toUpperCase();
         const info = mvdMap.get(mvdKey);
         if (!info) continue;
         const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
         if (!rawTargetTag) continue;
-        const hasRealCod = !rec.isTraceFallback && rec.realCodValue !== undefined && rec.realCodValue !== null && rec.realCodValue !== "";
-        const realCod = hasRealCod ? Math.round(Number(rec.realCodValue) || 0) : 0;
-        const baseCod = Math.round(Number(rec.codValue) || 0);
-        const rawCodCollected = hasRealCod ? realCod : baseCod;
-        const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawCodCollected, PROTECTED_NORM);
+        const codInfo = resolve_jnt_rec_cod(rec);
+        const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codInfo.value, PROTECTED_NORM, codInfo.hasCod);
         const targetTag = ev.finalTag;
-        if (!ev.needStatusUpdate && !ev.needCodUpdate && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
-          if (hasRealCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
+        const needZeroClear = Boolean(codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
+        if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+          if (codInfo.hasCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
             verifiedRealtimeUpdates[mvdKey] = { s: ev.targetNorm, r: targetTag, c: ev.thuVal, jntRealCod: 1 };
           }
           continue;
         }
         const noteParts = [];
-        if (ev.needCodUpdate) {
+        if (ev.needCodUpdate || needZeroClear) {
           noteParts.push(`COD thực thu: ${format_tien_vnd(ev.thuVal)} (Sheet: ${format_tien_vnd(info.sheetCodThuVe || 0)})`);
-        } else if (ev.thuVal > 0) {
+        } else if (codInfo.hasCod && ev.thuVal > 0) {
           noteParts.push(`COD thực thu: ${format_tien_vnd(ev.thuVal)}`);
         }
         if (ev.needHangHoaUpdate) {
@@ -27072,9 +27127,9 @@ async function scan_combined_status_sync_modal() {
           mvd: info.mvd,
           status: targetTag,
           codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
-          overwriteCod: Boolean(ev.needCodUpdate || (hasRealCod && ev.thuVal === 0 && baseCod === 0 && (info.sheetCodThuVe || 0) > 0)),
+          overwriteCod: Boolean(ev.needCodUpdate || needZeroClear),
           preserveReturnedRows: ev.preserveReturnedRows,
-          jntRealCod: hasRealCod ? 1 : 0,
+          jntRealCod: codInfo.hasCod ? 1 : 0,
           name: info.name,
           phone: info.phone,
           date: info.date,
@@ -27100,6 +27155,7 @@ async function scan_combined_status_sync_modal() {
       scanned: true,
       sourceType: "all",
       committed: false,
+      jntSourceNote: _vtp_sync_state.jntSourceNote || "",
     };
     const vtpChg = changedItems.filter((x) => x.carrier === "vtp").length;
     const jntChg = changedItems.filter((x) => x.carrier === "jnt").length;
@@ -27596,14 +27652,12 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
       if (!info) continue;
       const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
       if (!rawTargetTag) continue;
-      const hasRealCod = !rec.isTraceFallback && rec.realCodValue !== undefined && rec.realCodValue !== null && rec.realCodValue !== "";
-      const realCod = hasRealCod ? Math.round(Number(rec.realCodValue) || 0) : 0;
-      const baseCod = Math.round(Number(rec.codValue) || 0);
-      const rawCodCollected = hasRealCod ? realCod : baseCod;
-      if (hasRealCod) _auto_jnt_cod_verified_session.add(mvdKey);
-      const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawCodCollected, PROTECTED_NORM);
-      if (!ev.needStatusUpdate && !ev.needCodUpdate && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
-        if (hasRealCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
+      const codInfo = resolve_jnt_rec_cod(rec);
+      if (codInfo.hasCod) _auto_jnt_cod_verified_session.add(mvdKey);
+      const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codInfo.value, PROTECTED_NORM, codInfo.hasCod);
+      const needZeroClear = Boolean(codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
+      if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+        if (codInfo.hasCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
           bgVerifiedEntries[mvdKey] = { s: ev.targetNorm, r: ev.finalTag, c: ev.thuVal, jntRealCod: 1 };
         }
         continue;
@@ -27613,9 +27667,9 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
         mvd: info.mvd,
         status: ev.finalTag,
         codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
-        overwriteCod: Boolean(ev.needCodUpdate || (hasRealCod && ev.thuVal === 0 && baseCod === 0 && (info.sheetCodThuVe || 0) > 0)),
+        overwriteCod: Boolean(ev.needCodUpdate || needZeroClear),
         preserveReturnedRows: ev.preserveReturnedRows,
-        jntRealCod: hasRealCod ? 1 : 0,
+        jntRealCod: codInfo.hasCod ? 1 : 0,
       });
     }
     save_carrier_verified_entries(bgVerifiedEntries);
@@ -28138,7 +28192,8 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
     rsItemsToSend.length > 0 && sd.rsUpdatedRows === undefined
       ? " ⚠️ Apps Script đang chạy bản cũ nên chưa tự điền cột R & S (cần dán applam_v8.6.786.gs và Deploy -> Phiên bản mới)."
       : "";
-  const okMsg = `Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? actionCount} dòng lên Sheet (${summaryParts.join(", ")}${hhNote}${codNote}${rsNote})${partialNote}${hhWarn}${rsWarn}`;
+  const jntSrcHint = _vtp_sync_state.jntSourceNote ? ` • ${_vtp_sync_state.jntSourceNote}` : "";
+  const okMsg = `Đã đối soát ${srcLabel} (${matchedCount} đơn) & cập nhật ${sd.updatedRows ?? actionCount} dòng lên Sheet (${summaryParts.join(", ")}${hhNote}${codNote}${rsNote}${jntSrcHint})${partialNote}${hhWarn}${rsWarn}`;
   _vtp_sync_state.committed = true;
   set_vtp_sync_status_msg(okMsg, "done");
   if (typeof show_update_toast_notification === "function") {
