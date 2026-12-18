@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.926";
+const APP_FRONTEND_VERSION = "8.6.928";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12173,6 +12173,9 @@ async function tai_va_cap_nhat_theo_ngay(
           setDashboardReloadBlur(false);
           set_refresh_button_loading(false);
         }
+        if (typeof schedule_auto_jnt_real_cod_bg === "function") {
+          schedule_auto_jnt_real_cod_bg(bypassServerCache ? 1200 : 2500);
+        }
       }
     }
   }
@@ -13430,7 +13433,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.926";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.928";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26172,9 +26175,44 @@ function decode_jnt_jwt_id(jwt) {
   }
 }
 
-async function push_jnt_token_to_cloud() {
-  // Mỗi máy / mỗi sale dùng 1 tài khoản J&T riêng, KHÔNG đẩy đè token chung lên Cloud
+let _last_pushed_jnt_cloud_token = "";
+async function push_jnt_token_to_cloud(tokenVal) {
+  const tk = String(tokenVal || "").trim();
+  if (!tk || tk === _last_pushed_jnt_cloud_token) return false;
+  const expMs = decode_jnt_jwt_exp(tk);
+  if (expMs && expMs < Date.now() + 60000) return false;
+  try {
+    const apiKey = get_apps_script_api_key();
+    const gsUrl = build_apps_script_url("mode=set_jnt_token");
+    if (!apiKey || !gsUrl) return false;
+    const resp = await fetch(gsUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mode: "set_jnt_token", key: apiKey, token: tk }),
+      redirect: "follow",
+    });
+    const d = resp.ok ? await resp.json().catch(() => null) : null;
+    if (d && d.ok) {
+      _last_pushed_jnt_cloud_token = tk;
+      return true;
+    }
+  } catch (_ePush) {}
   return false;
+}
+
+async function fetch_jnt_cloud_web_batch_status(mvds) {
+  const list = Array.isArray(mvds) ? mvds.map((x) => String(x || "").trim()).filter(Boolean) : [];
+  if (list.length === 0) return { ok: true, results: [] };
+  const apiKey = get_apps_script_api_key();
+  const gsUrl = build_apps_script_url("mode=jnt_web_batch_status");
+  if (!apiKey || !gsUrl) return { ok: false, message: "Thiếu cấu hình Apps Script" };
+  const resp = await fetch(gsUrl, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ mode: "jnt_web_batch_status", key: apiKey, mvds: list }),
+    redirect: "follow",
+  });
+  return (await resp.json().catch(() => null)) || { ok: false, message: "Lỗi đọc J&T Cloud Web" };
 }
 
 async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
@@ -26188,6 +26226,9 @@ async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
       localToken = String((info && info.token) || "").trim();
     }
   } catch (e) {}
+  if (localHas && localToken) {
+    push_jnt_token_to_cloud(localToken).catch(() => {});
+  }
   return { ok: localHas && Boolean(localToken), token: localToken, updatedFromCloud: false };
 }
 
@@ -26208,7 +26249,8 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
       });
       const data = await resp.json().catch(() => null);
       if (data && data.ok && data.token) {
-        return { ok: true, token: data.token, cloudSynced: false };
+        const pushed = await push_jnt_token_to_cloud(data.token).catch(() => false);
+        return { ok: true, token: data.token, cloudSynced: Boolean(pushed) };
       }
       return {
         ok: false,
@@ -26807,6 +26849,10 @@ async function scan_combined_status_sync_modal() {
           jntTargets.map((e) => e.mvd),
           (msg) => set_vtp_sync_status_msg(msg, "done")
         ).catch(() => null);
+        if (dJnt && dJnt.ok) sync_jnt_token_with_cloud(false).catch(() => {});
+      }
+      if (!dJnt || !dJnt.ok) {
+        dJnt = await fetch_jnt_cloud_web_batch_status(jntTargets.map((e) => e.mvd)).catch(() => null);
       }
       if ((!dJnt || !dJnt.ok) && openReady) {
         dJnt = await fetch_jnt_open_trace_records(jntTargets.map((e) => e.mvd));
@@ -27069,7 +27115,17 @@ async function scan_jnt_status_sync_modal() {
           for (const rec of dJnt.results) jntAllResults.push(rec);
         }
       }
-      if (!chunkFailed) usedWebBatchOk = true;
+      if (!chunkFailed) {
+        usedWebBatchOk = true;
+        sync_jnt_token_with_cloud(false).catch(() => {});
+      }
+    }
+    if (!usedWebBatchOk) {
+      const cloudBatch = await fetch_jnt_cloud_web_batch_status(targetMvds.map((e) => e.mvd)).catch(() => null);
+      if (cloudBatch && cloudBatch.ok && Array.isArray(cloudBatch.results)) {
+        for (const rec of cloudBatch.results) jntAllResults.push(rec);
+        usedWebBatchOk = true;
+      }
     }
     if (!usedWebBatchOk && useOpenApi) {
       const traceRes = await fetch_jnt_open_trace_records(
@@ -27143,7 +27199,7 @@ async function scan_jnt_status_sync_modal() {
       const canonicalKey = info.mvd.toUpperCase();
       if (seenJntChanged.has(canonicalKey)) continue;
       const keepTag = info.oldStatus || "ĐÃ LÊN ĐƠN";
-      const localHh = map_sheet_status_to_hang_hoa(keepTag);
+      const localHh = map_sheet_status_to_hang_hoa(keepTag, info.sheetCodThuVe);
       const needLocalHh = Boolean(info.hasIncompleteHangHoa && localHh === "Đã nhận");
       if (!info.hasBlankChildMvd && !needLocalHh) continue;
       seenJntChanged.add(canonicalKey);
@@ -27193,6 +27249,177 @@ async function scan_jnt_status_sync_modal() {
       set_smooth_button_state(scanBtn, false, origScanTxt || "↻ Quét lại");
     }
     render_vtp_sync_modal();
+  }
+}
+
+let _auto_jnt_cod_bg_timer = null;
+let _auto_jnt_cod_bg_interval = null;
+let _auto_jnt_cod_bg_inflight = false;
+let _auto_jnt_cod_bg_last_ms = 0;
+const _auto_jnt_cod_verified_session = new Set();
+
+function schedule_auto_jnt_real_cod_bg(delayMs = 2500) {
+  try {
+    const h = String(location.hostname || "").toLowerCase();
+    if (h !== "localhost" && h !== "127.0.0.1") return;
+  } catch (_eH) {
+    return;
+  }
+  if (!_auto_jnt_cod_bg_interval) {
+    _auto_jnt_cod_bg_interval = setInterval(() => {
+      auto_sync_jnt_real_cod_bg(false).catch(() => {});
+    }, 120000);
+  }
+  if (_auto_jnt_cod_bg_timer) clearTimeout(_auto_jnt_cod_bg_timer);
+  _auto_jnt_cod_bg_timer = setTimeout(() => {
+    _auto_jnt_cod_bg_timer = null;
+    auto_sync_jnt_real_cod_bg(false).catch(() => {});
+  }, Math.max(800, Number(delayMs) || 2500));
+}
+
+async function auto_sync_jnt_real_cod_bg(forceRun = false) {
+  if (_auto_jnt_cod_bg_inflight || _vtp_sync_busy) return;
+  if (!Array.isArray(data_hien_tai) || data_hien_tai.length < 2) return;
+  const nowMs = Date.now();
+  if (!forceRun && _auto_jnt_cod_bg_last_ms && nowMs - _auto_jnt_cod_bg_last_ms < 110000) return;
+  let apiKey = "";
+  let syncUrl = "";
+  try {
+    apiKey = get_apps_script_api_key();
+    syncUrl = build_apps_script_url("mode=sync_vtp_status");
+  } catch (_eU) {}
+  if (!apiKey || !syncUrl) return;
+
+  _auto_jnt_cod_bg_inflight = true;
+  _auto_jnt_cod_bg_last_ms = nowMs;
+  try {
+    const hasTk = await has_passive_jnt_token().catch(() => false);
+    if (!hasTk) return;
+
+    const allOrders = typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function"
+      ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
+      : [];
+    if (!allOrders || allOrders.length === 0) return;
+
+    const cutoffDt = new Date(nowMs - 45 * 86400000);
+    const cutoffYmd = `${cutoffDt.getFullYear()}-${String(cutoffDt.getMonth() + 1).padStart(2, "0")}-${String(cutoffDt.getDate()).padStart(2, "0")}`;
+    const effCutoffYmd = typeof clamp_min_data_date === "function" ? clamp_min_data_date(cutoffYmd) : cutoffYmd;
+    const normSt = (s) => bo_dau_tieng_viet(String(s || "")).toUpperCase().replace(/\s+/g, " ").trim();
+    const PROTECTED_NORM = new Set();
+
+    const mvdMap = new Map();
+    for (const o of allOrders) {
+      const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
+      if (ymd && ymd < effCutoffYmd) continue;
+      const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
+      if (!is_jnt_mvd(rawMvd)) continue;
+      const mvdKey = rawMvd.toUpperCase();
+      const stNorm = normSt(o.trang_thai);
+      const q = typeof infer_ship_order_qty === "function" ? infer_ship_order_qty(o) : 1;
+      let entry = mvdMap.get(mvdKey);
+      if (!entry) {
+        entry = {
+          mvd: rawMvd,
+          name: String(o.ho_ten || o.parent_ho_ten || "").trim(),
+          phone: String(o.sdt || o.parent_sdt || "").trim(),
+          date: String(o.ngay_only || "").trim(),
+          ymd: ymd || "",
+          oldStatus: String(o.trang_thai || "").trim(),
+          totalQty: 0,
+          totalGiaBan: 0,
+          rowStatuses: new Set(),
+          hasCod: false,
+          sheetCodThuVe: 0,
+          hasDeliveredRow: false,
+          hasBlankCodItemRow: false,
+          hasUpdatable: false,
+          hasBlankChildMvd: false,
+          needCodFill: false,
+          needStatusRemap: false,
+          hasSuspiciousCodNote: false,
+        };
+        mvdMap.set(mvdKey, entry);
+      }
+      entry.totalQty += q;
+      entry.rowStatuses.add(stNorm);
+      accumulate_mvd_sheet_row(entry, o, stNorm);
+      if (!FINAL_CARRIER_SYNC_NORM.has(stNorm)) entry.hasUpdatable = true;
+      const noteNorm = normSt(o.ghi_chu);
+      if (noteNorm && /\b(?:TT\s*\d|SHIP|KHONG UNG|DOI|COC|CK)\b/.test(noteNorm)) {
+        entry.hasSuspiciousCodNote = true;
+      }
+    }
+
+    const candMap = new Map();
+    for (const [k, entry] of mvdMap.entries()) {
+      const needSuspiciousCheck = Boolean(
+        entry.hasDeliveredRow &&
+        entry.hasSuspiciousCodNote &&
+        entry.sheetCodThuVe > 50000 &&
+        !_auto_jnt_cod_verified_session.has(k)
+      );
+      if (entry.hasUpdatable || entry.needCodFill || entry.hasBlankChildMvd || needSuspiciousCheck) {
+        candMap.set(k, entry);
+      }
+    }
+    if (candMap.size === 0) return;
+
+    const smartSel = select_smart_carrier_scan_targets(candMap, null, 80);
+    const mvds = (smartSel && smartSel.targets ? smartSel.targets : []).slice(0, 80).map((e) => e.mvd);
+    if (mvds.length === 0) return;
+
+    // Gọi trực tiếp /api/jnt-batch-status (KHÔNG tự bật cửa sổ đăng nhập để không làm phiền khi chạy ngầm)
+    const resp = await fetch("/api/jnt-batch-status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mvds }),
+    });
+    if (!resp.ok) return;
+    const dJnt = await resp.json().catch(() => null);
+    if (!dJnt || !dJnt.ok || !Array.isArray(dJnt.results)) return;
+
+    const changedItems = [];
+    for (const rec of dJnt.results) {
+      const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+      const info = mvdMap.get(mvdKey);
+      if (!info) continue;
+      const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
+      if (!rawTargetTag) continue;
+      const hasRealCod = rec.realCodValue !== undefined && rec.realCodValue !== null && rec.realCodValue !== "";
+      const realCod = hasRealCod ? Math.round(Number(rec.realCodValue) || 0) : 0;
+      const baseCod = Math.round(Number(rec.codValue) || 0);
+      const rawCodCollected = hasRealCod ? realCod : baseCod;
+      if (hasRealCod) _auto_jnt_cod_verified_session.add(mvdKey);
+      const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawCodCollected, PROTECTED_NORM);
+      if (!ev.needStatusUpdate && !ev.needCodUpdate && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) continue;
+      changedItems.push({
+        carrier: "jnt",
+        mvd: info.mvd,
+        status: ev.finalTag,
+        codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
+        overwriteCod: ev.needCodUpdate,
+        preserveReturnedRows: ev.preserveReturnedRows,
+      });
+    }
+    if (changedItems.length === 0) return;
+
+    const sr = await fetch(syncUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mode: "sync_vtp_status", key: apiKey, items: changedItems }),
+      redirect: "follow",
+    });
+    const sd = await sr.json().catch(() => null);
+    if (sd && sd.ok && Number(sd.updatedRows || 0) > 0 && typeof tai_du_lieu_google_sheets === "function") {
+      tai_du_lieu_google_sheets(true, "", "", false, false)
+        .then((okRe) => {
+          if (okRe && typeof run_silent_dashboard_rerender === "function") run_silent_dashboard_rerender();
+        })
+        .catch(() => {});
+    }
+  } catch (_eBg) {
+  } finally {
+    _auto_jnt_cod_bg_inflight = false;
   }
 }
 
@@ -27556,7 +27783,7 @@ async function scan_vtp_status_sync_modal() {
       const canonicalKey = info.mvd.toUpperCase();
       if (seenChangedMvd.has(canonicalKey)) continue;
       const keepTag = info.oldStatus || "ĐÃ LÊN ĐƠN";
-      const localHh = map_sheet_status_to_hang_hoa(keepTag);
+      const localHh = map_sheet_status_to_hang_hoa(keepTag, info.sheetCodThuVe);
       const needLocalHh = Boolean(info.hasIncompleteHangHoa && localHh === "Đã nhận");
       if (!info.hasBlankChildMvd && !needLocalHh) continue;
       seenChangedMvd.add(canonicalKey);
