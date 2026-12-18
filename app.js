@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.910";
+const APP_FRONTEND_VERSION = "8.6.911";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12897,7 +12897,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.910";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.911";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17656,7 +17656,7 @@ function get_vtp_wards_for_dist(vtpDistId) {
       if (tilde <= 0) return null;
       const id = Number(entry.slice(0, tilde)) || "";
       const typeCode = entry.charAt(tilde + 1);
-      const shortRaw = entry.slice(tilde + 2);
+      const shortRaw = String(entry.slice(tilde + 2) || "").normalize("NFC");
       const full = (VTP_WARD_PREFIX_MAP[typeCode] || "") + shortRaw;
       const normShort = norm_vn_geo_fuzzy(shortRaw);
       const romanMap = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
@@ -17681,23 +17681,38 @@ function get_vtp_wards_for_dist(vtpDistId) {
           explicitKeys.push("thi tran " + normShort, "tt " + normShort);
           if (altArabicShort) explicitKeys.push("thi tran " + altArabicShort, "tt " + altArabicShort, altArabicShort);
         } else if (typeCode === "0") {
-          zeroCleanBare = normShort.replace(/^(?:phuong|p|xa|x|thi tran|tt|pho)\s+/, "").trim() || normShort;
-          explicitKeys.push(
-            "phuong " + zeroCleanBare, "p " + zeroCleanBare,
-            "xa " + zeroCleanBare, "x " + zeroCleanBare,
-            "thi tran " + zeroCleanBare, "tt " + zeroCleanBare
-          );
+          const prefTypeM = normShort.match(/^(phuong|p|xa|x|thi tran|tt)\s+(.+)$/);
+          if (prefTypeM && prefTypeM[2]) {
+            zeroCleanBare = prefTypeM[2].trim();
+            if (prefTypeM[1] === "thi tran" || prefTypeM[1] === "tt") {
+              explicitKeys.push("thi tran " + zeroCleanBare, "tt " + zeroCleanBare);
+            } else if (prefTypeM[1] === "phuong" || prefTypeM[1] === "p") {
+              explicitKeys.push("phuong " + zeroCleanBare, "p " + zeroCleanBare);
+            } else {
+              explicitKeys.push("xa " + zeroCleanBare, "x " + zeroCleanBare);
+            }
+          } else {
+            zeroCleanBare = normShort.replace(/^(?:pho)\s+/, "").trim() || normShort;
+            explicitKeys.push(
+              "phuong " + zeroCleanBare, "p " + zeroCleanBare,
+              "xa " + zeroCleanBare, "x " + zeroCleanBare,
+              "thi tran " + zeroCleanBare, "tt " + zeroCleanBare
+            );
+          }
         }
       }
       // Xã/Phường đổi tên hoặc nâng cấp thành Thị trấn (2019-2024) chưa có trong danh mục VTP 2018
       const VTP_RENAMED_WARD_ALIASES = {
-        "435|8149": ["thi tran trung phuoc", "tt trung phuoc", "trung phuoc"]
+        "435|8149": ["thi tran trung phuoc", "tt trung phuoc", "trung phuoc"],
+        "659|11088": ["thi tran thu ba", "tt thu ba", "thu ba"],
+        "208|3577": ["thi tran pac mieu", "tt pac mieu", "pac mieu", "thi tran pac miau", "tt pac miau", "pac miau"]
       };
       const renamedWardKeys = VTP_RENAMED_WARD_ALIASES[`${key}|${id}`];
       if (renamedWardKeys) explicitKeys.push(...renamedWardKeys);
+      const hasOwnAdminPref = typeCode !== "0" || /^(?:phuong|p|xa|x|thi tran|tt)\s+/i.test(normShort);
       const effBare = typeCode === "0" ? zeroCleanBare : normShort;
       const bareKey = !/^\d+$/.test(effBare) && effBare.length >= 3 ? effBare : "";
-      return { id, full, explicitKeys, bareKey };
+      return { id, full, explicitKeys, bareKey, hasOwnAdminPref };
     })
     .filter(Boolean);
   _vtp_wards_parsed_cache.set(key, items);
@@ -18534,14 +18549,22 @@ function fuzzy_find_vtp_ward_in_dist(rawText, vtpDistId) {
   const wList = get_vtp_wards_for_dist(vtpDistId);
   if (wList.length === 0) return null;
   const fullNorm = " " + norm_vn_geo_fuzzy(rawText) + " ";
-  // Ưu tiên explicitKeys trước (phường X / xã X / thị trấn X) trên TOÀN chuỗi
+  const rawLowNfc = String(rawText || "").toLowerCase().normalize("NFC");
+  // Ưu tiên explicitKeys trước (phường X / xã X / thị trấn X) trên TOÀN chuỗi (ưu tiên khớp đúng dấu tiếng Việt khi có 2 xã cùng không dấu như Nậm Càn / Nậm Cắn)
   let bestExp = null;
   let bestExpScore = -1;
   for (const w of wList) {
+    const wBareAccented = String(w.full || "")
+      .replace(/^(?:PHƯỜNG|XÃ|THỊ TRẤN|TT\.?|P\.?|X\.?)\s+/i, "")
+      .replace(/Qư[ớỡ]i/gi, "Quới")
+      .toLowerCase()
+      .normalize("NFC")
+      .trim();
+    const accentedBonus = (wBareAccented && rawLowNfc.includes(wBareAccented) ? 50 : 0) + (w.hasOwnAdminPref ? 10 : 0);
     for (const k of w.explicitKeys || []) {
       const idx = fullNorm.lastIndexOf(` ${k} `);
       if (idx !== -1) {
-        const sc = k.length * 1000 + idx;
+        const sc = k.length * 1000 + idx + accentedBonus;
         if (sc > bestExpScore) {
           bestExpScore = sc;
           bestExp = w;
@@ -20748,6 +20771,7 @@ function geo_suffix_match(text, items, keysFor, idFor) {
   let minimum = Infinity;
   let hit = null;
   let ambiguous = false;
+  let tiedItems = [];
   for (const item of items) {
     for (const key of keysFor(item)) {
       if (!key) continue;
@@ -20759,15 +20783,22 @@ function geo_suffix_match(text, items, keysFor, idFor) {
         if (Math.abs(value.length - target.length) > limit || /\d/.test(value) && value !== target) continue;
         const score = value === target ? 0 : geo_edit_distance(value, target);
         if (score > limit || score > minimum) continue;
-        if (score === minimum && hit && idFor(item) !== idFor(hit.item)) { ambiguous = true; continue; }
-        if (score < minimum) ambiguous = false;
+        if (score === minimum && hit && idFor(item) !== idFor(hit.item)) {
+          ambiguous = true;
+          if (!tiedItems.some((t) => idFor(t) === idFor(item))) tiedItems.push(item);
+          continue;
+        }
+        if (score < minimum) {
+          ambiguous = false;
+          tiedItems = [item];
+        }
         if (score < minimum || !hit || suffix.length > hit.matchKey.length)
           hit = {item, matchIdx: tail.length - suffix.length - 1, matchKey: suffix, score};
         minimum = score;
       }
     }
   }
-  return ambiguous ? {ambiguous: true} : hit;
+  return ambiguous ? { ambiguous: true, tiedItems, matchKey: hit ? hit.matchKey : "" } : hit;
 }
 
 function detect_vtp_district_info(addrRaw, vtpProvId, provInfo) {
@@ -20836,7 +20867,19 @@ function detect_vtp_ward_info(addrRaw, vtpDistId, distInfo, provInfo) {
   if (hasDistSlice) {
     const tail = searchTargets[0].replace(/\s+(?:thanh pho|thi xa|quan|huyen|tp|tx|q|h)\s*$/, " ");
     const hit = geo_suffix_match(tail, list, w => [w.bareKey, ...w.explicitKeys], w => w.id);
-    if (hit && hit.ambiguous) return { name: "", id: "", ambiguous: true };
+    if (hit && hit.ambiguous) {
+      if (Array.isArray(hit.tiedItems) && hit.tiedItems.length > 1) {
+        const rawLowNfc = raw.toLowerCase().normalize("NFC");
+        const accentedHits = hit.tiedItems.filter((w) => {
+          const nm = String(w.full || "").replace(/^(?:PHƯỜNG|XÃ|THỊ TRẤN)\s+/i, "").toLowerCase().normalize("NFC").trim();
+          return nm && rawLowNfc.includes(nm);
+        });
+        if (accentedHits.length === 1) {
+          return { name: accentedHits[0].full, id: accentedHits[0].id, isDefault: false };
+        }
+      }
+      return { name: "", id: "", ambiguous: true };
+    }
     if (hit) {
       const explicit = /(?:^|\s)(?:xa|phuong|thi tran|p|x|tt)\s+/.test(hit.matchKey) ||
         /\s(?:xa|phuong|thi tran|p|x|tt)\s*$/.test(tail.slice(0, hit.matchIdx + 1));
