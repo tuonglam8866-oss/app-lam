@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.920";
+const APP_FRONTEND_VERSION = "8.6.921";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2640,7 +2640,21 @@ function kich_hoat_tai_nen_sau_bang_chinh(delayMs = 450, bypassServerCache = fal
       return;
     }
     dong_bo_ma_sp_tu_nguon_tag(false).catch(() => {});
-    tai_du_lieu_thong_bao_ngam(true, "", "", bypassServerCache).catch(() => {});
+    const tbAlreadyFreshOrLoading = Boolean(
+      thong_bao_fetch_promise ||
+      (
+        Array.isArray(data_tong_don_upyo) &&
+        data_tong_don_upyo.length >= 2 &&
+        thong_bao_loaded_start &&
+        thong_bao_loaded_end &&
+        (!current_start_date || thong_bao_loaded_start <= current_start_date) &&
+        (!current_end_date || thong_bao_loaded_end >= current_end_date) &&
+        Date.now() - thong_bao_last_fetch_ms < 20000
+      )
+    );
+    if (!tbAlreadyFreshOrLoading) {
+      tai_du_lieu_thong_bao_ngam(true, "", "", bypassServerCache).catch(() => {});
+    }
   };
   background_sync_timer = setTimeout(runBg, delayMs);
 }
@@ -2700,30 +2714,81 @@ async function doc_cache_tong_don_upyo_async() {
 }
 
 const CACHE_KEY_FB_LAST = "applam_cache_fb_last_v4";
+const CACHE_KEY_FB_RANGES = "applam_cache_fb_ranges_v1";
+
+function get_fb_range_cache_ttl_ms(end_str) {
+  const todayStr = format_ymd_date(new Date());
+  return end_str && end_str < todayStr ? 1800000 : 180000;
+}
 
 function luu_cache_fb_last(start_str, end_str, fbRes) {
   try {
     if (!fbRes || !fbRes.local_chi_tiet || !fbRes.local_tong) return;
-    localStorage.setItem(
-      CACHE_KEY_FB_LAST,
-      JSON.stringify({
-        k: `${start_str}|${end_str}`,
-        t: Date.now(),
-        local_chi_tiet: fbRes.local_chi_tiet,
-        local_tong: fbRes.local_tong,
-        local_camps: fbRes.local_camps || {},
-      })
-    );
+    const nowMs = Date.now();
+    const k = `${start_str}|${end_str}`;
+    const entry = {
+      k,
+      t: nowMs,
+      local_chi_tiet: fbRes.local_chi_tiet,
+      local_tong: fbRes.local_tong,
+      local_camps: fbRes.local_camps || {},
+    };
+    localStorage.setItem(CACHE_KEY_FB_LAST, JSON.stringify(entry));
+    try {
+      const rawMap = localStorage.getItem(CACHE_KEY_FB_RANGES);
+      const parsed = rawMap ? JSON.parse(rawMap) : {};
+      const mapObj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      mapObj[k] = entry;
+      const sortedKeys = Object.keys(mapObj).sort((a, b) => (mapObj[b]?.t || 0) - (mapObj[a]?.t || 0));
+      for (const oldK of sortedKeys.slice(6)) {
+        delete mapObj[oldK];
+      }
+      localStorage.setItem(CACHE_KEY_FB_RANGES, JSON.stringify(mapObj));
+    } catch (_eRanges) {}
   } catch (e) {}
 }
 
-function doc_cache_fb_last(start_str, end_str) {
+function clear_all_local_fb_caches() {
+  try {
+    fb_range_cache.clear();
+  } catch (_e1) {}
+  try {
+    localStorage.removeItem(CACHE_KEY_FB_RANGES);
+  } catch (_e2) {}
+}
+
+function doc_cache_fb_last(start_str, end_str, maxAgeMs = 0) {
+  const k = `${start_str}|${end_str}`;
+  const isFreshEnough = (obj) => {
+    if (!obj || obj.k !== k || !obj.local_chi_tiet || !obj.local_tong) return false;
+    if (maxAgeMs > 0) {
+      const ts = Number(obj.t || 0);
+      if (!ts || Date.now() - ts > maxAgeMs) return false;
+    }
+    return true;
+  };
+  try {
+    const rawMap = localStorage.getItem(CACHE_KEY_FB_RANGES);
+    if (rawMap) {
+      const parsed = JSON.parse(rawMap);
+      const obj = parsed && parsed[k];
+      if (isFreshEnough(obj)) {
+        return {
+          t: Number(obj.t || 0),
+          local_chi_tiet: obj.local_chi_tiet,
+          local_tong: obj.local_tong,
+          local_camps: obj.local_camps || {},
+        };
+      }
+    }
+  } catch (_eRanges) {}
   try {
     const raw = localStorage.getItem(CACHE_KEY_FB_LAST);
     if (!raw) return null;
     const obj = JSON.parse(raw);
-    if (obj && obj.k === `${start_str}|${end_str}` && obj.local_chi_tiet && obj.local_tong) {
+    if (isFreshEnough(obj)) {
       return {
+        t: Number(obj.t || 0),
         local_chi_tiet: obj.local_chi_tiet,
         local_tong: obj.local_tong,
         local_camps: obj.local_camps || {},
@@ -2789,7 +2854,7 @@ async function tai_du_lieu_google_sheets(
   const todayStr = format_ymd_date(new Date());
   const effStart = customStart || current_start_date || todayStr;
   const effEnd = customEnd || current_end_date || effStart;
-  const targetStart = allMode ? APP_DATA_MIN_DATE : clamp_min_data_date(dich_ngay_ymd(effStart, -35));
+  const targetStart = allMode ? APP_DATA_MIN_DATE : clamp_min_data_date(dich_ngay_ymd(effStart, -62));
   const plus3 = dich_ngay_ymd(effEnd, 3);
   const targetEnd = allMode
     ? "2099-12-31"
@@ -2825,19 +2890,27 @@ async function tai_du_lieu_google_sheets(
       const jntSyncUrl = build_apps_script_url(force || bypassServerCache ? "mode=jnt_sync_pending&force=1" : "mode=jnt_sync_pending");
       const nowJntMs = Date.now();
       if (jntSyncUrl && !window._jnt_bg_sync_inflight) {
-        if (force || bypassServerCache) {
-          if (nowJntMs - (window._last_jnt_bg_sync_ms || 0) > 15000) {
-            window._last_jnt_bg_sync_ms = nowJntMs;
-            window._jnt_bg_sync_inflight = true;
-            await Promise.race([
-              fetch(`${jntSyncUrl}&t=${nowJntMs}`, { cache: "no-store" }).catch(() => null),
-              new Promise((r) => setTimeout(r, 6000)),
-            ]);
-            window._jnt_bg_sync_inflight = false;
-          }
-        } else if (nowJntMs - (window._last_jnt_bg_sync_ms || 0) > 120000) {
+        const minGapMs = force || bypassServerCache ? 15000 : 120000;
+        if (nowJntMs - (window._last_jnt_bg_sync_ms || 0) > minGapMs) {
           window._last_jnt_bg_sync_ms = nowJntMs;
-          fetch(`${jntSyncUrl}&t=${nowJntMs}`, { cache: "no-store" }).catch(() => null);
+          window._jnt_bg_sync_inflight = true;
+          fetch(`${jntSyncUrl}&t=${nowJntMs}`, { cache: "no-store" })
+            .then((r) => (r && r.ok ? r.json() : null))
+            .then((jRes) => {
+              if (jRes && jRes.ok && Number(jRes.updatedRows || 0) > 0 && !customStart && !allMode) {
+                tai_du_lieu_google_sheets(true, "", "", false, false)
+                  .then((okRe) => {
+                    if (okRe && typeof run_silent_dashboard_rerender === "function") {
+                      run_silent_dashboard_rerender();
+                    }
+                  })
+                  .catch(() => {});
+              }
+            })
+            .catch(() => null)
+            .finally(() => {
+              window._jnt_bg_sync_inflight = false;
+            });
         }
       }
       const controller = new AbortController();
@@ -11718,12 +11791,8 @@ async function tai_va_cap_nhat_theo_ngay(
   };
 
   const ensure_min_skeleton_ms = async () => {
-    const nowTs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-    const minWait = _hadRealCardsAtStart ? 120 : 100;
-    const remain = minWait - (nowTs - _skStartedAt);
-    if (remain > 0) {
-      await new Promise((r) => setTimeout(r, remain));
-    }
+    // Trả kết quả ngay lập tức khi dữ liệu đã về, không ngủ giả làm trễ Tải lại / Đổi ngày
+    if (mySyncId !== _syncRequestId) return;
   };
 
   const finishDashboardSkeletonAndRender = async () => {
@@ -11760,15 +11829,6 @@ async function tai_va_cap_nhat_theo_ngay(
     trigger_opening_reveal();
   };
 
-  if (!isSilentBg) {
-    hide_all_popups();
-    // Kích hoạt Soft-Pulse Skeleton ngay lập tức khi mở app, đổi ngày, hoặc bấm nút Tải Lại thủ công
-    if (loadingOverlay) loadingOverlay.classList.add("hidden");
-    setDashboardReloadBlur(true);
-    set_refresh_button_loading(true);
-  }
-  set_last_sync_status("Đang cập nhật...", true);
-
   if (current_start_date > current_end_date) {
     const tmp = current_start_date;
     current_start_date = current_end_date;
@@ -11785,13 +11845,36 @@ async function tai_va_cap_nhat_theo_ngay(
     thong_ke_loaded_end >= reqTkEnd
   );
   const canReuseSheets = Boolean(
-    skipSheetsIfLoaded && tkRangeCovered && Array.isArray(data_hien_tai) && data_hien_tai.length > 0
+    skipSheetsIfLoaded && !bypassServerCache && tkRangeCovered && Array.isArray(data_hien_tai) && data_hien_tai.length > 0
   );
   const fbCacheKey = `${current_start_date}|${current_end_date}`;
-  const cachedFbEntry = fb_range_cache.get(fbCacheKey);
+  const fbCacheTtlMs = get_fb_range_cache_ttl_ms(current_end_date);
+  let cachedFbEntry = !bypassServerCache ? fb_range_cache.get(fbCacheKey) : null;
+  if (!cachedFbEntry && !bypassServerCache && canReuseSheets) {
+    const storedFb = doc_cache_fb_last(current_start_date, current_end_date, fbCacheTtlMs);
+    if (storedFb) {
+      cachedFbEntry = { timeMs: storedFb.t || Date.now(), result: storedFb };
+      fb_range_cache.set(fbCacheKey, cachedFbEntry);
+    }
+  }
   const canReuseFb = Boolean(
-    canReuseSheets && cachedFbEntry && Date.now() - cachedFbEntry.timeMs < 60000
+    canReuseSheets && !bypassServerCache && cachedFbEntry && Date.now() - cachedFbEntry.timeMs < fbCacheTtlMs
   );
+  const instantCacheHit = Boolean(
+    canReuseSheets && canReuseFb && !isAutoRetry && !bypassServerCache && !isSilentBg
+  );
+
+  if (!isSilentBg) {
+    hide_all_popups();
+    if (loadingOverlay) loadingOverlay.classList.add("hidden");
+    if (!instantCacheHit) {
+      setDashboardReloadBlur(true);
+      set_refresh_button_loading(true);
+      set_last_sync_status("Đang cập nhật...", true);
+    }
+  } else {
+    set_last_sync_status("Đang cập nhật...", true);
+  }
 
   // Tải nền hoặc đổi ngày: giữ Skeleton khối trơn tối thiểu 320ms rồi mới đổ số liệu thật + animate_number
   let softMode = false;
@@ -11838,8 +11921,8 @@ async function tai_va_cap_nhat_theo_ngay(
       }
     }
 
-    if (!canReuseSheets) {
-      fb_range_cache.clear();
+    if (bypassServerCache || !skipSheetsIfLoaded) {
+      clear_all_local_fb_caches();
     }
 
     const tbCoversReqRange = Boolean(
@@ -11850,9 +11933,28 @@ async function tai_va_cap_nhat_theo_ngay(
       thong_bao_loaded_start <= current_start_date &&
       thong_bao_loaded_end >= current_end_date
     );
-    const tbPromise = !tbCoversReqRange
-      ? tai_du_lieu_thong_bao_ngam(false, "", "", bypassServerCache).catch(() => data_tong_don_upyo)
+    const shouldFetchTbNow = bypassServerCache || !tbCoversReqRange;
+    const tbPromise = shouldFetchTbNow
+      ? tai_du_lieu_thong_bao_ngam(Boolean(bypassServerCache), "", "", bypassServerCache)
+          .catch(() => data_tong_don_upyo)
+          .finally(() => {
+            setTimeout(() => {
+              if (
+                mySyncId === _syncRequestId &&
+                !_isDashboardSyncRunning &&
+                cached_fb_chi_tiet &&
+                cached_fb_tong &&
+                typeof run_silent_dashboard_rerender === "function"
+              ) {
+                const topEl = document.getElementById("listTopCamp");
+                if (topEl && topEl.querySelector(".sk-sample-card")) {
+                  run_silent_dashboard_rerender();
+                }
+              }
+            }, 0);
+          })
       : Promise.resolve(data_tong_don_upyo);
+    void tbPromise;
 
     const buildFbPromise = () =>
       canReuseFb
@@ -11893,7 +11995,7 @@ async function tai_va_cap_nhat_theo_ngay(
       );
       const fbPromise = buildFbPromise();
 
-      [fbResult, gsResult] = await Promise.all([fbPromise, sheetsPromise, tbPromise]);
+      [fbResult, gsResult] = await Promise.all([fbPromise, sheetsPromise]);
       if (mySyncId !== _syncRequestId) return;
       cached_fb_chi_tiet = fbResult.local_chi_tiet;
       cached_fb_tong = fbResult.local_tong;
@@ -11912,7 +12014,6 @@ async function tai_va_cap_nhat_theo_ngay(
           ? Promise.resolve(true)
           : tai_du_lieu_google_sheets(!skipSheetsIfLoaded, "", "", false, bypassServerCache),
         fbPromise,
-        tbPromise,
       ]);
       if (mySyncId !== _syncRequestId) return;
       gsSuccess = Boolean(gsResult && data_hien_tai && data_hien_tai.length > 0);
@@ -12092,7 +12193,6 @@ function set_and_refresh(st, en) {
   hide_all_popups();
   // Khi chỉ đổi khoảng ngày xem, không cần tải lại toàn bộ Google Sheets nếu đã có sẵn trong RAM
   tai_va_cap_nhat_theo_ngay(false, true);
-  tai_du_lieu_thong_bao_ngam(false).catch(() => {});
 }
 
 // ==============================================================
@@ -13216,7 +13316,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.920";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.921";
   let winSizeMb = "";
   let macSizeMb = "";
 
