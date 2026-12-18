@@ -7797,6 +7797,53 @@ input::-ms-clear {
   color: #B91C1C;
 }
 
+.export-cp-status-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.export-cp-status-row .export-cp-status-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.export-ship-status-copy-btn {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid #F5A3A3;
+  background: #FFFFFF;
+  color: #B91C1C;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.export-ship-status-copy-btn:hover {
+  background: #FEE2E2;
+  border-color: #EF4444;
+}
+
+.export-ship-status-copy-btn:active {
+  transform: scale(0.96);
+}
+
+[data-theme="dark"] .export-ship-status-copy-btn {
+  background: #2C1D1B;
+  border-color: #7F1D1D;
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .export-ship-status-copy-btn:hover {
+  background: #3F2220;
+  border-color: #EF4444;
+}
+
 .export-cp-progress-track {
   width: 100%;
   height: 4px;

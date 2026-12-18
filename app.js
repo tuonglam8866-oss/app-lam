@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.919";
+const APP_FRONTEND_VERSION = "8.6.920";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13216,7 +13216,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.919";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.920";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -22768,12 +22768,20 @@ function sync_vtp_service_dd_ui() {
 function init_export_ship_modal() {
   const modal = document.getElementById("exportShipModal");
   if (!modal) return;
+  let _expShipStatusCopyText = "";
 
-  const setStatus = (text, state = "done") => {
+  const setStatus = (text, state = "done", copyText = "") => {
     const box = document.getElementById("expShipStatusBox");
     const txt = document.getElementById("expShipStatusText");
+    const copyBtn = document.getElementById("btnCopyExpShipStatus");
     const msg = String(text || "").trim();
+    const isErr = Boolean(msg) && state === "error";
+    _expShipStatusCopyText = isErr ? String(copyText || msg).trim() : "";
     if (txt) txt.textContent = msg;
+    if (copyBtn) {
+      copyBtn.classList.toggle("hidden", !isErr || !_expShipStatusCopyText);
+      if (copyBtn.textContent !== "Copy") copyBtn.textContent = "Copy";
+    }
     if (box) {
       box.classList.remove("is-done", "is-error");
       if (!msg) {
@@ -22792,6 +22800,24 @@ function init_export_ship_modal() {
   });
 
   document.getElementById("btnCloseExportShip")?.addEventListener("click", close_export_ship_modal);
+  document.getElementById("btnCopyExpShipStatus")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const copyBtn = e.currentTarget;
+    const textToCopy = String(
+      _expShipStatusCopyText || document.getElementById("expShipStatusText")?.textContent || ""
+    ).trim();
+    if (!textToCopy) return;
+    try {
+      await copy_to_clipboard_native_first(textToCopy);
+      if (copyBtn) {
+        copyBtn.textContent = "Đã copy ✓";
+        setTimeout(() => {
+          if (copyBtn) copyBtn.textContent = "Copy";
+        }, 1800);
+      }
+    } catch (_eCopy) {}
+  });
   modal.addEventListener("click", (e) => {
     if (e.target === modal) close_export_ship_modal();
   });
@@ -23605,13 +23631,25 @@ function init_export_ship_modal() {
           failList.length <= 2
             ? failList.join(" | ")
             : `${failList.slice(0, 2).join(" | ")} … (+${failList.length - 2} lỗi khác)`;
-        setStatus(`⚠️ Thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}: ${previewFail}`, "error");
+        const fullFailReport =
+          (Array.isArray(failList._detailLines) && failList._detailLines.length ? failList._detailLines : failList).join("\n");
+        setStatus(
+          `⚠️ Thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}: ${previewFail}`,
+          "error",
+          `Thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}:\n${fullFailReport}`
+        );
       } else {
         const previewFail =
           failList.length <= 2
             ? failList.join(" | ")
             : `${failList.slice(0, 2).join(" | ")} … (+${failList.length - 2} lỗi khác)`;
-        setStatus(`❌ Không đẩy được đơn nào: ${previewFail}`, "error");
+        const fullFailReport =
+          (Array.isArray(failList._detailLines) && failList._detailLines.length ? failList._detailLines : failList).join("\n");
+        setStatus(
+          `❌ Không đẩy được đơn nào: ${previewFail}`,
+          "error",
+          `Không đẩy được đơn nào (${failList.length} lỗi):\n${fullFailReport}`
+        );
       }
     } catch (err) {
       setStatus(`Lỗi đẩy đơn: ${(err && err.message) || err}`, "error");
@@ -24013,6 +24051,25 @@ function init_export_ship_modal() {
     };
   }
 
+  function record_jt_fail_detail(failList, r, shortMsg, rawDetail = "") {
+    const msg = String(shortMsg || "").trim() || "Lỗi đẩy đơn J&T";
+    failList.push(msg);
+    if (!Array.isArray(failList._detailLines)) failList._detailLines = [];
+    if (r && typeof r === "object") {
+      const regStr = [r.province, r.district, r.ward].filter(Boolean).join(" / ") || "(chưa rõ)";
+      const codVal = Math.max(0, Math.round(Number(r.cod) || 0));
+      const extra =
+        rawDetail && String(rawDetail).trim() && String(rawDetail).trim() !== msg
+          ? ` | Raw: ${String(rawDetail).trim()}`
+          : "";
+      failList._detailLines.push(
+        `${msg} | Khách: ${r.name || ""} | SĐT: ${r.phone || ""} | ĐC gốc: ${r.addr || ""} | 3 cấp: ${regStr} | COD: ${codVal}${extra}`
+      );
+    } else {
+      failList._detailLines.push(msg);
+    }
+  }
+
   async function push_jt_rows_via_open_api(jtRows, btn, okList, createdMvdItems, failList) {
     if (!Array.isArray(jtRows) || jtRows.length === 0) return { handled: true };
     const pushedKeyOf = (r) => `jt|${r.name}|${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}`;
@@ -24021,7 +24078,7 @@ function init_export_ship_modal() {
       if (btn) btn.textContent = `⏳ Đang đẩy J&T Open API ${i + 1}/${jtRows.length}...`;
       const jtGeoCheck = validate_vtp_order_geo(r);
       if (!jtGeoCheck.ok) {
-        failList.push(`[J&T] ${r.name}: ${jtGeoCheck.reason}`);
+        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${jtGeoCheck.reason}`);
         continue;
       }
       const orderBody = build_jnt_open_order_payload(r);
@@ -24050,7 +24107,9 @@ function init_export_ship_modal() {
           carrierCode: "JT",
         });
       } else {
-        failList.push(`[J&T] ${r.name}: ${(res && (res.msg || res.error)) || "Lỗi tạo đơn J&T Open API"}`);
+        const errTxt = (res && (res.msg || res.error)) || "Lỗi tạo đơn J&T Open API";
+        const rawCode = res && res.code != null ? `code=${res.code}` : "";
+        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${errTxt}`, rawCode);
       }
     }
     return { handled: true };
@@ -24065,7 +24124,7 @@ function init_export_ship_modal() {
     }
     const hasToken = await has_passive_jnt_token();
     if (!hasToken) {
-      failList.push("J&T: Cần cập nhật Apps Script applam_v8.6.892.gs (Open API)");
+      record_jt_fail_detail(failList, null, "J&T: Cần cập nhật Apps Script applam_v8.6.892.gs (Open API)");
       return;
     }
     if (btn) btn.textContent = "⏳ Đang lấy kho gửi J&T...";
@@ -24085,7 +24144,7 @@ function init_export_ship_modal() {
         : [];
     const sender = await resolve_jnt_sender_warehouse(mailList);
     if (!sender) {
-      failList.push(`J&T: Không lấy được kho gửi (${(mailData && mailData.msg) || "Kiểm tra Token J&T"})`);
+      record_jt_fail_detail(failList, null, `J&T: Không lấy được kho gửi (${(mailData && mailData.msg) || "Kiểm tra Token J&T"})`);
       return;
     }
 
@@ -24102,12 +24161,12 @@ function init_export_ship_modal() {
       if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${jtRows.length}...`;
       const jtGeoCheck = validate_vtp_order_geo(r);
       if (!jtGeoCheck.ok) {
-        failList.push(`[J&T] ${r.name}: ${jtGeoCheck.reason}`);
+        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${jtGeoCheck.reason}`);
         continue;
       }
       const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
       if (!reg) {
-        failList.push(`[J&T] ${r.name}: Không map được khu vực (${r.province} / ${r.district} / ${r.ward})`);
+        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: Không map được khu vực (${r.province} / ${r.district} / ${r.ward})`);
         continue;
       }
       const weightKgNum = Math.max(0.1, Math.round(((Number(r.weightGram) || (2000 * (Number(r.qty) || 1))) / 1000) * 100) / 100);
@@ -24175,7 +24234,7 @@ function init_export_ship_modal() {
         : 0;
       const jtCodFee = feeData && feeData.codFee != null ? String(feeData.codFee) : "0";
       if (!feeData || jtFeeVal <= 0) {
-        failList.push(`[J&T] ${r.name}: Không tính được cước phí (${(feeJson && feeJson.msg) || "kiểm tra khu vực/trọng lượng"})`);
+        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: Không tính được cước phí (${(feeJson && feeJson.msg) || "kiểm tra khu vực/trọng lượng"})`);
         continue;
       }
 
@@ -24322,7 +24381,7 @@ function init_export_ship_modal() {
           });
         }
       } else {
-        failList.push(`[J&T] ${r.name}: ${(cd && (cd.msg || cd.message)) || "Lỗi tạo đơn J&T"}`);
+        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${(cd && (cd.msg || cd.message)) || "Lỗi tạo đơn J&T"}`);
       }
     }
 
@@ -24373,7 +24432,7 @@ function init_export_ship_modal() {
             carrierCode: "JT",
           });
         } else {
-          failList.push(`[J&T] ${p.r.name}: Đã tạo trên J&T (ID ${p.orderId}) nhưng chưa lấy được MVĐ 12 số`);
+          record_jt_fail_detail(failList, p.r, `[J&T] ${p.r.name}: Đã tạo trên J&T (ID ${p.orderId}) nhưng chưa lấy được MVĐ 12 số`);
         }
       }
     }
@@ -24420,13 +24479,25 @@ function init_export_ship_modal() {
           failList.length <= 2
             ? failList.join(" | ")
             : `${failList.slice(0, 2).join(" | ")} … (+${failList.length - 2} lỗi khác)`;
-        setStatus(`⚠️ J&T thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}: ${previewFail}`, "error");
+        const fullFailReport =
+          (Array.isArray(failList._detailLines) && failList._detailLines.length ? failList._detailLines : failList).join("\n");
+        setStatus(
+          `⚠️ J&T thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}: ${previewFail}`,
+          "error",
+          `J&T thành công ${okList.length}, lỗi ${failList.length}${sheetSyncMsg}:\n${fullFailReport}`
+        );
       } else {
         const previewFail =
           failList.length <= 2
             ? failList.join(" | ")
             : `${failList.slice(0, 2).join(" | ")} … (+${failList.length - 2} lỗi khác)`;
-        setStatus(`❌ Không đẩy được đơn J&T nào: ${previewFail}`, "error");
+        const fullFailReport =
+          (Array.isArray(failList._detailLines) && failList._detailLines.length ? failList._detailLines : failList).join("\n");
+        setStatus(
+          `❌ Không đẩy được đơn J&T nào: ${previewFail}`,
+          "error",
+          `Không đẩy được đơn J&T nào (${failList.length} lỗi):\n${fullFailReport}`
+        );
       }
     } catch (err) {
       setStatus(`Lỗi đẩy đơn J&T: ${(err && err.message) || err}`, "error");
