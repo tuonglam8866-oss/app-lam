@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.934";
+const APP_FRONTEND_VERSION = "8.6.935";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1310,6 +1310,13 @@ function unlock_app(deferReveal) {
     sync_vtp_token_with_cloud()
       .then(() => {
         if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
+      })
+      .catch(() => {});
+  }
+  if (!window._jnt_logged_out_local && typeof sync_jnt_token_with_cloud === "function") {
+    sync_jnt_token_with_cloud()
+      .then(() => {
+        if (typeof refresh_jnt_settings_status === "function") refresh_jnt_settings_status();
       })
       .catch(() => {});
   }
@@ -12805,6 +12812,9 @@ function toggle_settings_popup(anchorBtn) {
   if (typeof refresh_vtp_settings_status === "function") {
     refresh_vtp_settings_status();
   }
+  if (typeof refresh_jnt_settings_status === "function") {
+    refresh_jnt_settings_status();
+  }
   if (typeof update_gemini_key_settings_ui === "function") {
     update_gemini_key_settings_ui();
   }
@@ -13433,7 +13443,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.934";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.935";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -14615,6 +14625,13 @@ window.addEventListener("DOMContentLoaded", async () => {
       })
       .catch(() => {});
   }
+  if (!window._jnt_logged_out_local && typeof sync_jnt_token_with_cloud === "function") {
+    sync_jnt_token_with_cloud()
+      .then(() => {
+        if (typeof refresh_jnt_settings_status === "function") refresh_jnt_settings_status();
+      })
+      .catch(() => {});
+  }
 
   document.getElementById("btnOpenVtpWebSettings")?.addEventListener("click", (e) => {
     open_vtp_web_in_app(e.currentTarget);
@@ -14624,6 +14641,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     const sm = document.getElementById("settingsPopup");
     if (sm && !sm.classList.contains("hidden")) {
       if (typeof refresh_vtp_settings_status === "function") refresh_vtp_settings_status();
+      if (typeof refresh_jnt_settings_status === "function") refresh_jnt_settings_status();
       if (typeof update_gemini_key_settings_ui === "function") update_gemini_key_settings_ui();
       if (typeof update_vietmap_quota_settings_ui === "function") update_vietmap_quota_settings_ui();
       if (typeof sync_gemini_quota_with_cloud === "function") sync_gemini_quota_with_cloud().catch(() => {});
@@ -14713,6 +14731,127 @@ window.addEventListener("DOMContentLoaded", async () => {
     } finally {
       if (btn) btn.disabled = false;
       refresh_vtp_settings_status();
+    }
+  });
+
+  window._jnt_logged_out_local = false;
+  async function refresh_jnt_settings_status() {
+    const badge = document.getElementById("jntAccountStatusBadge");
+    const btnLogin = document.getElementById("btnLoginJntSettings");
+    const btnOpen = document.getElementById("btnOpenJntWebSettings");
+    const btnLogout = document.getElementById("btnLogoutJnt");
+    if (badge) {
+      badge.classList.remove("is-logged-in", "is-logged-out");
+      badge.textContent = "Đang kiểm tra...";
+    }
+    const isDesktopLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+    let syncRes = null;
+    if (!window._jnt_logged_out_local && typeof sync_jnt_token_with_cloud === "function") {
+      syncRes = await sync_jnt_token_with_cloud(false).catch(() => null);
+    }
+    let loggedIn = false;
+    let cloudOnly = false;
+    if (isDesktopLocal && !window._jnt_logged_out_local) {
+      try {
+        const r = await fetch("/api/jnt-token-check");
+        if (r.ok) {
+          const d = await r.json().catch(() => null);
+          loggedIn = Boolean(d && d.ok && (d.valid || d.networkError));
+        }
+        if (!loggedIn) {
+          const rt = await fetch("/api/jnt-token");
+          if (rt.ok) {
+            const dt = await rt.json().catch(() => null);
+            loggedIn = Boolean(dt && dt.hasToken);
+          }
+        }
+      } catch (e) {}
+    } else if (!isDesktopLocal && syncRes && syncRes.cloudValid) {
+      loggedIn = true;
+      cloudOnly = true;
+    }
+    if (badge) {
+      badge.classList.toggle("is-logged-in", loggedIn);
+      badge.classList.toggle("is-logged-out", !loggedIn);
+      badge.textContent = loggedIn ? (cloudOnly ? "● Đã đồng bộ Cloud" : "● Đã đăng nhập") : "○ Chưa đăng nhập";
+    }
+    if (btnLogin) {
+      btnLogin.textContent = "Đăng nhập J&T";
+      btnLogin.classList.toggle("hidden", isDesktopLocal ? loggedIn : false);
+    }
+    if (btnOpen) {
+      btnOpen.classList.toggle("hidden", !(isDesktopLocal && loggedIn));
+    }
+    if (btnLogout) {
+      btnLogout.classList.toggle("hidden", !(isDesktopLocal && loggedIn));
+    }
+    return loggedIn;
+  }
+  window.refresh_jnt_settings_status = refresh_jnt_settings_status;
+
+  document.getElementById("btnLoginJntSettings")?.addEventListener("click", async () => {
+    const isDesktopLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+    if (!isDesktopLocal) {
+      alert("Vui lòng mở trên app APPLAM.exe để đăng nhập J&T Express 1 lần (sau đó Cloud tự đồng bộ cho Web & mọi máy khác).");
+      return;
+    }
+    const btn = document.getElementById("btnLoginJntSettings");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Đang mở J&T...";
+    }
+    try {
+      if (typeof relogin_jnt_and_sync_cloud === "function") {
+        const res = await relogin_jnt_and_sync_cloud(Boolean(window._jnt_logged_out_local));
+        if (res && res.ok) {
+          window._jnt_logged_out_local = false;
+          if (typeof show_update_toast_notification === "function") {
+            show_update_toast_notification(res.cloudSynced ? "✅ Đã đăng nhập J&T & đồng bộ Cloud cho toàn team!" : "✅ Đã đăng nhập J&T Express!");
+          }
+        } else if (res && !res.cancelled && res.message) {
+          alert(res.message);
+        }
+      }
+    } catch (e) {
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Đăng nhập J&T";
+      }
+      refresh_jnt_settings_status();
+    }
+  });
+
+  document.getElementById("btnOpenJntWebSettings")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btnOpenJntWebSettings");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Đang mở...";
+    }
+    try {
+      const r = await fetch("/api/jnt-open-web", { method: "POST" });
+      const d = await r.json().catch(() => null);
+      if (d && !d.ok && d.message) alert(d.message);
+    } catch (e) {
+      alert("Chức năng mở web J&T chỉ chạy trên app APPLAM.exe.");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Mở web J&T";
+      }
+    }
+  });
+
+  document.getElementById("btnLogoutJnt")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btnLogoutJnt");
+    if (btn) btn.disabled = true;
+    try {
+      await fetch("/api/jnt-logout", { method: "POST" });
+      window._jnt_logged_out_local = true;
+    } catch (e) {
+    } finally {
+      if (btn) btn.disabled = false;
+      refresh_jnt_settings_status();
     }
   });
 
@@ -26318,18 +26457,57 @@ async function fetch_jnt_cloud_web_batch_status(mvds, onStatusCb, parentSignal =
 async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
   let localHas = false;
   let localToken = "";
+  const isDesktopLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  if (isDesktopLocal) {
+    try {
+      const r0 = await fetch("/api/jnt-token?sync=1");
+      if (r0.ok) {
+        const info = await r0.json();
+        localHas = Boolean(info && info.hasToken);
+        localToken = String((info && info.token) || "").trim();
+      }
+    } catch (e) {}
+  }
+
+  let cloudToken = "";
   try {
-    const r0 = await fetch("/api/jnt-token?sync=1");
-    if (r0.ok) {
-      const info = await r0.json();
-      localHas = Boolean(info && info.hasToken);
-      localToken = String((info && info.token) || "").trim();
+    const url = typeof build_apps_script_url === "function" ? build_apps_script_url("mode=get_jnt_token") : "";
+    if (url) {
+      const rCloud = await fetch(url);
+      if (rCloud.ok) {
+        const dCloud = await rCloud.json().catch(() => null);
+        if (dCloud && dCloud.ok && dCloud.token) {
+          cloudToken = String(dCloud.token).trim();
+        }
+      }
     }
   } catch (e) {}
-  if (localHas && localToken) {
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const localExp = decode_jnt_jwt_exp(localToken);
+  const cloudExp = decode_jnt_jwt_exp(cloudToken);
+  const localValid = localHas && Boolean(localToken) && (localExp === 0 || localExp > nowSec + 60);
+  const cloudValid = Boolean(cloudToken) && (cloudExp === 0 || cloudExp > nowSec + 60);
+
+  if (localValid && (!cloudValid || (localExp > 0 && cloudExp > 0 && localExp > cloudExp) || cloudToken !== localToken)) {
     push_jnt_token_to_cloud(localToken).catch(() => {});
+    return { ok: true, token: localToken, cloudValid: true, updatedFromCloud: false };
   }
-  return { ok: localHas && Boolean(localToken), token: localToken, updatedFromCloud: false };
+
+  if (isDesktopLocal && !window._jnt_logged_out_local && cloudValid && (!localValid || forceAcceptCloud || (cloudExp > localExp && cloudToken !== localToken))) {
+    try {
+      const sr = await fetch("/api/jnt-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: cloudToken, source: "cloud" }),
+      });
+      if (sr.ok) {
+        return { ok: true, token: cloudToken, cloudValid: true, updatedFromCloud: true };
+      }
+    } catch (e) {}
+  }
+
+  return { ok: localValid || cloudValid, token: localToken || cloudToken, cloudValid, updatedFromCloud: false };
 }
 
 async function ensure_jnt_token_ready() {
@@ -26349,7 +26527,11 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
       });
       const data = await resp.json().catch(() => null);
       if (data && data.ok && data.token) {
+        window._jnt_logged_out_local = false;
         const pushed = await push_jnt_token_to_cloud(data.token).catch(() => false);
+        if (typeof window.refresh_jnt_settings_status === "function") {
+          try { window.refresh_jnt_settings_status(); } catch (e) {}
+        }
         return { ok: true, token: data.token, cloudSynced: Boolean(pushed) };
       }
       return {
