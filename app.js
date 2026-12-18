@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.929";
+const APP_FRONTEND_VERSION = "8.6.930";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13433,7 +13433,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.929";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.930";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26740,6 +26740,7 @@ async function scan_combined_status_sync_modal() {
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
       const mvdKey = rawMvd.toUpperCase();
+      const ownMvd = String(o.ma_van_don || "").trim();
       const stNorm = normSt(o.trang_thai);
       const q = typeof infer_ship_order_qty === "function" ? infer_ship_order_qty(o) : 1;
 
@@ -26754,7 +26755,11 @@ async function scan_combined_status_sync_modal() {
           oldStatus: String(o.trang_thai || "").trim(),
           totalQty: 0,
           rowStatuses: new Set(),
+          hangHoaStatuses: new Set(),
+          totalGiaBan: 0,
+          sheetCodThuVe: 0,
           hasUpdatable: false,
+          hasBlankChildMvd: false,
         };
         mvdMap.set(mvdKey, entry);
       } else {
@@ -26764,6 +26769,12 @@ async function scan_combined_status_sync_modal() {
       }
       entry.totalQty += q;
       entry.rowStatuses.add(stNorm);
+      if (!ownMvd || ownMvd === "-" || ownMvd === "—") {
+        entry.hasBlankChildMvd = true;
+      }
+      if (typeof accumulate_mvd_sheet_row === "function") {
+        accumulate_mvd_sheet_row(entry, o, stNorm);
+      }
       if (!PROTECTED_NORM.has(stNorm)) entry.hasUpdatable = true;
     }
 
@@ -27359,13 +27370,12 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
 
     const candMap = new Map();
     for (const [k, entry] of mvdMap.entries()) {
-      const needSuspiciousCheck = Boolean(
+      const needOldCodVerify = Boolean(
         entry.hasDeliveredRow &&
-        entry.hasSuspiciousCodNote &&
         entry.sheetCodThuVe > 50000 &&
         !_auto_jnt_cod_verified_session.has(k)
       );
-      if (entry.hasUpdatable || entry.needCodFill || entry.hasBlankChildMvd || needSuspiciousCheck) {
+      if (entry.hasUpdatable || entry.needCodFill || entry.hasBlankChildMvd || needOldCodVerify) {
         candMap.set(k, entry);
       }
     }
@@ -27375,14 +27385,21 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
     const mvds = (smartSel && smartSel.targets ? smartSel.targets : []).slice(0, 80).map((e) => e.mvd);
     if (mvds.length === 0) return;
 
-    // Gọi trực tiếp /api/jnt-batch-status (KHÔNG tự bật cửa sổ đăng nhập để không làm phiền khi chạy ngầm)
-    const resp = await fetch("/api/jnt-batch-status", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mvds }),
-    });
-    if (!resp.ok) return;
-    const dJnt = await resp.json().catch(() => null);
+    // Gọi trực tiếp /api/jnt-batch-status (KHÔNG tự bật cửa sổ đăng nhập), fallback sang Cloud JNT_AUTH_TOKEN nếu máy chưa đăng nhập J&T
+    let dJnt = null;
+    try {
+      const resp = await fetch("/api/jnt-batch-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mvds }),
+      });
+      if (resp.ok) {
+        dJnt = await resp.json().catch(() => null);
+      }
+    } catch (eLocJnt) {}
+    if (!dJnt || !dJnt.ok || !Array.isArray(dJnt.results)) {
+      dJnt = await fetch_jnt_cloud_web_batch_status(mvds).catch(() => null);
+    }
     if (!dJnt || !dJnt.ok || !Array.isArray(dJnt.results)) return;
 
     const changedItems = [];
