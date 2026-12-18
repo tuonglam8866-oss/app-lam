@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.933";
+const APP_FRONTEND_VERSION = "8.6.934";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -857,7 +857,7 @@ function la_don_hoan(trang_thai_raw) {
   return res;
 }
 
-const MIN_COD_THU_VE_FOR_DS = 100000;
+const MIN_COD_THU_VE_FOR_DS = 50000;
 
 function la_don_chuyen_khoan_full_text(txtRaw) {
   if (!txtRaw) return false;
@@ -13433,7 +13433,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.933";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.934";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26476,7 +26476,8 @@ function map_sheet_status_to_hang_hoa(statusStr, codCollected = 0) {
   const stNorm = bo_dau_tieng_viet(String(statusStr || "")).toUpperCase().replace(/\s+/g, " ").trim();
   if (!stNorm) return "";
   if (stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") {
-    return (Number(codCollected) || 0) > 50000 ? "Đã nhận" : "";
+    const cNum = Number(codCollected) || 0;
+    return cNum === 0 || cNum > 50000 ? "Đã nhận" : "";
   }
   // Đơn đã hoàn để kho tự kiểm tra và điền tay cột Hàng hóa ("Đã hoàn")
   if (
@@ -26810,7 +26811,7 @@ function evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codCollected, p
   const targetHhNorm = bo_dau_tieng_viet(targetHangHoa).toUpperCase().replace(/\s+/g, " ").trim();
   let needHangHoaUpdate = false;
   if (info.hangHoaStatuses) {
-    if (isDelivered && hasCodFromCarrier && thuVal <= 50000) {
+    if (isDelivered && hasCodFromCarrier && thuVal > 0 && thuVal <= 50000) {
       for (const curHh of info.hangHoaStatuses) {
         if (curHh === "DA NHAN" || curHh === "DA GUI HANG") {
           needHangHoaUpdate = true;
