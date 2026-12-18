@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.922";
+const APP_FRONTEND_VERSION = "8.6.923";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2317,36 +2317,60 @@ function play_web_speech_vi(text_doc) {
 // ==============================================================
 function parse_csv_lines(csvText) {
   const text = String(csvText || "");
+  if (!text) return [];
+  // Fast-path: không có dấu ngoặc kép -> tách thẳng theo dòng & dấu phẩy (nhanh hơn nhiều lần trên CSV lớn)
+  if (text.indexOf('"') === -1) {
+    const rawLines = text.split(/\r\n|\n|\r/);
+    const rows = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i];
+      if (!line || !line.trim()) continue;
+      const cols = line.split(",");
+      if (cols.some((field) => field.trim().length > 0)) {
+        rows.push(cols);
+      }
+    }
+    return rows;
+  }
+
   const rows = [];
   let row = [];
   let cur = "";
   let inQuotes = false;
+  let segStart = 0;
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (inQuotes) {
       if (ch === '"') {
+        if (i > segStart) cur += text.slice(segStart, i);
         if (i + 1 < text.length && text[i + 1] === '"') {
           cur += '"';
           i++;
         } else {
           inQuotes = false;
         }
+        segStart = i + 1;
       } else if (ch === "\r" || ch === "\n") {
+        if (i > segStart) cur += text.slice(segStart, i);
         if (ch === "\r" && i + 1 < text.length && text[i + 1] === "\n") {
           i++;
         }
         cur += " ";
-      } else {
-        cur += ch;
+        segStart = i + 1;
       }
     } else {
       if (ch === '"') {
+        if (i > segStart) cur += text.slice(segStart, i);
         inQuotes = true;
+        segStart = i + 1;
       } else if (ch === ",") {
+        if (i > segStart) cur += text.slice(segStart, i);
         row.push(cur);
         cur = "";
+        segStart = i + 1;
       } else if (ch === "\r" || ch === "\n") {
+        if (i > segStart) cur += text.slice(segStart, i);
         if (ch === "\r" && i + 1 < text.length && text[i + 1] === "\n") {
           i++;
         }
@@ -2356,12 +2380,12 @@ function parse_csv_lines(csvText) {
         }
         row = [];
         cur = "";
-      } else {
-        cur += ch;
+        segStart = i + 1;
       }
     }
   }
 
+  if (segStart < text.length) cur += text.slice(segStart);
   if (cur.length > 0 || row.length > 0) {
     row.push(cur);
     if (row.some((field) => field.trim().length > 0)) {
@@ -2854,7 +2878,9 @@ async function tai_du_lieu_google_sheets(
   const todayStr = format_ymd_date(new Date());
   const effStart = customStart || current_start_date || todayStr;
   const effEnd = customEnd || current_end_date || effStart;
-  const targetStart = allMode ? APP_DATA_MIN_DATE : clamp_min_data_date(dich_ngay_ymd(effStart, -62));
+  const recentThreshold = dich_ngay_ymd(todayStr, -30);
+  const lookbackDays = (bypassServerCache || effStart >= recentThreshold) ? -35 : -62;
+  const targetStart = allMode ? APP_DATA_MIN_DATE : clamp_min_data_date(dich_ngay_ymd(effStart, lookbackDays));
   const plus3 = dich_ngay_ymd(effEnd, 3);
   const targetEnd = allMode
     ? "2099-12-31"
@@ -11968,24 +11994,23 @@ async function tai_va_cap_nhat_theo_ngay(
   // Tải nền hoặc đổi ngày: giữ Skeleton khối trơn tối thiểu 320ms rồi mới đổ số liệu thật + animate_number
   let softMode = false;
   if (!canReuseSheets && !isAutoRetry) {
-    if (!(Array.isArray(data_hien_tai) && data_hien_tai.length > 0)) {
-      const cachedRows = doc_cache_thong_ke() || (await doc_cache_thong_ke_async());
-      if (mySyncId !== _syncRequestId) return;
-      if (cachedRows) {
-        data_hien_tai = cachedRows;
-      }
-    }
-    if (!Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2) {
-      const cachedTb = await doc_cache_tong_don_upyo_async();
-      if (mySyncId !== _syncRequestId) return;
-      if (cachedTb && Array.isArray(cachedTb.rows) && cachedTb.rows.length >= 2) {
-        data_tong_don_upyo = cachedTb.rows;
-        if (cachedTb.start) thong_bao_loaded_start = cachedTb.start;
-        if (cachedTb.end) thong_bao_loaded_end = cachedTb.end;
-        try {
-          rebuild_td_first_landing_index();
-        } catch (e) {}
-      }
+    const needTkIdb = !(Array.isArray(data_hien_tai) && data_hien_tai.length > 0);
+    const needTbIdb = !Array.isArray(data_tong_don_upyo) || data_tong_don_upyo.length < 2;
+    const syncCachedTk = needTkIdb ? doc_cache_thong_ke() : null;
+    if (syncCachedTk) data_hien_tai = syncCachedTk;
+    const [idbTkRows, idbTbObj] = await Promise.all([
+      needTkIdb && !syncCachedTk ? doc_cache_thong_ke_async() : Promise.resolve(null),
+      needTbIdb ? doc_cache_tong_don_upyo_async() : Promise.resolve(null),
+    ]);
+    if (mySyncId !== _syncRequestId) return;
+    if (idbTkRows) data_hien_tai = idbTkRows;
+    if (idbTbObj && Array.isArray(idbTbObj.rows) && idbTbObj.rows.length >= 2) {
+      data_tong_don_upyo = idbTbObj.rows;
+      if (idbTbObj.start) thong_bao_loaded_start = idbTbObj.start;
+      if (idbTbObj.end) thong_bao_loaded_end = idbTbObj.end;
+      try {
+        rebuild_td_first_landing_index();
+      } catch (e) {}
     }
     if (
       cust_first_mkt_indexed_td_ref !== data_tong_don_upyo ||
@@ -13405,7 +13430,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.922";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.923";
   let winSizeMb = "";
   let macSizeMb = "";
 
