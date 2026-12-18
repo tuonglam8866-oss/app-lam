@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.928";
+const APP_FRONTEND_VERSION = "8.6.929";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13433,7 +13433,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.928";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.929";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -25853,25 +25853,32 @@ function render_vtp_sync_modal() {
     (counts["XỬ LÝ ĐỀN BÙ"] || 0) +
     (counts["GIAO 1 PHẦN"] || 0);
 
+  const isCombinedCarrier = !excelMeta && (_vtp_sync_state.sourceType === "all" || _vtp_sync_state.jntChecked > 0 || _sync_carrier === "all");
   if (titleEl) {
-    titleEl.textContent = "UPDATE TRẠNG THÁI ĐƠN VIETTEL POST";
+    titleEl.textContent = isCombinedCarrier
+      ? "UPDATE TRẠNG THÁI ĐƠN VTP & J&T"
+      : "UPDATE TRẠNG THÁI ĐƠN VIETTEL POST";
   }
   if (subEl) {
-    subEl.textContent = "Quét trực tiếp trạng thái & COD thu về từ Viettel Post • Tự ghi cột N & P Google Sheet";
+    subEl.textContent = isCombinedCarrier
+      ? "Quét trực tiếp trạng thái & COD thực thu từ Viettel Post + J&T Express • Tự ghi cột N, O & P Google Sheet"
+      : "Quét trực tiếp trạng thái & COD thu về từ Viettel Post • Tự ghi cột N & P Google Sheet";
   }
   if (badgeEl) {
     badgeEl.textContent = excelMeta
       ? `EXCEL VTP: ${excelMeta.totalRows} ĐƠN`
-      : `VTP: ${_vtp_sync_state.totalChecked || 0} ĐƠN`;
+      : isCombinedCarrier
+        ? `VTP: ${_vtp_sync_state.vtpChecked || 0} • J&T: ${_vtp_sync_state.jntChecked || 0} ĐƠN`
+        : `VTP: ${_vtp_sync_state.totalChecked || 0} ĐƠN`;
   }
   if (chipEl) chipEl.textContent = isCommitted ? `Đã ghi ${items.length} đơn` : `${items.length} đơn đổi`;
 
   if (kpiEl) {
     kpiEl.innerHTML =
       `<div class="export-cp-kpi-card">` +
-      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : "QUÉT VIETTEL POST"}</span>` +
+      `<span class="export-cp-kpi-label">${excelMeta ? "ĐỌC FILE EXCEL" : isCombinedCarrier ? "QUÉT VTP & J&T" : "QUÉT VIETTEL POST"}</span>` +
       `<span class="export-cp-kpi-val">${excelMeta ? excelMeta.totalRows : (_vtp_sync_state.totalChecked || 0)} đơn</span>` +
-      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : "Đơn Viettel Post chưa chốt"}</span>` +
+      `<span class="export-cp-kpi-sub">${excelMeta ? `${excelMeta.matchedCount} đơn khớp Sheet` : isCombinedCarrier ? `VTP ${_vtp_sync_state.vtpChecked || 0} • J&T ${_vtp_sync_state.jntChecked || 0}` : "Đơn Viettel Post chưa chốt"}</span>` +
       `</div>` +
       `<div class="export-cp-kpi-card">` +
       `<span class="export-cp-kpi-label">${isCommitted ? "ĐÃ CẬP NHẬT" : "CẦN CẬP NHẬT"}</span>` +
@@ -27926,20 +27933,20 @@ function open_vtp_status_sync_modal() {
   if (!modal) return;
   const shouldAutoScan = !_vtp_sync_busy;
   if (!_vtp_sync_busy) {
-    _sync_carrier = "vtp";
+    _sync_carrier = "all";
     _vtp_sync_filter = "all";
     const sIn = document.getElementById("vtpSyncSearchInput");
     if (sIn) sIn.value = "";
     document.querySelectorAll("#vtpSyncFilterPills .vtp-sync-filter-pill").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-filter") === "all");
     });
-    _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: "vtp" };
+    _vtp_sync_state = { totalChecked: 0, vtpChecked: 0, jntChecked: 0, changedItems: [], counts: {}, scanned: false, idleReady: false, committed: false, excelMeta: null, sourceType: "all" };
     set_vtp_sync_status_msg("", "done");
   }
   modal.classList.remove("hidden");
   render_vtp_sync_modal();
   if (shouldAutoScan) {
-    scan_vtp_status_sync_modal();
+    scan_combined_status_sync_modal();
   }
 }
 
@@ -28272,7 +28279,7 @@ function init_vtp_status_sync_modal() {
     document.querySelectorAll("#vtpSyncDaysGroup .vtp-sync-day-btn").forEach((b) => {
       b.classList.toggle("active", b === btn);
     });
-    scan_vtp_status_sync_modal();
+    scan_combined_status_sync_modal();
   });
 
   document.getElementById("vtpSyncFilterPills")?.addEventListener("click", (e) => {
@@ -28291,7 +28298,7 @@ function init_vtp_status_sync_modal() {
 
   document.getElementById("btnVtpSyncScan")?.addEventListener("click", () => {
     if (_vtp_sync_busy) return;
-    scan_vtp_status_sync_modal();
+    scan_combined_status_sync_modal();
   });
 
   document.getElementById("btnDoCommitVtpSync")?.addEventListener("click", async () => {
