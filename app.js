@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.942";
+const APP_FRONTEND_VERSION = "8.6.943";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2746,10 +2746,47 @@ async function doc_cache_tong_don_upyo_async() {
 
 const CACHE_KEY_FB_LAST = "applam_cache_fb_last_v4";
 const CACHE_KEY_FB_RANGES = "applam_cache_fb_ranges_v1";
+const IDB_KEY_FB_RANGES = "fb_ranges_idb_v1";
+const FB_CACHE_TODAY_TTL_MS = 240000; // Ngày hôm nay: cache 4 phút (khớp server Apps Script)
+const FB_CACHE_PAST_TTL_MS = 7 * 24 * 60 * 60 * 1000; // Ngày quá khứ: cache bền vững 7 ngày trên máy (IndexedDB)
+let _idbFbSaveTimer = null;
+let _idbFbCacheMem = null;
 
 function get_fb_range_cache_ttl_ms(end_str) {
   const todayStr = format_ymd_date(new Date());
-  return end_str && end_str < todayStr ? 1800000 : 180000;
+  return end_str && end_str < todayStr ? FB_CACHE_PAST_TTL_MS : FB_CACHE_TODAY_TTL_MS;
+}
+
+function is_fb_cache_key_past(rangeKey) {
+  const parts = String(rangeKey || "").split("|");
+  const endStr = parts[1] || "";
+  const todayStr = format_ymd_date(new Date());
+  return Boolean(endStr && endStr < todayStr);
+}
+
+function schedule_save_fb_ranges_idb(entry) {
+  try {
+    if (!entry || !entry.k) return;
+    if (!_idbFbCacheMem || typeof _idbFbCacheMem !== "object") _idbFbCacheMem = {};
+    _idbFbCacheMem[entry.k] = entry;
+    const keys = Object.keys(_idbFbCacheMem);
+    if (keys.length > 60) {
+      keys.sort((a, b) => {
+        const pa = is_fb_cache_key_past(a) ? 1 : 0;
+        const pb = is_fb_cache_key_past(b) ? 1 : 0;
+        if (pa !== pb) return pb - pa; // ưu tiên giữ lại các ngày quá khứ
+        return (_idbFbCacheMem[b]?.t || 0) - (_idbFbCacheMem[a]?.t || 0);
+      });
+      for (const oldK of keys.slice(60)) delete _idbFbCacheMem[oldK];
+    }
+    if (_idbFbSaveTimer) clearTimeout(_idbFbSaveTimer);
+    _idbFbSaveTimer = setTimeout(() => {
+      _idbFbSaveTimer = null;
+      try {
+        idb_cache_set(IDB_KEY_FB_RANGES, _idbFbCacheMem).catch(() => {});
+      } catch (_eIdb) {}
+    }, 150);
+  } catch (_e) {}
 }
 
 function luu_cache_fb_last(start_str, end_str, fbRes) {
@@ -2771,21 +2808,79 @@ function luu_cache_fb_last(start_str, end_str, fbRes) {
       const mapObj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
       mapObj[k] = entry;
       const sortedKeys = Object.keys(mapObj).sort((a, b) => (mapObj[b]?.t || 0) - (mapObj[a]?.t || 0));
-      for (const oldK of sortedKeys.slice(6)) {
+      for (const oldK of sortedKeys.slice(10)) {
         delete mapObj[oldK];
       }
       localStorage.setItem(CACHE_KEY_FB_RANGES, JSON.stringify(mapObj));
     } catch (_eRanges) {}
+    schedule_save_fb_ranges_idb(entry);
   } catch (e) {}
 }
 
-function clear_all_local_fb_caches() {
+function clear_all_local_fb_caches(includePast = false) {
   try {
-    fb_range_cache.clear();
+    if (includePast) {
+      fb_range_cache.clear();
+    } else {
+      for (const k of Array.from(fb_range_cache.keys())) {
+        if (!is_fb_cache_key_past(k)) fb_range_cache.delete(k);
+      }
+    }
   } catch (_e1) {}
   try {
-    localStorage.removeItem(CACHE_KEY_FB_RANGES);
+    if (includePast) {
+      localStorage.removeItem(CACHE_KEY_FB_RANGES);
+      _idbFbCacheMem = {};
+      idb_cache_set(IDB_KEY_FB_RANGES, {}).catch(() => {});
+    } else {
+      const rawMap = localStorage.getItem(CACHE_KEY_FB_RANGES);
+      if (rawMap) {
+        const parsed = JSON.parse(rawMap);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const k of Object.keys(parsed)) {
+            if (!is_fb_cache_key_past(k)) delete parsed[k];
+          }
+          localStorage.setItem(CACHE_KEY_FB_RANGES, JSON.stringify(parsed));
+        }
+      }
+      if (_idbFbCacheMem && typeof _idbFbCacheMem === "object") {
+        let changed = false;
+        for (const k of Object.keys(_idbFbCacheMem)) {
+          if (!is_fb_cache_key_past(k)) {
+            delete _idbFbCacheMem[k];
+            changed = true;
+          }
+        }
+        if (changed) idb_cache_set(IDB_KEY_FB_RANGES, _idbFbCacheMem).catch(() => {});
+      }
+    }
   } catch (_e2) {}
+}
+
+async function doc_cache_fb_range_async(start_str, end_str, maxAgeMs = 0) {
+  const syncHit = doc_cache_fb_last(start_str, end_str, maxAgeMs);
+  if (syncHit) return syncHit;
+  const k = `${start_str}|${end_str}`;
+  try {
+    if (!_idbFbCacheMem) {
+      const loaded = await idb_cache_get(IDB_KEY_FB_RANGES);
+      _idbFbCacheMem = loaded && typeof loaded === "object" && !Array.isArray(loaded) ? loaded : {};
+    }
+    const obj = _idbFbCacheMem && _idbFbCacheMem[k];
+    if (!obj || obj.k !== k || !obj.local_chi_tiet || !obj.local_tong) return null;
+    if (maxAgeMs > 0) {
+      const ts = Number(obj.t || 0);
+      if (!ts || Date.now() - ts > maxAgeMs) return null;
+    }
+    return {
+      t: Number(obj.t || 0),
+      local_chi_tiet: obj.local_chi_tiet,
+      local_tong: obj.local_tong,
+      local_camps: obj.local_camps || {},
+    };
+  } catch (_e) {
+    return null;
+  }
 }
 
 function doc_cache_fb_last(start_str, end_str, maxAgeMs = 0) {
@@ -11973,7 +12068,7 @@ async function tai_va_cap_nhat_theo_ngay(
   const fbCacheTtlMs = get_fb_range_cache_ttl_ms(current_end_date);
   let cachedFbEntry = !bypassServerCache ? fb_range_cache.get(fbCacheKey) : null;
   if (!cachedFbEntry && !bypassServerCache && canReuseSheets) {
-    const storedFb = doc_cache_fb_last(current_start_date, current_end_date, fbCacheTtlMs);
+    const storedFb = await doc_cache_fb_range_async(current_start_date, current_end_date, fbCacheTtlMs);
     if (storedFb) {
       cachedFbEntry = { timeMs: storedFb.t || Date.now(), result: storedFb };
       fb_range_cache.set(fbCacheKey, cachedFbEntry);
@@ -12043,7 +12138,7 @@ async function tai_va_cap_nhat_theo_ngay(
     }
 
     if (bypassServerCache || !skipSheetsIfLoaded) {
-      clear_all_local_fb_caches();
+      clear_all_local_fb_caches(false);
     }
 
     const tbCoversReqRange = Boolean(
@@ -13443,7 +13538,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.942";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.943";
   let winSizeMb = "";
   let macSizeMb = "";
 
