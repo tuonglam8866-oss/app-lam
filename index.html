@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.944" />
+  <link rel="stylesheet" href="styles.css?v=8.6.945" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -527,7 +527,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.944</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.945</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1125,6 +1125,25 @@
         </div>
         <button type="button" class="od-close-btn" id="btnCloseSaleReport" title="Đóng">✕</button>
       </div>
+      <div class="lazy-modal-date-bar">
+        <div class="lazy-modal-date-left">
+          <span class="export-cp-section-label">Khoảng thời gian</span>
+          <span class="export-cp-days-badge" id="saleDayCountBadge">1 ngày</span>
+        </div>
+        <button type="button" id="btnSaleDateRange" class="rounded-btn btn-date-picker btn-date-range-unified exp-cp-date-btn lazy-modal-date-btn" aria-haspopup="dialog" title="Chọn khoảng thời gian Báo cáo Sale">
+          <span class="cal-icon-badge" aria-hidden="true">
+            <svg class="cal-svg-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1.75" y="3" width="12.5" height="11.25" rx="2.75" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M1.75 6.5H14.25" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M5 1.5V3.75M11 1.5V3.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="5.3" cy="9.4" r="1" fill="currentColor"/>
+              <circle cx="8" cy="9.4" r="1" fill="currentColor"/>
+              <circle cx="10.7" cy="9.4" r="1" fill="currentColor"/>
+            </svg>
+          </span>
+          <span id="saleDateRangeText">--/--/----</span>
+        </button>
+      </div>
       <div class="lazy-panel-modal-body">
         <section class="dashboard-col col-sale lazy-modal-col" id="colSale">
           <div class="cards-list-frame lazy-modal-frame" id="frameSale">
@@ -1148,6 +1167,25 @@
           <div class="export-cp-subtitle">Chỉ tải danh sách bài viết &amp; tương tác Facebook khi bạn bấm mở</div>
         </div>
         <button type="button" class="od-close-btn" id="btnCloseTopPosts" title="Đóng">✕</button>
+      </div>
+      <div class="lazy-modal-date-bar">
+        <div class="lazy-modal-date-left">
+          <span class="export-cp-section-label">Khoảng thời gian</span>
+          <span class="export-cp-days-badge" id="topPostsDayCountBadge">1 ngày</span>
+        </div>
+        <button type="button" id="btnTopPostsDateRange" class="rounded-btn btn-date-picker btn-date-range-unified exp-cp-date-btn lazy-modal-date-btn" aria-haspopup="dialog" title="Chọn khoảng thời gian Top bài win">
+          <span class="cal-icon-badge" aria-hidden="true">
+            <svg class="cal-svg-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1.75" y="3" width="12.5" height="11.25" rx="2.75" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M1.75 6.5H14.25" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M5 1.5V3.75M11 1.5V3.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="5.3" cy="9.4" r="1" fill="currentColor"/>
+              <circle cx="8" cy="9.4" r="1" fill="currentColor"/>
+              <circle cx="10.7" cy="9.4" r="1" fill="currentColor"/>
+            </svg>
+          </span>
+          <span id="topPostsDateRangeText">--/--/----</span>
+        </button>
       </div>
       <div class="lazy-panel-modal-body">
         <section class="dashboard-col col-top-camp lazy-modal-col" id="colTopCamp">
@@ -1560,7 +1598,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.944</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.945</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1773,6 +1811,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.944" defer></script>
+  <script src="app.js?v=8.6.945" defer></script>
 </body>
 </html>

@@ -8436,6 +8436,40 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   max-height: min(86vh, 780px);
   display: flex;
   flex-direction: column;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lazy-modal-date-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(140, 110, 88, 0.16);
+  background: rgba(250, 244, 234, 0.72);
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .lazy-modal-date-bar {
+  background: rgba(34, 25, 19, 0.72);
+  border-bottom-color: rgba(250, 243, 232, 0.12);
+}
+
+.lazy-modal-date-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lazy-modal-date-btn {
+  height: 32px !important;
+  padding: 0 11px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  flex-shrink: 0;
 }
 
 .lazy-panel-modal-body {

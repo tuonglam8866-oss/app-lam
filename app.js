@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.944";
+const APP_FRONTEND_VERSION = "8.6.945";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11181,8 +11181,10 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
   const frameSp = document.getElementById("frameSp");
   if (frameSp) frameSp.classList.toggle("is-scrolled", listSp.scrollTop > 4);
 
-  // 4. Lưu snapshot BÁO CÁO SALE — chỉ render khi người dùng bấm mở nút "Báo cáo Sale" (giảm DOM & CPU lúc load)
+// 4. Lưu snapshot BÁO CÁO SALE — chỉ tải & render khi người dùng bấm mở nút "Báo cáo Sale"
   window._last_sale_report_snapshot = {
+    start: start_str,
+    end: end_str,
     stats_sale_don: stats_sale_don || {},
     stats_sale_dt: stats_sale_dt || {},
     stats_sale_giao: stats_sale_giao || {},
@@ -11190,24 +11192,63 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
   };
   window._sale_modal_dirty = true;
   const saleModalEl = document.getElementById("saleReportModal");
-  if (saleModalEl && !saleModalEl.classList.contains("hidden") && typeof render_sale_report_modal_now === "function") {
-    render_sale_report_modal_now();
+  if (saleModalEl && !saleModalEl.classList.contains("hidden") && typeof load_and_render_sale_modal === "function") {
+    load_and_render_sale_modal(false);
   }
 
-  // 5. Lưu khoảng ngày TOP BÀI WIN — chỉ render & tải tương tác Facebook khi người dùng bấm mở nút "Top bài win"
+  // 5. Lưu khoảng ngày TOP BÀI WIN — chỉ tải & render (kèm tương tác FB) khi người dùng bấm mở nút "Top bài win"
   window._last_top_posts_range = { start: start_str, end: end_str };
   window._top_posts_modal_dirty = true;
   const topModalEl = document.getElementById("topPostsModal");
-  if (topModalEl && !topModalEl.classList.contains("hidden")) {
-    window._top_posts_modal_dirty = false;
-    render_top_10_camps_panel(start_str, end_str);
+  if (topModalEl && !topModalEl.classList.contains("hidden") && typeof load_and_render_top_posts_modal === "function") {
+    load_and_render_top_posts_modal(false);
   }
 }
 
-function render_sale_report_modal_now() {
+let sale_modal_date_start = "";
+let sale_modal_date_end = "";
+let sale_modal_custom_range = false;
+let top_posts_modal_date_start = "";
+let top_posts_modal_date_end = "";
+let top_posts_modal_custom_range = false;
+
+function format_lazy_modal_date_label(st, en) {
+  if (!st || !en) return "--/--/----";
+  return st === en
+    ? format_date_vn_display(st)
+    : `${format_date_vn_display(st)} → ${format_date_vn_display(en)}`;
+}
+
+function calc_lazy_modal_days_badge(st, en) {
+  if (!st || !en) return "1 ngày";
+  const d1 = parse_ymd_date(st);
+  const d2 = parse_ymd_date(en);
+  const diff = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+  return `${diff} ngày`;
+}
+
+function update_sale_modal_date_btn_ui() {
+  const txt = document.getElementById("saleDateRangeText");
+  const badge = document.getElementById("saleDayCountBadge");
+  const st = sale_modal_date_start || current_start_date;
+  const en = sale_modal_date_end || current_end_date;
+  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
+  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
+}
+
+function update_top_posts_modal_date_btn_ui() {
+  const txt = document.getElementById("topPostsDateRangeText");
+  const badge = document.getElementById("topPostsDayCountBadge");
+  const st = top_posts_modal_date_start || current_start_date;
+  const en = top_posts_modal_date_end || current_end_date;
+  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
+  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
+}
+
+function render_sale_report_modal_now(overrideStats = null) {
   const listSale = document.getElementById("listSale");
   if (!listSale) return;
-  const snap = window._last_sale_report_snapshot || {};
+  const snap = overrideStats || window._last_sale_report_snapshot || {};
   const stats_sale_don = snap.stats_sale_don || {};
   const stats_sale_dt = snap.stats_sale_dt || {};
   const stats_sale_giao = snap.stats_sale_giao || {};
@@ -11273,46 +11314,212 @@ function render_sale_report_modal_now() {
   if (frameSale) frameSale.classList.toggle("is-scrolled", listSale.scrollTop > 4);
 }
 
+async function load_and_render_sale_modal(forceFetch = false) {
+  const st = sale_modal_date_start || current_start_date;
+  const en = sale_modal_date_end || current_end_date;
+  update_sale_modal_date_btn_ui();
+  const listSale = document.getElementById("listSale");
+  const sameDash = st === current_start_date && en === current_end_date && window._last_sale_report_snapshot && window._last_sale_report_snapshot.start === st && window._last_sale_report_snapshot.end === en;
+  if (!forceFetch && sameDash) {
+    render_sale_report_modal_now(window._last_sale_report_snapshot);
+    return;
+  }
+  const needSheet =
+    !Array.isArray(data_hien_tai) ||
+    data_hien_tai.length === 0 ||
+    !thong_ke_loaded_start ||
+    !thong_ke_loaded_end ||
+    thong_ke_loaded_start > st ||
+    thong_ke_loaded_end < en;
+  if (needSheet) {
+    if (listSale) listSale.innerHTML = build_skeleton_list_html(4, "sale");
+    await tai_du_lieu_google_sheets(false, st, en).catch(() => {});
+  }
+  if (document.getElementById("saleReportModal")?.classList.contains("hidden")) return;
+  const res = dem_don_chi_tiet_theo_ngay(st, en);
+  render_sale_report_modal_now({
+    start: st,
+    end: en,
+    stats_sale_don: res.stats_sale_don || {},
+    stats_sale_dt: res.stats_sale_dt || {},
+    stats_sale_giao: res.stats_sale_giao || {},
+    stats_sale_hoan: res.stats_sale_hoan || {},
+  });
+}
+
+async function load_and_render_top_posts_modal(forceReload = false) {
+  const st = top_posts_modal_date_start || current_start_date;
+  const en = top_posts_modal_date_end || current_end_date;
+  update_top_posts_modal_date_btn_ui();
+  const listEl = document.getElementById("listTopCamp");
+  const sameDash = st === current_start_date && en === current_end_date;
+  let fbCampsToUse = sameDash ? cached_fb_camps : null;
+  const hasCamps = (obj) => obj && typeof obj === "object" && Object.values(obj).some((arr) => Array.isArray(arr) && arr.length > 0);
+  if (!forceReload && sameDash && hasCamps(cached_fb_camps)) {
+    window._top_posts_modal_dirty = false;
+    render_top_10_camps_panel(st, en, cached_fb_camps);
+    return;
+  }
+  const fbKey = `${st}|${en}`;
+  const ttlMs = typeof get_fb_range_cache_ttl_ms === "function" ? get_fb_range_cache_ttl_ms(en) : 240000;
+  let fbEntry = !forceReload ? fb_range_cache.get(fbKey) : null;
+  if (!fbEntry && typeof doc_cache_fb_range_async === "function") {
+    const stored = await doc_cache_fb_range_async(st, en, forceReload ? 0 : ttlMs);
+    if (stored && hasCamps(stored.local_camps)) {
+      fbEntry = { timeMs: stored.t || Date.now(), result: stored };
+      fb_range_cache.set(fbKey, fbEntry);
+    }
+  }
+  if (fbEntry && fbEntry.result && hasCamps(fbEntry.result.local_camps)) {
+    fbCampsToUse = fbEntry.result.local_camps;
+  } else {
+    if (listEl) listEl.innerHTML = build_skeleton_list_html(4, "default");
+    const fbRes = await quet_chi_phi_facebook_helper(st, en, false).catch(() => null);
+    if (fbRes && (!fbRes.local_fb_errors || fbRes.local_fb_errors.length === 0)) {
+      fb_range_cache.set(fbKey, { timeMs: Date.now(), result: fbRes });
+      if (typeof luu_cache_fb_last === "function") luu_cache_fb_last(st, en, fbRes);
+      fbCampsToUse = fbRes.local_camps || {};
+    } else if (typeof doc_cache_fb_range_async === "function") {
+      const stale = await doc_cache_fb_range_async(st, en, 0);
+      if (stale && hasCamps(stale.local_camps)) {
+        fbCampsToUse = stale.local_camps;
+      }
+      if (fbRes && Array.isArray(fbRes.local_fb_errors) && fbRes.local_fb_errors.length > 0) {
+        show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbRes.local_fb_errors[0]}`);
+      }
+    }
+  }
+  if (document.getElementById("topPostsModal")?.classList.contains("hidden")) return;
+  window._top_posts_modal_dirty = false;
+  render_top_10_camps_panel(st, en, fbCampsToUse || {});
+}
+
+function ap_dung_khoang_ngay_sale_modal(st, en) {
+  sale_modal_date_start = st || current_start_date;
+  sale_modal_date_end = en || st || current_end_date;
+  sale_modal_custom_range = true;
+  const calPopup = document.getElementById("calendarPopup");
+  calPopup?.classList.add("hidden");
+  calPopup?.classList.remove("is-modal-cal");
+  document.getElementById("btnSaleDateRange")?.classList.remove("is-open");
+  const card = document.getElementById("saleReportModalCard");
+  if (card) card.style.transform = "";
+  current_cal_target = null;
+  load_and_render_sale_modal(false);
+}
+
+function ap_dung_khoang_ngay_top_posts_modal(st, en) {
+  top_posts_modal_date_start = st || current_start_date;
+  top_posts_modal_date_end = en || st || current_end_date;
+  top_posts_modal_custom_range = true;
+  const calPopup = document.getElementById("calendarPopup");
+  calPopup?.classList.add("hidden");
+  calPopup?.classList.remove("is-modal-cal");
+  document.getElementById("btnTopPostsDateRange")?.classList.remove("is-open");
+  const card = document.getElementById("topPostsModalCard");
+  if (card) card.style.transform = "";
+  current_cal_target = null;
+  load_and_render_top_posts_modal(false);
+}
+
 function open_sale_report_modal() {
   const modal = document.getElementById("saleReportModal");
   if (!modal) return;
-  modal.classList.remove("hidden");
-  if (window._sale_modal_dirty !== false || !document.getElementById("listSale")?.children?.length) {
-    render_sale_report_modal_now();
+  if (!sale_modal_custom_range || !sale_modal_date_start || !sale_modal_date_end) {
+    sale_modal_date_start = current_start_date;
+    sale_modal_date_end = current_end_date;
   }
+  modal.classList.remove("hidden");
+  load_and_render_sale_modal(false);
 }
 
 function close_sale_report_modal() {
   document.getElementById("saleReportModal")?.classList.add("hidden");
+  const card = document.getElementById("saleReportModalCard");
+  if (card) card.style.transform = "";
+  if (current_cal_target === "sale_report") {
+    const calPopup = document.getElementById("calendarPopup");
+    calPopup?.classList.add("hidden");
+    calPopup?.classList.remove("is-modal-cal");
+    document.getElementById("btnSaleDateRange")?.classList.remove("is-open");
+    current_cal_target = null;
+  }
 }
 
 function open_top_posts_modal() {
   const modal = document.getElementById("topPostsModal");
   if (!modal) return;
-  modal.classList.remove("hidden");
-  const rng = window._last_top_posts_range || { start: current_start_date, end: current_end_date };
-  if (window._top_posts_modal_dirty !== false || !document.getElementById("listTopCamp")?.children?.length) {
-    window._top_posts_modal_dirty = false;
-    render_top_10_camps_panel(rng.start, rng.end);
+  if (!top_posts_modal_custom_range || !top_posts_modal_date_start || !top_posts_modal_date_end) {
+    top_posts_modal_date_start = current_start_date;
+    top_posts_modal_date_end = current_end_date;
   }
+  modal.classList.remove("hidden");
+  load_and_render_top_posts_modal(false);
 }
 
 function close_top_posts_modal() {
   document.getElementById("topPostsModal")?.classList.add("hidden");
+  const card = document.getElementById("topPostsModalCard");
+  if (card) card.style.transform = "";
+  if (current_cal_target === "top_posts") {
+    const calPopup = document.getElementById("calendarPopup");
+    calPopup?.classList.add("hidden");
+    calPopup?.classList.remove("is-modal-cal");
+    document.getElementById("btnTopPostsDateRange")?.classList.remove("is-open");
+    current_cal_target = null;
+  }
 }
 
 function init_sale_and_top_posts_modals() {
   const saleModal = document.getElementById("saleReportModal");
   const topModal = document.getElementById("topPostsModal");
+  const btnSaleDate = document.getElementById("btnSaleDateRange");
+  const btnTopDate = document.getElementById("btnTopPostsDateRange");
   document.getElementById("btnSaleReportModal")?.addEventListener("click", open_sale_report_modal);
   document.getElementById("btnCloseSaleReport")?.addEventListener("click", close_sale_report_modal);
   saleModal?.addEventListener("click", (e) => {
     if (e.target === saleModal) close_sale_report_modal();
   });
+  btnSaleDate?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_calendar_popup("sale_report", btnSaleDate);
+  });
   document.getElementById("btnTopPostsModal")?.addEventListener("click", open_top_posts_modal);
   document.getElementById("btnCloseTopPosts")?.addEventListener("click", close_top_posts_modal);
   topModal?.addEventListener("click", (e) => {
     if (e.target === topModal) close_top_posts_modal();
+  });
+  btnTopDate?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_calendar_popup("top_posts", btnTopDate);
+  });
+  document.addEventListener("click", (e) => {
+    if (
+      current_cal_target === "sale_report" &&
+      !e.target.closest("#calendarPopup") &&
+      !e.target.closest("#btnSaleDateRange")
+    ) {
+      const calPopup = document.getElementById("calendarPopup");
+      calPopup?.classList.add("hidden");
+      calPopup?.classList.remove("is-modal-cal");
+      btnSaleDate?.classList.remove("is-open");
+      const card = document.getElementById("saleReportModalCard");
+      if (card) card.style.transform = "";
+      current_cal_target = null;
+    }
+    if (
+      current_cal_target === "top_posts" &&
+      !e.target.closest("#calendarPopup") &&
+      !e.target.closest("#btnTopPostsDateRange")
+    ) {
+      const calPopup = document.getElementById("calendarPopup");
+      calPopup?.classList.add("hidden");
+      calPopup?.classList.remove("is-modal-cal");
+      btnTopDate?.classList.remove("is-open");
+      const card = document.getElementById("topPostsModalCard");
+      if (card) card.style.transform = "";
+      current_cal_target = null;
+    }
   });
 }
 
@@ -11839,7 +12046,7 @@ function filter_top_posts_under_cpds_limit(postGroups, maxCpdsPct = 25) {
   });
 }
 
-function render_top_10_camps_panel(start_str, end_str) {
+function render_top_10_camps_panel(start_str, end_str, customFbCamps = null) {
   const listEl = document.getElementById("listTopCamp");
   if (!listEl) return;
 
@@ -11873,7 +12080,7 @@ function render_top_10_camps_panel(start_str, end_str) {
 
   listEl.innerHTML = "";
 
-  const allCamps = lay_tat_ca_camp_cong_ty(cached_fb_camps || {});
+  const allCamps = lay_tat_ca_camp_cong_ty(customFbCamps || cached_fb_camps || {});
   const { countsByCampId, closedByCampId, ordersByCampId, revenueByCampId } = tinh_ket_qua_camp_tu_tong_don(
     "__ALL__",
     allCamps,
@@ -12214,10 +12421,24 @@ async function tai_va_cap_nhat_theo_ngay(
             current_start_date,
             current_end_date,
             bypassServerCache
-          ).then((res) => {
+          ).then(async (res) => {
             if (!res.local_fb_errors || res.local_fb_errors.length === 0) {
               fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result: res });
               luu_cache_fb_last(current_start_date, current_end_date, res);
+              return res;
+            }
+            const totalSpend = Object.values(res.local_tong || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+            if (totalSpend <= 0) {
+              const staleFb = await doc_cache_fb_range_async(current_start_date, current_end_date, 0);
+              if (staleFb && staleFb.local_tong && Object.values(staleFb.local_tong).some((v) => (Number(v) || 0) > 0)) {
+                return {
+                  local_chi_tiet: staleFb.local_chi_tiet,
+                  local_tong: staleFb.local_tong,
+                  local_camps: staleFb.local_camps || {},
+                  local_fb_errors: res.local_fb_errors,
+                  _usedStaleFallback: true,
+                };
+              }
             }
             return res;
           });
@@ -12523,6 +12744,8 @@ function update_cal_range_highlight() {
   const isExpCpCal = current_cal_target === "exp_cp";
   const isExpShipCal = current_cal_target === "exp_ship";
   const isExpDataCal = current_cal_target === "exp_data";
+  const isSaleRepCal = current_cal_target === "sale_report";
+  const isTopPostsCal = current_cal_target === "top_posts";
   let rStart = isOdCal
     ? (od_date_start || "")
     : isMcCal
@@ -12533,6 +12756,10 @@ function update_cal_range_highlight() {
     ? (exp_ship_date_start || "")
     : isExpDataCal
     ? (exp_data_date_start || current_start_date)
+    : isSaleRepCal
+    ? (sale_modal_date_start || current_start_date)
+    : isTopPostsCal
+    ? (top_posts_modal_date_start || current_start_date)
     : current_start_date;
   let rEnd = isOdCal
     ? (od_date_end || od_date_start || "")
@@ -12544,6 +12771,10 @@ function update_cal_range_highlight() {
     ? (exp_ship_date_end || exp_ship_date_start || "")
     : isExpDataCal
     ? (exp_data_date_end || exp_data_date_start || current_end_date)
+    : isSaleRepCal
+    ? (sale_modal_date_end || sale_modal_date_start || current_end_date)
+    : isTopPostsCal
+    ? (top_posts_modal_date_end || top_posts_modal_date_start || current_end_date)
     : current_end_date;
 
   if (cal_pick_step === 1 && cal_temp_start) {
@@ -12728,6 +12959,10 @@ function render_calendar_grid(year, month) {
           ap_dung_khoang_ngay_xuat_ship(st, en);
         } else if (current_cal_target === "exp_data") {
           ap_dung_khoang_ngay_xuat_du_lieu(st, en);
+        } else if (current_cal_target === "sale_report") {
+          ap_dung_khoang_ngay_sale_modal(st, en);
+        } else if (current_cal_target === "top_posts") {
+          ap_dung_khoang_ngay_top_posts_modal(st, en);
         } else {
           set_and_refresh(st, en);
         }
@@ -12760,6 +12995,10 @@ function toggle_calendar_popup(targetType, anchorBtn) {
     anchorBtn.classList.remove("is-open");
     const expCardReset = document.getElementById("exportDataCard");
     if (expCardReset) expCardReset.style.transform = "";
+    const saleCardReset = document.getElementById("saleReportModalCard");
+    if (saleCardReset) saleCardReset.style.transform = "";
+    const topCardReset = document.getElementById("topPostsModalCard");
+    if (topCardReset) topCardReset.style.transform = "";
     current_cal_target = null;
     cal_pick_step = 0;
     cal_temp_start = null;
@@ -12783,6 +13022,10 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       ? (exp_ship_date_end || exp_ship_date_start || current_end_date || current_start_date)
       : current_cal_target === "exp_data"
       ? (exp_data_date_end || exp_data_date_start || current_end_date || current_start_date)
+      : current_cal_target === "sale_report"
+      ? (sale_modal_date_end || sale_modal_date_start || current_end_date || current_start_date)
+      : current_cal_target === "top_posts"
+      ? (top_posts_modal_date_end || top_posts_modal_date_start || current_end_date || current_start_date)
       : (current_end_date || current_start_date);
   const dt = parse_ymd_date(baseDateStr);
   current_cal_year = dt.getFullYear();
@@ -12797,31 +13040,41 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       current_cal_target === "mc_filter" ||
       current_cal_target === "exp_cp" ||
       current_cal_target === "exp_ship" ||
-      current_cal_target === "exp_data"
+      current_cal_target === "exp_data" ||
+      current_cal_target === "sale_report" ||
+      current_cal_target === "top_posts"
   );
   calPopup.classList.remove("hidden");
   anchorBtn.classList.add("is-open");
   const rect = anchorBtn.getBoundingClientRect();
   const popupWidth = calPopup.offsetWidth || 444;
   const popupHeight = calPopup.offsetHeight || 410;
-  const expDataCard = document.getElementById("exportDataCard");
-  if (expDataCard && current_cal_target !== "exp_data") {
-    expDataCard.style.transform = "";
-  }
+  const rightSideCard =
+    current_cal_target === "exp_data"
+      ? document.getElementById("exportDataCard")
+      : current_cal_target === "sale_report"
+      ? document.getElementById("saleReportModalCard")
+      : current_cal_target === "top_posts"
+      ? document.getElementById("topPostsModalCard")
+      : null;
+  ["exportDataCard", "saleReportModalCard", "topPostsModalCard"].forEach((cid) => {
+    const el = document.getElementById(cid);
+    if (el && el !== rightSideCard) el.style.transform = "";
+  });
 
   let left = rect.left;
   let top = rect.bottom + 7;
 
-  if (current_cal_target === "exp_data" && expDataCard) {
-    expDataCard.style.transform = "";
-    const cardRect = expDataCard.getBoundingClientRect();
+  if (rightSideCard) {
+    rightSideCard.style.transform = "";
+    const cardRect = rightSideCard.getBoundingClientRect();
     const gap = 14;
     if (window.innerWidth >= cardRect.width + popupWidth + gap + 24) {
       let desiredCalLeft = cardRect.right + gap;
       const maxCalLeft = window.innerWidth - popupWidth - 12;
       if (desiredCalLeft > maxCalLeft) {
         const shiftLeft = desiredCalLeft - maxCalLeft;
-        expDataCard.style.transform = `translateX(${-Math.round(shiftLeft)}px)`;
+        rightSideCard.style.transform = `translateX(${-Math.round(shiftLeft)}px)`;
         desiredCalLeft = maxCalLeft;
       }
       left = desiredCalLeft;
@@ -12864,6 +13117,8 @@ function sync_cal_preset_sidebar_ui() {
   const isExpCpCal = current_cal_target === "exp_cp";
   const isExpShipCal = current_cal_target === "exp_ship";
   const isExpDataCal = current_cal_target === "exp_data";
+  const isSaleRepCal = current_cal_target === "sale_report";
+  const isTopPostsCal = current_cal_target === "top_posts";
   const allBtn = document.getElementById("btnCalAllDates");
   if (allBtn) allBtn.classList.toggle("hidden", !(isAllTableOd || isExpShipCal));
 
@@ -12877,6 +13132,10 @@ function sync_cal_preset_sidebar_ui() {
     ? exp_ship_date_start
     : isExpDataCal
     ? (exp_data_date_start || current_start_date)
+    : isSaleRepCal
+    ? (sale_modal_date_start || current_start_date)
+    : isTopPostsCal
+    ? (top_posts_modal_date_start || current_start_date)
     : current_start_date;
   const en = isOdCal
     ? od_date_end
@@ -12888,6 +13147,10 @@ function sync_cal_preset_sidebar_ui() {
     ? exp_ship_date_end
     : isExpDataCal
     ? (exp_data_date_end || current_end_date)
+    : isSaleRepCal
+    ? (sale_modal_date_end || current_end_date)
+    : isTopPostsCal
+    ? (top_posts_modal_date_end || current_end_date)
     : current_end_date;
   const activePreset = detect_active_cal_preset(st, en, isAllTableOd || isExpShipCal);
 
@@ -12916,6 +13179,10 @@ function apply_cal_preset_choice(preset) {
     ap_dung_khoang_ngay_xuat_ship(st, en);
   } else if (current_cal_target === "exp_data" && st && en) {
     ap_dung_khoang_ngay_xuat_du_lieu(st, en);
+  } else if (current_cal_target === "sale_report" && st && en) {
+    ap_dung_khoang_ngay_sale_modal(st, en);
+  } else if (current_cal_target === "top_posts" && st && en) {
+    ap_dung_khoang_ngay_top_posts_modal(st, en);
   } else if (st && en) {
     set_and_refresh(st, en);
   }
@@ -13573,7 +13840,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.944";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.945";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15791,6 +16058,26 @@ window.addEventListener("DOMContentLoaded", async () => {
         calPop.classList.add("hidden");
         calPop.classList.remove("is-modal-cal");
         document.getElementById("btnExpDataDateRange")?.classList.remove("is-open");
+        const expCardEsc = document.getElementById("exportDataCard");
+        if (expCardEsc) expCardEsc.style.transform = "";
+        current_cal_target = null;
+        return;
+      }
+      if (current_cal_target === "sale_report" && calPop && !calPop.classList.contains("hidden")) {
+        calPop.classList.add("hidden");
+        calPop.classList.remove("is-modal-cal");
+        document.getElementById("btnSaleDateRange")?.classList.remove("is-open");
+        const saleCardEsc = document.getElementById("saleReportModalCard");
+        if (saleCardEsc) saleCardEsc.style.transform = "";
+        current_cal_target = null;
+        return;
+      }
+      if (current_cal_target === "top_posts" && calPop && !calPop.classList.contains("hidden")) {
+        calPop.classList.add("hidden");
+        calPop.classList.remove("is-modal-cal");
+        document.getElementById("btnTopPostsDateRange")?.classList.remove("is-open");
+        const topCardEsc = document.getElementById("topPostsModalCard");
+        if (topCardEsc) topCardEsc.style.transform = "";
         current_cal_target = null;
         return;
       }
