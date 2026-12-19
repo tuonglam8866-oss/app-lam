@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.938";
+const APP_FRONTEND_VERSION = "8.6.939";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13077,7 +13077,7 @@ function is_mobile_pwa_safe_to_auto_reload() {
   try {
     const active = document.activeElement;
     if (active && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName || "")) return false;
-    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal"];
+    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal"];
     for (const sel of modalSelectors) {
       const el = document.querySelector(sel);
       if (el && !el.classList.contains("hidden")) return false;
@@ -13443,7 +13443,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.938";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.939";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15694,6 +15694,16 @@ window.addEventListener("DOMContentLoaded", async () => {
         dong_bang_khach_hang_camp();
         return;
       }
+      const zoomOverlay = document.getElementById("acctZoomOverlay");
+      if (zoomOverlay && !zoomOverlay.classList.contains("hidden")) {
+        zoomOverlay.classList.add("hidden");
+        return;
+      }
+      const acctModal = document.getElementById("accountingModal");
+      if (acctModal && !acctModal.classList.contains("hidden")) {
+        if (typeof close_accounting_modal === "function") close_accounting_modal();
+        return;
+      }
       hide_all_popups();
       dong_bang_don_hang_chi_tiet();
       dong_bang_camp_mkt();
@@ -15703,6 +15713,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   init_export_cp_modal();
   init_export_ship_modal();
   if (typeof init_export_data_modal === "function") init_export_data_modal();
+  if (typeof init_accounting_modal === "function") init_accounting_modal();
   init_import_mvd_modal();
   if (typeof init_vtp_status_sync_modal === "function") init_vtp_status_sync_modal();
 
@@ -29608,4 +29619,799 @@ function init_export_data_modal() {
   });
 
   syncSelectedUI();
+}
+
+// ==============================================================
+// MODAL KẾ TOÁN: LẤY MÃ VẬN ĐƠN TỪ NHIỀU ẢNH & XUẤT EXCEL (.XLSX)
+// ==============================================================
+let _acct_rows = [];
+let _acct_busy = false;
+let _acct_row_seq = 1;
+
+function detect_carrier_label_from_mvd(mvd) {
+  const s = String(mvd || "").trim().toUpperCase();
+  if (!s) return "";
+  if (/^8\d{11}$/.test(s)) return "J&T";
+  if (/^(?:PKE|1\d{9,14}|\d{10,15}[A-Z]{1,3}$)/i.test(s) || /^VTP/i.test(s)) return "VTP";
+  return "";
+}
+
+function extract_tracking_codes_from_raw_text(rawText) {
+  const txt = String(rawText || "").trim();
+  if (!txt) return [];
+  const out = [];
+  const seen = new Set();
+  const pushCode = (cand) => {
+    const clean = String(cand || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!clean || clean.length < 9 || clean.length > 20) return;
+    // Loại bỏ SĐT VN (0xxxxxxxxx hoặc 84xxxxxxxxx != 8xxxxxxxxxxx 12 số)
+    if (/^0\d{8,10}$/.test(clean)) return;
+    if (/^84\d{9}$/.test(clean)) return;
+    // Chỉ nhận chuẩn J&T (8 + 11 số) hoặc Viettel Post (PKE..., hoặc 10-15 số có thể kèm hậu tố chữ như OH)
+    const isJnt = /^8\d{11}$/.test(clean);
+    const isPke = /^PKE\d{8,13}[A-Z]{0,2}$/.test(clean);
+    const isVtpNum = /^1\d{10,14}[A-Z]{0,3}$/.test(clean) || /^\d{10,15}[A-Z]{1,3}$/.test(clean);
+    if (!isJnt && !isPke && !isVtpNum) return;
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  };
+
+  // Thử tách theo JSON / key=val trước nếu là mã QR chứa URL/JSON
+  const upperTxt = txt.toUpperCase();
+  const tokens = upperTxt.match(/[A-Z0-9]{9,22}/g) || [];
+  for (const tk of tokens) {
+    pushCode(tk);
+  }
+  return out;
+}
+
+function build_loaded_mvd_lookup_map() {
+  const map = new Map();
+  const orders = typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function"
+    ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
+    : [];
+  const addKey = (k, rec) => {
+    const up = String(k || "").trim().toUpperCase();
+    if (!up || up.length < 6) return;
+    if (!map.has(up)) {
+      map.set(up, rec);
+    } else {
+      const ex = map.get(up);
+      ex.giaBan += rec.giaBan;
+      ex.codThuVe += rec.codThuVe;
+      if (!ex.khach && rec.khach) ex.khach = rec.khach;
+      if (!ex.sdt && rec.sdt) ex.sdt = rec.sdt;
+    }
+  };
+  for (const o of orders) {
+    const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
+    if (!rawMvd || rawMvd === "-" || rawMvd === "—") continue;
+    const mUp = rawMvd.toUpperCase();
+    const rec = {
+      matchedMvd: rawMvd,
+      carrier: detect_carrier_label_from_mvd(mUp) || (String(o.dvvc || "").toUpperCase().includes("J") ? "J&T" : String(o.dvvc || "").toUpperCase().includes("V") ? "VTP" : ""),
+      khach: String(o.ho_ten || o.parent_ho_ten || "").trim(),
+      sdt: String(o.sdt || o.parent_sdt || "").trim(),
+      trangThai: String(o.trang_thai || "").trim(),
+      giaBan: Math.max(0, Math.round(Number(o.gia_ban) || 0)),
+      codThuVe: Math.max(0, Math.round(Number(o.cod_thu_ve) || 0)),
+    };
+    addKey(mUp, { ...rec });
+    const noPke = mUp.replace(/^PKE(?=\d)/, "");
+    if (noPke !== mUp) addKey(noPke, { ...rec });
+    const noTrailLetters = mUp.replace(/[A-Z]+$/, "");
+    if (noTrailLetters.length >= 10 && noTrailLetters !== mUp) addKey(noTrailLetters, { ...rec });
+  }
+  return map;
+}
+
+function match_mvd_from_lookup(mvd, lookupMap) {
+  const up = String(mvd || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!up || !lookupMap) return null;
+  if (lookupMap.has(up)) return lookupMap.get(up);
+  const noPke = up.replace(/^PKE(?=\d)/, "");
+  if (noPke && lookupMap.has(noPke)) return lookupMap.get(noPke);
+  const noTrail = up.replace(/[A-Z]+$/, "");
+  if (noTrail.length >= 10 && lookupMap.has(noTrail)) return lookupMap.get(noTrail);
+  if (noTrail.length >= 10 && lookupMap.has("PKE" + noTrail)) return lookupMap.get("PKE" + noTrail);
+  return null;
+}
+
+async function load_image_and_compress_for_ocr(file) {
+  let bmp = null;
+  try {
+    if (typeof createImageBitmap === "function") {
+      bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    }
+  } catch (e) {
+    bmp = null;
+  }
+  if (!bmp) {
+    bmp = await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err || new Error("Không đọc được ảnh"));
+      };
+      img.src = url;
+    });
+  }
+  const srcW = bmp.width || bmp.naturalWidth || 1;
+  const srcH = bmp.height || bmp.naturalHeight || 1;
+  const maxSide = 1500;
+  const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bmp, 0, 0, w, h);
+
+  const thumbMax = 120;
+  const tScale = Math.min(1, thumbMax / Math.max(srcW, srcH));
+  const tw = Math.max(1, Math.round(srcW * tScale));
+  const th = Math.max(1, Math.round(srcH * tScale));
+  const tCanvas = document.createElement("canvas");
+  tCanvas.width = tw;
+  tCanvas.height = th;
+  tCanvas.getContext("2d").drawImage(bmp, 0, 0, tw, th);
+  const thumbUrl = tCanvas.toDataURL("image/jpeg", 0.72);
+  const fullDataUrl = canvas.toDataURL("image/jpeg", 0.86);
+  const jpegBase64 = fullDataUrl.split(",")[1] || "";
+  try {
+    if (bmp && typeof bmp.close === "function") bmp.close();
+  } catch (e) {}
+  return { canvas, thumbUrl, fullDataUrl, jpegBase64 };
+}
+
+let _acct_barcode_detector = null;
+async function get_acct_barcode_detector() {
+  if (typeof BarcodeDetector === "undefined") return null;
+  if (_acct_barcode_detector !== null) return _acct_barcode_detector || null;
+  try {
+    const wanted = ["code_128", "qr_code", "code_39", "ean_13", "itf", "data_matrix"];
+    let formats = wanted;
+    if (typeof BarcodeDetector.getSupportedFormats === "function") {
+      const sup = await BarcodeDetector.getSupportedFormats().catch(() => []);
+      if (Array.isArray(sup) && sup.length > 0) {
+        formats = wanted.filter((f) => sup.includes(f));
+      }
+    }
+    _acct_barcode_detector = formats.length > 0 ? new BarcodeDetector({ formats }) : new BarcodeDetector();
+  } catch (e) {
+    _acct_barcode_detector = false;
+  }
+  return _acct_barcode_detector || null;
+}
+
+async function detect_barcodes_from_canvas_multi_angle(canvas) {
+  const detector = await get_acct_barcode_detector();
+  if (!detector || !canvas) return [];
+  const found = [];
+  const seen = new Set();
+  const scanCanvas = async (cnv) => {
+    try {
+      const hits = await detector.detect(cnv);
+      for (const h of hits || []) {
+        const codes = extract_tracking_codes_from_raw_text(h && h.rawValue);
+        for (const c of codes) {
+          if (!seen.has(c)) {
+            seen.add(c);
+            found.push(c);
+          }
+        }
+      }
+    } catch (e) {}
+  };
+  await scanCanvas(canvas);
+  if (found.length === 0) {
+    // Thử xoay 90 độ cho tem vận đơn chụp dọc/ngang
+    const rot = document.createElement("canvas");
+    rot.width = canvas.height;
+    rot.height = canvas.width;
+    const rCtx = rot.getContext("2d");
+    rCtx.translate(rot.width / 2, rot.height / 2);
+    rCtx.rotate(Math.PI / 2);
+    rCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+    await scanCanvas(rot);
+  }
+  return found;
+}
+
+async function extract_mvds_batch_via_gemini_vision(imgItems) {
+  if (!Array.isArray(imgItems) || imgItems.length === 0) return { ok: false, resultsByIdx: new Map(), reason: "empty" };
+  let apiKey = typeof get_applam_gemini_api_key === "function" ? get_applam_gemini_api_key() : "";
+  if (!apiKey && typeof sync_gemini_key_with_cloud === "function") {
+    apiKey = await sync_gemini_key_with_cloud(false).catch(() => "");
+  }
+  if (!apiKey) {
+    return { ok: false, resultsByIdx: new Map(), reason: "no_key" };
+  }
+
+  const promptText =
+    `Bạn là hệ thống OCR kế toán đọc MÃ VẬN ĐƠN trên ảnh phiếu gửi hàng (Viettel Post & J&T Express) tại Việt Nam.\n` +
+    `Trong tin nhắn này có ${imgItems.length} ảnh đánh nhãn ẢNH_1 đến ẢNH_${imgItems.length}. Ảnh có thể bị xoay ngang/ngược, mờ nhẹ hoặc bọc túi bóng khí.\n` +
+    `YÊU CẦU:\n` +
+    `1. Đọc tất cả mã vận đơn nhìn thấy trên từng ảnh (thường in cạnh mã vạch, mã QR hoặc sau chữ "Mã:", "Vận đơn").\n` +
+    `   - Viettel Post: thường dài 10-15 ký tự như 159274729761OH, 158202931540, PKE1575993913...\n` +
+    `   - J&T Express: thường gồm 12 chữ số bắt đầu bằng số 8 (vd 842628828137, 859999000778).\n` +
+    `2. KHÔNG lấy SĐT người gửi/nhận (0xxx...), ngày tháng, khối lượng, tiền COD hay mã bưu cục (TTKT1, HNI...).\n` +
+    `3. Trả về đúng JSON object theo cấu trúc:\n` +
+    `{"results":[{"imageIndex":1,"mvds":["159274729761OH"],"carrier":"VTP"}]}\n` +
+    `Nếu ảnh nào không đọc được mã vận đơn, trả về "mvds":[] cho imageIndex đó.`;
+
+  const parts = [{ text: promptText }];
+  for (let i = 0; i < imgItems.length; i++) {
+    parts.push({ text: `ẢNH_${i + 1}:` });
+    parts.push({ inlineData: { mimeType: "image/jpeg", data: imgItems[i].jpegBase64 } });
+  }
+
+  const reqBody = JSON.stringify({
+    contents: [{ role: "user", parts }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json" },
+  });
+
+  const models = Array.isArray(GEMINI_ADDR_MODELS) && GEMINI_ADDR_MODELS.length > 0
+    ? GEMINI_ADDR_MODELS
+    : ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
+  for (const model of models) {
+    if (typeof is_gemini_model_available === "function" && !is_gemini_model_available(model)) continue;
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 30000) : null;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: reqBody,
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      if (timer) clearTimeout(timer);
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => "");
+        if (typeof mark_gemini_model_error === "function") mark_gemini_model_error(model, resp.status, errTxt);
+        continue;
+      }
+      if (typeof record_gemini_quota_usage === "function") record_gemini_quota_usage();
+      const data = await resp.json().catch(() => null);
+      const txt =
+        data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+          ? data.candidates[0].content.parts.map((p) => p.text || "").join("").trim()
+          : "";
+      if (!txt) continue;
+      const parsed = typeof parse_gemini_json_text_safe === "function" ? parse_gemini_json_text_safe(txt) : JSON.parse(txt);
+      const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.results) ? parsed.results : null);
+      if (!list) continue;
+      const resultsByIdx = new Map();
+      for (const item of list) {
+        const idx = Number(item && item.imageIndex);
+        if (!idx || idx < 1 || idx > imgItems.length) continue;
+        const rawMvds = Array.isArray(item.mvds) ? item.mvds : (item.mvd ? [item.mvd] : []);
+        const cleaned = [];
+        const seen = new Set();
+        for (const r of rawMvds) {
+          const val = String(r || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+          if (val.length >= 8 && !seen.has(val)) {
+            seen.add(val);
+            cleaned.push(val);
+          }
+        }
+        resultsByIdx.set(idx - 1, cleaned);
+      }
+      return { ok: true, resultsByIdx, model };
+    } catch (e) {}
+  }
+  return { ok: false, resultsByIdx: new Map(), reason: "api_failed" };
+}
+
+function get_acct_exportable_rows() {
+  const dedupe = Boolean(document.getElementById("chkAcctDedupe")?.checked);
+  const seen = new Set();
+  const out = [];
+  for (const row of _acct_rows) {
+    const mvd = String(row.mvd || "").trim().toUpperCase();
+    if (!mvd) continue;
+    if (dedupe) {
+      if (seen.has(mvd)) continue;
+      seen.add(mvd);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+function render_accounting_modal_table() {
+  const tbody = document.getElementById("acctResultBody");
+  const imgCountEl = document.getElementById("acctImgCount");
+  const mvdCountEl = document.getElementById("acctMvdCount");
+  const matchCountEl = document.getElementById("acctMatchCount");
+  const btnCopy = document.getElementById("btnAcctCopyMvds");
+  const btnExport = document.getElementById("btnAcctExportXlsx");
+  const btnRetry = document.getElementById("btnAcctRetryFailed");
+  const btnClear = document.getElementById("btnAcctClearAll");
+  if (!tbody) return;
+
+  const lookupMap = build_loaded_mvd_lookup_map();
+  const exportable = get_acct_exportable_rows();
+  const uniqueImages = new Set(_acct_rows.map((r) => r.fileKey)).size;
+  const dupMap = new Map();
+  for (const r of _acct_rows) {
+    const k = String(r.mvd || "").trim().toUpperCase();
+    if (k) dupMap.set(k, (dupMap.get(k) || 0) + 1);
+  }
+
+  let matchedSum = 0;
+  for (const r of exportable) {
+    if (match_mvd_from_lookup(r.mvd, lookupMap)) matchedSum++;
+  }
+  if (imgCountEl) imgCountEl.textContent = String(uniqueImages);
+  if (mvdCountEl) mvdCountEl.textContent = String(exportable.length);
+  if (matchCountEl) matchCountEl.textContent = String(matchedSum);
+  if (btnCopy) btnCopy.disabled = _acct_busy || exportable.length === 0;
+  if (btnExport) btnExport.disabled = _acct_busy || exportable.length === 0;
+  const hasFailed = _acct_rows.some((r) => r.status === "empty" || r.status === "error");
+  if (btnRetry) btnRetry.classList.toggle("hidden", !hasFailed || _acct_busy);
+  if (btnClear) btnClear.classList.toggle("hidden", _acct_rows.length === 0 || _acct_busy);
+
+  if (_acct_rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="acct-empty-cell">Chưa có ảnh nào. Hãy kéo thả hoặc bấm <b>Chọn nhiều ảnh</b> để bắt đầu lấy mã vận đơn.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = _acct_rows
+    .map((r, idx) => {
+      const mvdUp = String(r.mvd || "").trim().toUpperCase();
+      const matched = mvdUp ? match_mvd_from_lookup(mvdUp, lookupMap) : null;
+      const carrier = r.carrier || detect_carrier_label_from_mvd(mvdUp) || (matched && matched.carrier) || "";
+      const carrierBadge = carrier === "J&T"
+        ? `<span class="vtp-sync-carrier-tag is-jnt">J&amp;T</span>`
+        : carrier === "VTP"
+          ? `<span class="vtp-sync-carrier-tag is-vtp">VTP</span>`
+          : `<span style="color:var(--choco-muted);">—</span>`;
+      const isDup = mvdUp && (dupMap.get(mvdUp) || 0) > 1;
+      const isEmpty = !mvdUp && r.status !== "scanning";
+      let metaHtml = "";
+      if (r.status === "scanning") {
+        metaHtml = `<span style="color:#B45309;font-weight:700;">⏳ Đang đọc mã từ ảnh...</span>`;
+      } else if (matched) {
+        const moneyTxt = matched.codThuVe > 0
+          ? `COD thu: ${format_tien_vnd(matched.codThuVe)}`
+          : matched.giaBan > 0
+            ? `Giá: ${format_tien_vnd(matched.giaBan)}`
+            : "";
+        metaHtml = `<div><strong>${escape_html(matched.khach || "(Chưa rõ tên)")}</strong>${matched.sdt ? " • " + escape_html(matched.sdt) : ""}</div>` +
+          `<div>${matched.trangThai ? escape_html(matched.trangThai) : ""}${moneyTxt ? " • " + escape_html(moneyTxt) : ""}</div>`;
+      } else if (mvdUp) {
+        metaHtml = `<span style="color:var(--choco-muted);">Chưa thấy trong khoảng ngày đang tải${r.source ? " • " + escape_html(r.source) : ""}</span>`;
+      } else {
+        metaHtml = `<span style="color:#B91C1C;font-weight:700;">Chưa đọc được (gõ tay hoặc bấm Quét lại)</span>`;
+      }
+      const thumbHtml = r.thumbUrl
+        ? `<img src="${r.thumbUrl}" class="acct-thumb-img" data-acct-zoom="${r.id}" title="Bấm để phóng to ảnh" alt="thumb" />`
+        : "—";
+      return (
+        `<tr>` +
+        `<td style="text-align:center;font-weight:700;">${idx + 1}</td>` +
+        `<td>${thumbHtml}</td>` +
+        `<td><input type="text" class="acct-mvd-input${isEmpty ? " is-empty" : isDup ? " is-dup" : ""}" data-acct-mvd-id="${r.id}" value="${escape_html(mvdUp)}" placeholder="Nhập MVĐ..." /></td>` +
+        `<td style="text-align:center;">${carrierBadge}</td>` +
+        `<td><div class="acct-row-meta">${metaHtml}</div><div class="acct-row-file">${escape_html(r.fileName || "")}${isDup ? " • <b style='color:#B45309'>Trùng MVĐ</b>" : ""}</div></td>` +
+        `<td style="text-align:center;white-space:nowrap;">` +
+        `<button type="button" class="acct-row-act-btn" data-acct-copy="${r.id}" title="Copy MVĐ">Copy</button> ` +
+        `<button type="button" class="acct-row-act-btn" data-acct-del="${r.id}" title="Xóa dòng này">Xóa</button>` +
+        `</td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+}
+
+function open_accounting_modal() {
+  const modal = document.getElementById("accountingModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  render_accounting_modal_table();
+}
+
+function close_accounting_modal() {
+  document.getElementById("acctZoomOverlay")?.classList.add("hidden");
+  document.getElementById("accountingModal")?.classList.add("hidden");
+}
+
+function init_accounting_modal() {
+  const modal = document.getElementById("accountingModal");
+  const openBtn = document.getElementById("btnAccountingModal");
+  if (!modal || !openBtn) return;
+
+  const setAcctStatus = (msg, kind = "") => {
+    const box = document.getElementById("acctStatusBox");
+    if (!box) return;
+    if (!msg) {
+      box.textContent = "";
+      box.className = "exp-data-status hidden";
+      return;
+    }
+    box.textContent = msg;
+    box.className = `exp-data-status${kind === "done" ? " is-done" : kind === "error" ? " is-error" : ""}`;
+  };
+
+  const processPhotoRows = async (targetRows) => {
+    if (!Array.isArray(targetRows) || targetRows.length === 0) return;
+    _acct_busy = true;
+    render_accounting_modal_table();
+    try {
+      const needAi = [];
+      let localHits = 0;
+      setAcctStatus(`⏳ Đang quét mã vạch / QR cục bộ cho ${targetRows.length} ảnh...`, "");
+      for (const r of targetRows) {
+        if (!r.canvas && r.file) {
+          try {
+            const loaded = await load_image_and_compress_for_ocr(r.file);
+            r.canvas = loaded.canvas;
+            r.thumbUrl = loaded.thumbUrl;
+            r.fullDataUrl = loaded.fullDataUrl;
+            r.jpegBase64 = loaded.jpegBase64;
+          } catch (eLoad) {
+            r.status = "error";
+            continue;
+          }
+        }
+        const barCodes = await detect_barcodes_from_canvas_multi_angle(r.canvas);
+        if (barCodes.length > 0) {
+          r.mvd = barCodes[0];
+          r.carrier = detect_carrier_label_from_mvd(barCodes[0]);
+          r.status = "done";
+          r.source = "Mã vạch/QR";
+          localHits++;
+          for (let ex = 1; ex < barCodes.length; ex++) {
+            const extraRow = {
+              id: _acct_row_seq++,
+              fileKey: r.fileKey,
+              fileName: r.fileName,
+              file: r.file,
+              thumbUrl: r.thumbUrl,
+              fullDataUrl: r.fullDataUrl,
+              jpegBase64: r.jpegBase64,
+              canvas: r.canvas,
+              mvd: barCodes[ex],
+              carrier: detect_carrier_label_from_mvd(barCodes[ex]),
+              status: "done",
+              source: "Mã vạch/QR",
+            };
+            const curPos = _acct_rows.indexOf(r);
+            _acct_rows.splice(curPos + ex, 0, extraRow);
+          }
+        } else {
+          needAi.push(r);
+        }
+      }
+      render_accounting_modal_table();
+
+      if (needAi.length > 0) {
+        const BATCH_SZ = 4;
+        let aiOkCount = 0;
+        let noKeyFlag = false;
+        for (let off = 0; off < needAi.length; off += BATCH_SZ) {
+          const chunk = needAi.slice(off, off + BATCH_SZ);
+          setAcctStatus(`⏳ Đang dùng AI Vision đọc ${Math.min(off + chunk.length, needAi.length)}/${needAi.length} ảnh còn lại (xoay / bọc chống sốc)...`, "");
+          const aiRes = await extract_mvds_batch_via_gemini_vision(chunk);
+          if (!aiRes.ok) {
+            if (aiRes.reason === "no_key") noKeyFlag = true;
+            for (const item of chunk) {
+              if (!item.mvd) item.status = "empty";
+            }
+            if (noKeyFlag) break;
+            continue;
+          }
+          for (let ci = 0; ci < chunk.length; ci++) {
+            const item = chunk[ci];
+            const codes = aiRes.resultsByIdx.get(ci) || [];
+            if (codes.length > 0) {
+              item.mvd = codes[0];
+              item.carrier = detect_carrier_label_from_mvd(codes[0]);
+              item.status = "done";
+              item.source = "AI Vision";
+              aiOkCount++;
+              for (let ex = 1; ex < codes.length; ex++) {
+                const extraRow = {
+                  id: _acct_row_seq++,
+                  fileKey: item.fileKey,
+                  fileName: item.fileName,
+                  file: item.file,
+                  thumbUrl: item.thumbUrl,
+                  fullDataUrl: item.fullDataUrl,
+                  jpegBase64: item.jpegBase64,
+                  canvas: item.canvas,
+                  mvd: codes[ex],
+                  carrier: detect_carrier_label_from_mvd(codes[ex]),
+                  status: "done",
+                  source: "AI Vision",
+                };
+                const curPos = _acct_rows.indexOf(item);
+                _acct_rows.splice(curPos + ex, 0, extraRow);
+              }
+            } else {
+              item.status = "empty";
+            }
+          }
+          render_accounting_modal_table();
+        }
+        if (noKeyFlag) {
+          setAcctStatus(`✓ Đã đọc ${localHits} ảnh bằng mã vạch. Còn ${needAi.length} ảnh cần Gemini AI Key để đọc chữ/tem bị che.`, "error");
+        } else {
+          const totalDone = get_acct_exportable_rows().length;
+          const failLeft = _acct_rows.filter((x) => !x.mvd).length;
+          setAcctStatus(
+            `✓ Hoàn tất quét: đọc được ${totalDone} MVĐ (${localHits} mã vạch + ${aiOkCount} AI Vision)${failLeft > 0 ? ` • còn ${failLeft} ảnh chưa rõ, bạn có thể sửa tay hoặc bấm Quét lại` : ""}.`,
+            "done"
+          );
+        }
+      } else {
+        setAcctStatus(`✓ Đọc xong ngay ${localHits} MVĐ từ mã vạch / QR!`, "done");
+      }
+    } finally {
+      _acct_busy = false;
+      render_accounting_modal_table();
+    }
+  };
+
+  const handleAddedFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter((f) => f && (!f.type || f.type.startsWith("image/") || /\.(png|jpe?g|webp|bmp|gif|heic)$/i.test(f.name || "")));
+    if (files.length === 0) return;
+    if (_acct_busy) {
+      setAcctStatus("Đang xử lý ảnh, vui lòng đợi xong lượt hiện tại...", "error");
+      return;
+    }
+    const addedRows = [];
+    for (const f of files) {
+      const fk = `${f.name || "img"}_${f.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const row = {
+        id: _acct_row_seq++,
+        fileKey: fk,
+        fileName: f.name || "anh_dan.png",
+        file: f,
+        thumbUrl: "",
+        fullDataUrl: "",
+        jpegBase64: "",
+        canvas: null,
+        mvd: "",
+        carrier: "",
+        status: "scanning",
+        source: "",
+      };
+      _acct_rows.push(row);
+      addedRows.push(row);
+    }
+    render_accounting_modal_table();
+    await processPhotoRows(addedRows);
+  };
+
+  openBtn.addEventListener("click", () => open_accounting_modal());
+  document.getElementById("btnCloseAccounting")?.addEventListener("click", close_accounting_modal);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) close_accounting_modal();
+  });
+
+  const dropZone = document.getElementById("acctDropZone");
+  const photoInput = document.getElementById("acctPhotoInput");
+  document.getElementById("btnAcctPickImages")?.addEventListener("click", () => {
+    if (photoInput) {
+      photoInput.value = "";
+      photoInput.click();
+    }
+  });
+  photoInput?.addEventListener("change", (e) => {
+    if (e.target && e.target.files) handleAddedFiles(e.target.files);
+  });
+
+  if (dropZone) {
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("is-dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("is-dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("is-dragover");
+      if (e.dataTransfer && e.dataTransfer.files) handleAddedFiles(e.dataTransfer.files);
+    });
+  }
+
+  document.addEventListener("paste", (e) => {
+    if (modal.classList.contains("hidden")) return;
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    const pastedFiles = [];
+    for (const it of items) {
+      if (it && it.kind === "file" && it.type && it.type.startsWith("image/")) {
+        const f = it.getAsFile();
+        if (f) pastedFiles.push(f);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      handleAddedFiles(pastedFiles);
+    }
+  });
+
+  document.getElementById("chkAcctDedupe")?.addEventListener("change", () => render_accounting_modal_table());
+
+  document.getElementById("btnAcctClearAll")?.addEventListener("click", () => {
+    if (_acct_busy) return;
+    _acct_rows = [];
+    setAcctStatus("");
+    render_accounting_modal_table();
+  });
+
+  document.getElementById("btnAcctRetryFailed")?.addEventListener("click", async () => {
+    if (_acct_busy) return;
+    const retryRows = _acct_rows.filter((r) => !r.mvd);
+    if (retryRows.length === 0) return;
+    for (const r of retryRows) r.status = "scanning";
+    render_accounting_modal_table();
+    await processPhotoRows(retryRows);
+  });
+
+  const tbody = document.getElementById("acctResultBody");
+  tbody?.addEventListener("input", (e) => {
+    const inp = e.target.closest("input[data-acct-mvd-id]");
+    if (!inp) return;
+    const id = Number(inp.getAttribute("data-acct-mvd-id"));
+    const row = _acct_rows.find((x) => x.id === id);
+    if (!row) return;
+    row.mvd = String(inp.value || "").trim().toUpperCase();
+    row.carrier = detect_carrier_label_from_mvd(row.mvd);
+    row.status = row.mvd ? "done" : "empty";
+    const mvdCountEl = document.getElementById("acctMvdCount");
+    const matchCountEl = document.getElementById("acctMatchCount");
+    const expRows = get_acct_exportable_rows();
+    const lMap = build_loaded_mvd_lookup_map();
+    if (mvdCountEl) mvdCountEl.textContent = String(expRows.length);
+    if (matchCountEl) matchCountEl.textContent = String(expRows.filter((x) => match_mvd_from_lookup(x.mvd, lMap)).length);
+    const btnCopy = document.getElementById("btnAcctCopyMvds");
+    const btnExport = document.getElementById("btnAcctExportXlsx");
+    if (btnCopy) btnCopy.disabled = expRows.length === 0;
+    if (btnExport) btnExport.disabled = expRows.length === 0;
+  });
+
+  tbody?.addEventListener("click", async (e) => {
+    const zoomImg = e.target.closest("img[data-acct-zoom]");
+    if (zoomImg) {
+      const id = Number(zoomImg.getAttribute("data-acct-zoom"));
+      const row = _acct_rows.find((x) => x.id === id);
+      const overlay = document.getElementById("acctZoomOverlay");
+      const zImg = document.getElementById("acctZoomImg");
+      const zCap = document.getElementById("acctZoomCaption");
+      if (row && overlay && zImg) {
+        zImg.src = row.fullDataUrl || row.thumbUrl;
+        if (zCap) zCap.textContent = `${row.fileName || "Ảnh"} • ${row.mvd || "Chưa có MVĐ"}`;
+        overlay.classList.remove("hidden");
+      }
+      return;
+    }
+    const copyBtn = e.target.closest("button[data-acct-copy]");
+    if (copyBtn) {
+      const id = Number(copyBtn.getAttribute("data-acct-copy"));
+      const row = _acct_rows.find((x) => x.id === id);
+      if (row && row.mvd && navigator.clipboard) {
+        await navigator.clipboard.writeText(row.mvd).catch(() => {});
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = "Đã copy";
+        setTimeout(() => { copyBtn.textContent = orig; }, 1200);
+      }
+      return;
+    }
+    const delBtn = e.target.closest("button[data-acct-del]");
+    if (delBtn) {
+      const id = Number(delBtn.getAttribute("data-acct-del"));
+      _acct_rows = _acct_rows.filter((x) => x.id !== id);
+      render_accounting_modal_table();
+    }
+  });
+
+  document.getElementById("btnCloseAcctZoom")?.addEventListener("click", () => {
+    document.getElementById("acctZoomOverlay")?.classList.add("hidden");
+  });
+  document.getElementById("acctZoomOverlay")?.addEventListener("click", (e) => {
+    if (e.target && e.target.id === "acctZoomOverlay") {
+      e.target.classList.add("hidden");
+    }
+  });
+
+  document.getElementById("btnAcctCopyMvds")?.addEventListener("click", async () => {
+    const exp = get_acct_exportable_rows();
+    if (exp.length === 0) return;
+    const text = exp.map((r) => r.mvd).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setAcctStatus(`✓ Đã copy ${exp.length} mã vận đơn vào clipboard!`, "done");
+    } catch (e) {
+      setAcctStatus("Không copy được tự động, hãy thử Xuất Excel.", "error");
+    }
+  });
+
+  document.getElementById("btnAcctExportXlsx")?.addEventListener("click", async () => {
+    const exp = get_acct_exportable_rows();
+    if (exp.length === 0) {
+      setAcctStatus("Chưa có mã vận đơn nào để xuất Excel.", "error");
+      return;
+    }
+    const lookupMap = build_loaded_mvd_lookup_map();
+    const sheetRows = exp.map((r, i) => {
+      const matched = match_mvd_from_lookup(r.mvd, lookupMap);
+      const carrier = r.carrier || detect_carrier_label_from_mvd(r.mvd) || (matched && matched.carrier) || "";
+      return [
+        i + 1,
+        r.mvd,
+        carrier,
+        matched ? matched.matchedMvd : "",
+        matched ? matched.khach : "",
+        matched ? matched.sdt : "",
+        matched ? matched.trangThai : "",
+        matched ? matched.giaBan : 0,
+        matched ? matched.codThuVe : 0,
+        r.fileName || "",
+      ];
+    });
+    const now = new Date();
+    const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const hm = `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+    const fileName = `KeToan_MaVanDon_${ymd}_${hm}.xlsx`;
+    try {
+      const blob = build_multi_sheet_xlsx_blob([
+        {
+          name: "DanhSachMVD",
+          title: `DANH SÁCH MÃ VẬN ĐƠN TỪ ẢNH (${ymd})`,
+          headers: ["STT", "Mã vận đơn", "ĐVVC", "MVĐ khớp Sheet", "Khách hàng", "SĐT", "Trạng thái Sheet", "Tiền hàng (đ)", "COD thu về (đ)", "Tên file ảnh"],
+          colTypes: ["center", "text", "center", "text", "text", "text", "text", "num", "num", "text"],
+          rows: sheetRows,
+        },
+      ]);
+      let savedSilent = false;
+      try {
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        const resp = await fetch("/api/save-download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: fileName, base64: btoa(bin) }),
+        });
+        if (resp.ok) {
+          const d = await resp.json().catch(() => null);
+          if (d && d.ok) savedSilent = true;
+        }
+      } catch (e) {}
+      if (!savedSilent) {
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
+      }
+      setAcctStatus(
+        savedSilent
+          ? `✓ Đã xuất ${sheetRows.length} mã vận đơn vào Downloads: ${fileName}`
+          : `✓ Đã tải xuống file Excel (${sheetRows.length} MVĐ): ${fileName}`,
+        "done"
+      );
+    } catch (err) {
+      setAcctStatus(`Lỗi xuất Excel: ${(err && err.message) || err}`, "error");
+    }
+  });
 }

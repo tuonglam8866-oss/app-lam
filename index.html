@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.938" />
+  <link rel="stylesheet" href="styles.css?v=8.6.939" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -190,6 +190,7 @@
           <button type="button" id="btnOdExportShip" class="rounded-btn od-export-ship-btn" title="Lên đơn hàng loạt (J&amp;T Express &amp; HN/VP)">Lên đơn</button>
           <button type="button" id="btnVtpStatusModal" class="rounded-btn od-sync-vtp-btn" title="Kiểm tra trạng thái thực tế từ Viettel Post và cập nhật lên Google Sheet">Update trạng thái đơn</button>
           <button type="button" id="btnExportDataModal" class="rounded-btn od-export-data-btn" title="Xuất báo cáo dữ liệu ra file Excel (.xlsx) theo bảng và khoảng thời gian">Xuất dữ liệu</button>
+          <button type="button" id="btnAccountingModal" class="rounded-btn od-accounting-btn" title="Kế toán: Lấy mã vận đơn từ nhiều ảnh &amp; xuất file Excel (.xlsx)">Kế toán</button>
         </div>
 
         <!-- Right Action Buttons -->
@@ -562,7 +563,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.938</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.939</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1068,6 +1069,89 @@
     </div>
   </div>
 
+  <!-- MODAL KẾ TOÁN: LẤY MÃ VẬN ĐƠN TỪ ẢNH & XUẤT EXCEL -->
+  <div id="accountingModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Kế toán - Lấy mã vận đơn từ ảnh">
+    <div class="export-cp-card acct-card" id="accountingCard">
+      <div class="export-cp-header">
+        <div class="export-cp-title-col">
+          <div class="export-cp-title-wrap">
+            <span class="exp-cp-mkt-badge acct-badge">KẾ TOÁN</span>
+            <h2 class="export-cp-title">KẾ TOÁN</h2>
+          </div>
+          <div class="export-cp-subtitle">Đọc tự động mã vận đơn (J&amp;T / Viettel Post) từ nhiều ảnh cùng lúc &amp; xuất Excel (.xlsx)</div>
+        </div>
+        <button type="button" class="od-close-btn" id="btnCloseAccounting" title="Đóng">✕</button>
+      </div>
+
+      <div class="acct-tabs-bar">
+        <button type="button" class="rounded-btn acct-tab-btn is-active" id="tabAcctPhotoMvd">📷 Lấy mã vận đơn từ ảnh</button>
+      </div>
+
+      <div class="export-cp-body acct-body">
+        <div class="acct-dropzone" id="acctDropZone" tabindex="0">
+          <input type="file" id="acctPhotoInput" accept="image/*" multiple class="hidden" />
+          <div class="acct-drop-main">
+            <span class="acct-drop-icon" aria-hidden="true">📷</span>
+            <div class="acct-drop-texts">
+              <div class="acct-drop-title">Kéo thả nhiều ảnh vào đây, bấm Chọn ảnh hoặc nhấn Ctrl+V</div>
+              <div class="acct-drop-sub">Hỗ trợ ảnh xoay ngang/dọc, bọc chống sốc, mã QR &amp; mã vạch Viettel Post / J&amp;T Express</div>
+            </div>
+          </div>
+          <div class="acct-drop-actions">
+            <button type="button" class="rounded-btn acct-pick-btn" id="btnAcctPickImages">＋ Chọn nhiều ảnh</button>
+            <button type="button" class="rounded-btn btn-default acct-retry-btn hidden" id="btnAcctRetryFailed">↻ Quét lại ảnh lỗi</button>
+            <button type="button" class="rounded-btn btn-default acct-clear-btn hidden" id="btnAcctClearAll">🗑 Xóa hết</button>
+          </div>
+        </div>
+
+        <div class="acct-kpi-bar">
+          <div class="acct-kpi-pill">Ảnh đã nạp: <strong id="acctImgCount">0</strong></div>
+          <div class="acct-kpi-pill is-ok">MVĐ đọc được: <strong id="acctMvdCount">0</strong></div>
+          <div class="acct-kpi-pill">Khớp dữ liệu Sheet: <strong id="acctMatchCount">0</strong></div>
+          <label class="acct-dedupe-chk" title="Tự loại bỏ các mã vận đơn trùng lặp khi xuất Excel / Copy">
+            <input type="checkbox" id="chkAcctDedupe" checked />
+            <span>Gộp trùng MVĐ</span>
+          </label>
+        </div>
+
+        <div class="exp-data-status hidden" id="acctStatusBox"></div>
+
+        <div class="acct-table-wrap" id="acctTableWrap">
+          <table class="acct-table">
+            <thead>
+              <tr>
+                <th style="width:42px;text-align:center;">STT</th>
+                <th style="width:58px;text-align:center;">Ảnh</th>
+                <th style="width:205px;">Mã vận đơn</th>
+                <th style="width:68px;text-align:center;">ĐVVC</th>
+                <th>Thông tin khớp trên Sheet (Khách • Trạng thái • COD)</th>
+                <th style="width:86px;text-align:center;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="acctResultBody">
+              <tr>
+                <td colspan="6" class="acct-empty-cell">Chưa có ảnh nào. Hãy kéo thả hoặc bấm <b>Chọn nhiều ảnh</b> để bắt đầu lấy mã vận đơn.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="acct-footer">
+        <button type="button" class="rounded-btn btn-default acct-copy-btn" id="btnAcctCopyMvds" disabled>📋 Copy danh sách MVĐ</button>
+        <button type="button" class="rounded-btn od-export-data-btn acct-export-btn" id="btnAcctExportXlsx" disabled>📊 Xuất file Excel (.xlsx)</button>
+      </div>
+    </div>
+
+    <div id="acctZoomOverlay" class="acct-zoom-overlay hidden" role="dialog" aria-label="Xem ảnh lớn">
+      <div class="acct-zoom-box">
+        <button type="button" class="od-close-btn acct-zoom-close" id="btnCloseAcctZoom" title="Đóng">✕</button>
+        <img id="acctZoomImg" alt="Ảnh mã vận đơn" />
+        <div id="acctZoomCaption" class="acct-zoom-caption"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL XUẤT BẢN CHI PHÍ (EXCEL & GOOGLE SHEETS) -->
   <div id="exportCpModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất bản chi phí">
     <div class="export-cp-card" id="exportCpCard">
@@ -1469,7 +1553,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.938</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.939</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1682,6 +1766,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.938" defer></script>
+  <script src="app.js?v=8.6.939" defer></script>
 </body>
 </html>
