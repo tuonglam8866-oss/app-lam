@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.939";
+const APP_FRONTEND_VERSION = "8.6.940";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13443,7 +13443,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.939";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.940";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -29933,14 +29933,12 @@ function render_accounting_modal_table() {
   const tbody = document.getElementById("acctResultBody");
   const imgCountEl = document.getElementById("acctImgCount");
   const mvdCountEl = document.getElementById("acctMvdCount");
-  const matchCountEl = document.getElementById("acctMatchCount");
   const btnCopy = document.getElementById("btnAcctCopyMvds");
   const btnExport = document.getElementById("btnAcctExportXlsx");
   const btnRetry = document.getElementById("btnAcctRetryFailed");
   const btnClear = document.getElementById("btnAcctClearAll");
   if (!tbody) return;
 
-  const lookupMap = build_loaded_mvd_lookup_map();
   const exportable = get_acct_exportable_rows();
   const uniqueImages = new Set(_acct_rows.map((r) => r.fileKey)).size;
   const dupMap = new Map();
@@ -29949,13 +29947,8 @@ function render_accounting_modal_table() {
     if (k) dupMap.set(k, (dupMap.get(k) || 0) + 1);
   }
 
-  let matchedSum = 0;
-  for (const r of exportable) {
-    if (match_mvd_from_lookup(r.mvd, lookupMap)) matchedSum++;
-  }
   if (imgCountEl) imgCountEl.textContent = String(uniqueImages);
   if (mvdCountEl) mvdCountEl.textContent = String(exportable.length);
-  if (matchCountEl) matchCountEl.textContent = String(matchedSum);
   if (btnCopy) btnCopy.disabled = _acct_busy || exportable.length === 0;
   if (btnExport) btnExport.disabled = _acct_busy || exportable.length === 0;
   const hasFailed = _acct_rows.some((r) => r.status === "empty" || r.status === "error");
@@ -29963,38 +29956,16 @@ function render_accounting_modal_table() {
   if (btnClear) btnClear.classList.toggle("hidden", _acct_rows.length === 0 || _acct_busy);
 
   if (_acct_rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="acct-empty-cell">Chưa có ảnh nào. Hãy kéo thả hoặc bấm <b>Chọn nhiều ảnh</b> để bắt đầu lấy mã vận đơn.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="3" class="acct-empty-cell">Chưa có ảnh nào. Hãy kéo thả hoặc bấm <b>Chọn nhiều ảnh</b> để bắt đầu lấy mã vận đơn.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = _acct_rows
     .map((r, idx) => {
       const mvdUp = String(r.mvd || "").trim().toUpperCase();
-      const matched = mvdUp ? match_mvd_from_lookup(mvdUp, lookupMap) : null;
-      const carrier = r.carrier || detect_carrier_label_from_mvd(mvdUp) || (matched && matched.carrier) || "";
-      const carrierBadge = carrier === "J&T"
-        ? `<span class="vtp-sync-carrier-tag is-jnt">J&amp;T</span>`
-        : carrier === "VTP"
-          ? `<span class="vtp-sync-carrier-tag is-vtp">VTP</span>`
-          : `<span style="color:var(--choco-muted);">—</span>`;
       const isDup = mvdUp && (dupMap.get(mvdUp) || 0) > 1;
       const isEmpty = !mvdUp && r.status !== "scanning";
-      let metaHtml = "";
-      if (r.status === "scanning") {
-        metaHtml = `<span style="color:#B45309;font-weight:700;">⏳ Đang đọc mã từ ảnh...</span>`;
-      } else if (matched) {
-        const moneyTxt = matched.codThuVe > 0
-          ? `COD thu: ${format_tien_vnd(matched.codThuVe)}`
-          : matched.giaBan > 0
-            ? `Giá: ${format_tien_vnd(matched.giaBan)}`
-            : "";
-        metaHtml = `<div><strong>${escape_html(matched.khach || "(Chưa rõ tên)")}</strong>${matched.sdt ? " • " + escape_html(matched.sdt) : ""}</div>` +
-          `<div>${matched.trangThai ? escape_html(matched.trangThai) : ""}${moneyTxt ? " • " + escape_html(moneyTxt) : ""}</div>`;
-      } else if (mvdUp) {
-        metaHtml = `<span style="color:var(--choco-muted);">Chưa thấy trong khoảng ngày đang tải${r.source ? " • " + escape_html(r.source) : ""}</span>`;
-      } else {
-        metaHtml = `<span style="color:#B91C1C;font-weight:700;">Chưa đọc được (gõ tay hoặc bấm Quét lại)</span>`;
-      }
+      const placeholderTxt = r.status === "scanning" ? "Đang đọc..." : "Chưa đọc được (gõ tay)";
       const thumbHtml = r.thumbUrl
         ? `<img src="${r.thumbUrl}" class="acct-thumb-img" data-acct-zoom="${r.id}" title="Bấm để phóng to ảnh" alt="thumb" />`
         : "—";
@@ -30002,12 +29973,14 @@ function render_accounting_modal_table() {
         `<tr>` +
         `<td style="text-align:center;font-weight:700;">${idx + 1}</td>` +
         `<td>${thumbHtml}</td>` +
-        `<td><input type="text" class="acct-mvd-input${isEmpty ? " is-empty" : isDup ? " is-dup" : ""}" data-acct-mvd-id="${r.id}" value="${escape_html(mvdUp)}" placeholder="Nhập MVĐ..." /></td>` +
-        `<td style="text-align:center;">${carrierBadge}</td>` +
-        `<td><div class="acct-row-meta">${metaHtml}</div><div class="acct-row-file">${escape_html(r.fileName || "")}${isDup ? " • <b style='color:#B45309'>Trùng MVĐ</b>" : ""}</div></td>` +
-        `<td style="text-align:center;white-space:nowrap;">` +
-        `<button type="button" class="acct-row-act-btn" data-acct-copy="${r.id}" title="Copy MVĐ">Copy</button> ` +
-        `<button type="button" class="acct-row-act-btn" data-acct-del="${r.id}" title="Xóa dòng này">Xóa</button>` +
+        `<td>` +
+        `<div class="acct-mvd-cell">` +
+        `<input type="text" class="acct-mvd-input${isEmpty ? " is-empty" : isDup ? " is-dup" : ""}" data-acct-mvd-id="${r.id}" value="${escape_html(mvdUp)}" placeholder="${placeholderTxt}" title="${escape_html(isDup ? "Mã bị trùng" : (r.fileName || ""))}" />` +
+        `<div class="acct-mvd-cell-acts">` +
+        `<button type="button" class="acct-row-act-btn" data-acct-copy="${r.id}" title="Copy MVĐ">Copy</button>` +
+        `<button type="button" class="acct-row-act-btn" data-acct-del="${r.id}" title="Xóa dòng này">✕</button>` +
+        `</div>` +
+        `</div>` +
         `</td>` +
         `</tr>`
       );
@@ -30149,9 +30122,10 @@ function init_accounting_modal() {
           setAcctStatus(`✓ Đã đọc ${localHits} ảnh bằng mã vạch. Còn ${needAi.length} ảnh cần Gemini AI Key để đọc chữ/tem bị che.`, "error");
         } else {
           const totalDone = get_acct_exportable_rows().length;
+          const totalImgs = new Set(_acct_rows.map((x) => x.fileKey)).size;
           const failLeft = _acct_rows.filter((x) => !x.mvd).length;
           setAcctStatus(
-            `✓ Hoàn tất quét: đọc được ${totalDone} MVĐ (${localHits} mã vạch + ${aiOkCount} AI Vision)${failLeft > 0 ? ` • còn ${failLeft} ảnh chưa rõ, bạn có thể sửa tay hoặc bấm Quét lại` : ""}.`,
+            `✓ Đã đọc xong ${totalDone} mã vận đơn từ ${totalImgs} ảnh${failLeft > 0 ? ` • còn ${failLeft} ảnh chưa rõ (sửa tay hoặc bấm Quét lại)` : ""}.`,
             "done"
           );
         }
@@ -30344,23 +30318,7 @@ function init_accounting_modal() {
       setAcctStatus("Chưa có mã vận đơn nào để xuất Excel.", "error");
       return;
     }
-    const lookupMap = build_loaded_mvd_lookup_map();
-    const sheetRows = exp.map((r, i) => {
-      const matched = match_mvd_from_lookup(r.mvd, lookupMap);
-      const carrier = r.carrier || detect_carrier_label_from_mvd(r.mvd) || (matched && matched.carrier) || "";
-      return [
-        i + 1,
-        r.mvd,
-        carrier,
-        matched ? matched.matchedMvd : "",
-        matched ? matched.khach : "",
-        matched ? matched.sdt : "",
-        matched ? matched.trangThai : "",
-        matched ? matched.giaBan : 0,
-        matched ? matched.codThuVe : 0,
-        r.fileName || "",
-      ];
-    });
+    const sheetRows = exp.map((r, i) => [i + 1, r.mvd]);
     const now = new Date();
     const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const hm = `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
@@ -30369,9 +30327,9 @@ function init_accounting_modal() {
       const blob = build_multi_sheet_xlsx_blob([
         {
           name: "DanhSachMVD",
-          title: `DANH SÁCH MÃ VẬN ĐƠN TỪ ẢNH (${ymd})`,
-          headers: ["STT", "Mã vận đơn", "ĐVVC", "MVĐ khớp Sheet", "Khách hàng", "SĐT", "Trạng thái Sheet", "Tiền hàng (đ)", "COD thu về (đ)", "Tên file ảnh"],
-          colTypes: ["center", "text", "center", "text", "text", "text", "text", "num", "num", "text"],
+          title: `DANH SÁCH MÃ VẬN ĐƠN (${ymd})`,
+          headers: ["STT", "Mã vận đơn"],
+          colTypes: ["center", "text"],
           rows: sheetRows,
         },
       ]);
