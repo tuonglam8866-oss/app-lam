@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.943";
+const APP_FRONTEND_VERSION = "8.6.944";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -11181,105 +11181,139 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
   const frameSp = document.getElementById("frameSp");
   if (frameSp) frameSp.classList.toggle("is-scrolled", listSp.scrollTop > 4);
 
-  // Tự chèn cột BÁO CÁO SALE nếu máy nhân viên còn giữ index.html cũ (tránh 1 cột bị trắng xóa)
-  function ensure_sale_column_dom() {
-    let listSaleEl = document.getElementById("listSale");
-    if (listSaleEl) return listSaleEl;
-    const contentBox = document.getElementById("contentBox");
-    if (!contentBox) return null;
-    const sec = document.createElement("section");
-    sec.className = "dashboard-col col-sale";
-    sec.id = "colSale";
-    sec.innerHTML =
-      `<div class="cards-list-frame" id="frameSale">` +
-      `<div class="col-header-row">` +
-      `<div class="cozy-header-card section-header-card sale-header-card" id="headerSaleCard">` +
-      `<span id="headerSaleText">BÁO CÁO SALE</span>` +
-      `<span class="section-header-meta" id="headerSaleMeta"></span>` +
-      `</div>` +
-      `</div>` +
-      `<div class="cards-list" id="listSale"></div>` +
-      `</div>`;
-    const colMktEl = document.getElementById("colMkt");
-    if (colMktEl && colMktEl.parentNode === contentBox) {
-      colMktEl.insertAdjacentElement("afterend", sec);
-    } else {
-      contentBox.appendChild(sec);
-    }
-    listSaleEl = document.getElementById("listSale");
-    const frameSaleEl = document.getElementById("frameSale");
-    if (listSaleEl && frameSaleEl) {
-      listSaleEl.addEventListener("scroll", () => {
-        frameSaleEl.classList.toggle("is-scrolled", listSaleEl.scrollTop > 4);
-      }, { passive: true });
-    }
-    return listSaleEl;
+  // 4. Lưu snapshot BÁO CÁO SALE — chỉ render khi người dùng bấm mở nút "Báo cáo Sale" (giảm DOM & CPU lúc load)
+  window._last_sale_report_snapshot = {
+    stats_sale_don: stats_sale_don || {},
+    stats_sale_dt: stats_sale_dt || {},
+    stats_sale_giao: stats_sale_giao || {},
+    stats_sale_hoan: stats_sale_hoan || {},
+  };
+  window._sale_modal_dirty = true;
+  const saleModalEl = document.getElementById("saleReportModal");
+  if (saleModalEl && !saleModalEl.classList.contains("hidden") && typeof render_sale_report_modal_now === "function") {
+    render_sale_report_modal_now();
   }
 
-  // 4. Cột BÁO CÁO SALE
-  const listSale = ensure_sale_column_dom();
-  if (listSale) {
-    listSale.innerHTML = "";
-    const saleNames = new Set([
-      ...Object.keys(stats_sale_don || {}),
-      ...Object.keys(stats_sale_hoan || {}),
-    ]);
-    const sale_hien_thi = [];
-    let tong_ds_sale = 0;
-    for (const sName of saleNames) {
-      const don = (stats_sale_don && stats_sale_don[sName]) || 0;
-      const doanh_so = (stats_sale_dt && stats_sale_dt[sName]) || 0;
-      const giao = (stats_sale_giao && stats_sale_giao[sName]) || 0;
-      const hoan = (stats_sale_hoan && stats_sale_hoan[sName]) || 0;
-      if (don > 0 || doanh_so > 0 || hoan > 0) {
-        tong_ds_sale += doanh_so;
-        sale_hien_thi.push({ sale: sName, don, doanh_so, giao, hoan });
-      }
+  // 5. Lưu khoảng ngày TOP BÀI WIN — chỉ render & tải tương tác Facebook khi người dùng bấm mở nút "Top bài win"
+  window._last_top_posts_range = { start: start_str, end: end_str };
+  window._top_posts_modal_dirty = true;
+  const topModalEl = document.getElementById("topPostsModal");
+  if (topModalEl && !topModalEl.classList.contains("hidden")) {
+    window._top_posts_modal_dirty = false;
+    render_top_10_camps_panel(start_str, end_str);
+  }
+}
+
+function render_sale_report_modal_now() {
+  const listSale = document.getElementById("listSale");
+  if (!listSale) return;
+  const snap = window._last_sale_report_snapshot || {};
+  const stats_sale_don = snap.stats_sale_don || {};
+  const stats_sale_dt = snap.stats_sale_dt || {};
+  const stats_sale_giao = snap.stats_sale_giao || {};
+  const stats_sale_hoan = snap.stats_sale_hoan || {};
+  window._sale_modal_dirty = false;
+
+  listSale.innerHTML = "";
+  const saleNames = new Set([
+    ...Object.keys(stats_sale_don),
+    ...Object.keys(stats_sale_hoan),
+  ]);
+  const sale_hien_thi = [];
+  let tong_ds_sale = 0;
+  for (const sName of saleNames) {
+    const don = stats_sale_don[sName] || 0;
+    const doanh_so = stats_sale_dt[sName] || 0;
+    const giao = stats_sale_giao[sName] || 0;
+    const hoan = stats_sale_hoan[sName] || 0;
+    if (don > 0 || doanh_so > 0 || hoan > 0) {
+      tong_ds_sale += doanh_so;
+      sale_hien_thi.push({ sale: sName, don, doanh_so, giao, hoan });
     }
-    sale_hien_thi.sort((a, b) => {
-      if (Math.abs(b.doanh_so - a.doanh_so) > 0.001) return b.doanh_so - a.doanh_so;
-      if (b.don !== a.don) return b.don - a.don;
-      const rA = a.giao + a.hoan > 0 ? a.hoan / (a.giao + a.hoan) : 0;
-      const rB = b.giao + b.hoan > 0 ? b.hoan / (b.giao + b.hoan) : 0;
-      if (Math.abs(rA - rB) > 0.0001) return rA - rB;
-      return a.sale.localeCompare(b.sale, "vi");
+  }
+  sale_hien_thi.sort((a, b) => {
+    if (Math.abs(b.doanh_so - a.doanh_so) > 0.001) return b.doanh_so - a.doanh_so;
+    if (b.don !== a.don) return b.don - a.don;
+    const rA = a.giao + a.hoan > 0 ? a.hoan / (a.giao + a.hoan) : 0;
+    const rB = b.giao + b.hoan > 0 ? b.hoan / (b.giao + b.hoan) : 0;
+    if (Math.abs(rA - rB) > 0.0001) return rA - rB;
+    return a.sale.localeCompare(b.sale, "vi");
+  });
+
+  const headerSaleMeta = document.getElementById("headerSaleMeta");
+  if (headerSaleMeta) {
+    headerSaleMeta.textContent = sale_hien_thi.length > 0 ? `${sale_hien_thi.length} Sale` : "";
+  }
+
+  if (sale_hien_thi.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state-msg";
+    empty.textContent = "Chưa có dữ liệu Sale trong khoảng ngày này.";
+    listSale.appendChild(empty);
+  } else {
+    const maxSaleDs = sale_hien_thi.reduce((mx, x) => Math.max(mx, x.doanh_so), 1);
+    const fragSale = document.createDocumentFragment();
+    sale_hien_thi.forEach((item, idx) => {
+      fragSale.appendChild(
+        create_sale_report_card(
+          idx + 1,
+          item.sale,
+          item.don,
+          item.doanh_so,
+          item.giao,
+          item.hoan,
+          tong_ds_sale,
+          maxSaleDs
+        )
+      );
     });
-
-    const headerSaleMeta = document.getElementById("headerSaleMeta");
-    if (headerSaleMeta) {
-      headerSaleMeta.textContent = sale_hien_thi.length > 0 ? `${sale_hien_thi.length} Sale` : "";
-    }
-
-    if (sale_hien_thi.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state-msg";
-      empty.textContent = "Chưa có dữ liệu Sale trong khoảng ngày này.";
-      listSale.appendChild(empty);
-    } else {
-      const maxSaleDs = sale_hien_thi.reduce((mx, x) => Math.max(mx, x.doanh_so), 1);
-      const fragSale = document.createDocumentFragment();
-      sale_hien_thi.forEach((item, idx) => {
-        fragSale.appendChild(
-          create_sale_report_card(
-            idx + 1,
-            item.sale,
-            item.don,
-            item.doanh_so,
-            item.giao,
-            item.hoan,
-            tong_ds_sale,
-            maxSaleDs
-          )
-        );
-      });
-      listSale.appendChild(fragSale);
-    }
-    const frameSale = document.getElementById("frameSale");
-    if (frameSale) frameSale.classList.toggle("is-scrolled", listSale.scrollTop > 4);
+    listSale.appendChild(fragSale);
   }
+  const frameSale = document.getElementById("frameSale");
+  if (frameSale) frameSale.classList.toggle("is-scrolled", listSale.scrollTop > 4);
+}
 
-  // 5. Cột TOP 20 CAMP
-  render_top_10_camps_panel(start_str, end_str);
+function open_sale_report_modal() {
+  const modal = document.getElementById("saleReportModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  if (window._sale_modal_dirty !== false || !document.getElementById("listSale")?.children?.length) {
+    render_sale_report_modal_now();
+  }
+}
+
+function close_sale_report_modal() {
+  document.getElementById("saleReportModal")?.classList.add("hidden");
+}
+
+function open_top_posts_modal() {
+  const modal = document.getElementById("topPostsModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  const rng = window._last_top_posts_range || { start: current_start_date, end: current_end_date };
+  if (window._top_posts_modal_dirty !== false || !document.getElementById("listTopCamp")?.children?.length) {
+    window._top_posts_modal_dirty = false;
+    render_top_10_camps_panel(rng.start, rng.end);
+  }
+}
+
+function close_top_posts_modal() {
+  document.getElementById("topPostsModal")?.classList.add("hidden");
+}
+
+function init_sale_and_top_posts_modals() {
+  const saleModal = document.getElementById("saleReportModal");
+  const topModal = document.getElementById("topPostsModal");
+  document.getElementById("btnSaleReportModal")?.addEventListener("click", open_sale_report_modal);
+  document.getElementById("btnCloseSaleReport")?.addEventListener("click", close_sale_report_modal);
+  saleModal?.addEventListener("click", (e) => {
+    if (e.target === saleModal) close_sale_report_modal();
+  });
+  document.getElementById("btnTopPostsModal")?.addEventListener("click", open_top_posts_modal);
+  document.getElementById("btnCloseTopPosts")?.addEventListener("click", close_top_posts_modal);
+  topModal?.addEventListener("click", (e) => {
+    if (e.target === topModal) close_top_posts_modal();
+  });
 }
 
 let last_top_camp_snapshot = {
@@ -11995,12 +12029,13 @@ async function tai_va_cap_nhat_theo_ngay(
       const saleEl = document.getElementById("listSale");
       const spEl = document.getElementById("listSp");
       const topCampEl = document.getElementById("listTopCamp");
+      const saleOpen = Boolean(document.getElementById("saleReportModal") && !document.getElementById("saleReportModal").classList.contains("hidden"));
+      const topOpen = Boolean(document.getElementById("topPostsModal") && !document.getElementById("topPostsModal").classList.contains("hidden"));
       const skHtml = build_skeleton_list_html(4, "default");
-      const skSaleHtml = build_skeleton_list_html(4, "sale");
       if (mktEl) mktEl.innerHTML = skHtml;
-      if (saleEl) saleEl.innerHTML = skSaleHtml;
       if (spEl) spEl.innerHTML = skHtml;
-      if (topCampEl) topCampEl.innerHTML = skHtml;
+      if (saleEl && saleOpen) saleEl.innerHTML = build_skeleton_list_html(4, "sale");
+      if (topCampEl && topOpen) topCampEl.innerHTML = skHtml;
     }
     if (appContainerEl) {
       set_skeleton_loading_state(appContainerEl, active, immediateOff, false);
@@ -13172,7 +13207,7 @@ function is_mobile_pwa_safe_to_auto_reload() {
   try {
     const active = document.activeElement;
     if (active && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName || "")) return false;
-    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal"];
+    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal", "#saleReportModal", "#topPostsModal"];
     for (const sel of modalSelectors) {
       const el = document.querySelector(sel);
       if (el && !el.classList.contains("hidden")) return false;
@@ -13538,7 +13573,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.943";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.944";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15799,6 +15834,26 @@ window.addEventListener("DOMContentLoaded", async () => {
         if (typeof close_accounting_modal === "function") close_accounting_modal();
         return;
       }
+      const odModalEsc = document.getElementById("orderDetailsModal");
+      if (odModalEsc && !odModalEsc.classList.contains("hidden")) {
+        dong_bang_don_hang_chi_tiet();
+        return;
+      }
+      const campModalEsc = document.getElementById("campDetailsModal");
+      if (campModalEsc && !campModalEsc.classList.contains("hidden")) {
+        dong_bang_camp_mkt();
+        return;
+      }
+      const saleRepModal = document.getElementById("saleReportModal");
+      if (saleRepModal && !saleRepModal.classList.contains("hidden")) {
+        if (typeof close_sale_report_modal === "function") close_sale_report_modal();
+        return;
+      }
+      const topPostsMod = document.getElementById("topPostsModal");
+      if (topPostsMod && !topPostsMod.classList.contains("hidden")) {
+        if (typeof close_top_posts_modal === "function") close_top_posts_modal();
+        return;
+      }
       hide_all_popups();
       dong_bang_don_hang_chi_tiet();
       dong_bang_camp_mkt();
@@ -15809,6 +15864,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   init_export_ship_modal();
   if (typeof init_export_data_modal === "function") init_export_data_modal();
   if (typeof init_accounting_modal === "function") init_accounting_modal();
+  if (typeof init_sale_and_top_posts_modals === "function") init_sale_and_top_posts_modals();
   init_import_mvd_modal();
   if (typeof init_vtp_status_sync_modal === "function") init_vtp_status_sync_modal();
 

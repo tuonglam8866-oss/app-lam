@@ -1710,8 +1710,8 @@ button, input, select, textarea, optgroup {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .dashboard-col {
@@ -8373,6 +8373,119 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 
 [data-theme="dark"] .od-accounting-btn:hover:not(:disabled) {
   background: linear-gradient(135deg, #447AB0 0%, #315D87 100%);
+}
+
+/* Nút & Modal Báo cáo Sale / Top bài win (chỉ tải dữ liệu khi bấm mở) */
+.date-control-frame .od-sale-report-btn,
+.date-control-frame .od-top-posts-btn {
+  height: 37px !important;
+  padding: 0 14px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
+  border-width: 1.5px !important;
+}
+
+.od-sale-report-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #FAF5ED;
+  background: linear-gradient(135deg, #8B5A2B 0%, #6B421D 100%);
+  border: 1px solid #533214;
+  box-shadow: 0 2px 8px rgba(107, 66, 29, 0.22);
+  white-space: nowrap;
+}
+
+.od-sale-report-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #754A21 0%, #563415 100%);
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .od-sale-report-btn {
+  color: #FFFDF9;
+  background: linear-gradient(135deg, #A36C38 0%, #7E5025 100%);
+  border-color: #C48952;
+}
+
+.od-top-posts-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #FAF5ED;
+  background: linear-gradient(135deg, #B45309 0%, #92400E 100%);
+  border: 1px solid #78350F;
+  box-shadow: 0 2px 8px rgba(146, 64, 14, 0.22);
+  white-space: nowrap;
+}
+
+.od-top-posts-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #9A4608 0%, #78350F 100%);
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .od-top-posts-btn {
+  color: #FFFDF9;
+  background: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+  border-color: #F59E0B;
+}
+
+.lazy-panel-modal-card {
+  width: min(520px, calc(100vw - 24px)) !important;
+  max-width: 520px !important;
+  max-height: min(86vh, 780px);
+  display: flex;
+  flex-direction: column;
+}
+
+.lazy-panel-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+}
+
+.lazy-modal-col {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+  container-type: inline-size;
+}
+
+.lazy-modal-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.lazy-modal-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: calc(min(86vh, 780px) - 110px);
+  overflow-y: auto;
+  padding: 2px 4px 4px 2px;
+}
+
+.lazy-modal-meta {
+  background: rgba(107, 66, 29, 0.12);
+  color: var(--choco-dark);
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+[data-theme="dark"] .lazy-modal-meta {
+  background: rgba(250, 243, 232, 0.14);
+  color: #FAF3E8;
 }
 
 .acct-card {

@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.943" />
+  <link rel="stylesheet" href="styles.css?v=8.6.944" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -191,6 +191,8 @@
           <button type="button" id="btnVtpStatusModal" class="rounded-btn od-sync-vtp-btn" title="Kiểm tra trạng thái thực tế từ Viettel Post và cập nhật lên Google Sheet">Update trạng thái đơn</button>
           <button type="button" id="btnExportDataModal" class="rounded-btn od-export-data-btn" title="Xuất báo cáo dữ liệu ra file Excel (.xlsx) theo bảng và khoảng thời gian">Xuất dữ liệu</button>
           <button type="button" id="btnAccountingModal" class="rounded-btn od-accounting-btn" title="Kế toán: Lấy mã vận đơn từ nhiều ảnh &amp; xuất file Excel (.xlsx)">Kế toán</button>
+          <button type="button" id="btnSaleReportModal" class="rounded-btn od-sale-report-btn" title="Xem bảng Báo cáo Sale (chỉ tải dữ liệu khi bấm mở)">Báo cáo Sale</button>
+          <button type="button" id="btnTopPostsModal" class="rounded-btn od-top-posts-btn" title="Xem bảng Top bài win (chỉ tải dữ liệu &amp; tương tác FB khi bấm mở)">Top bài win</button>
         </div>
 
         <!-- Right Action Buttons -->
@@ -287,44 +289,6 @@
               </div>
             </div>
             <div class="cards-list" id="containerMkt">
-              <!-- Skeleton cards (Soft-Pulse) -->
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Column 2: Sale Report -->
-        <section class="dashboard-col col-sale" id="colSale">
-          <div class="cards-list-frame" id="frameSale">
-            <div class="col-header-row">
-              <div class="cozy-header-card section-header-card sale-header-card" id="headerSaleCard">
-                <span id="headerSaleText">BÁO CÁO SALE</span>
-                <span class="section-header-meta" id="headerSaleMeta"></span>
-              </div>
-            </div>
-            <div class="cards-list" id="listSale">
-              <!-- Skeleton cards (Soft-Pulse) -->
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">TB/ĐƠN</div><div class="metric-label sk-dim-label">HOÀN</div><div class="metric-label sk-dim-label">TỈ TRỌNG</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">TB/ĐƠN</div><div class="metric-label sk-dim-label">HOÀN</div><div class="metric-label sk-dim-label">TỈ TRỌNG</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">TB/ĐƠN</div><div class="metric-label sk-dim-label">HOÀN</div><div class="metric-label sk-dim-label">TỈ TRỌNG</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-              <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">TB/ĐƠN</div><div class="metric-label sk-dim-label">HOÀN</div><div class="metric-label sk-dim-label">TỈ TRỌNG</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Column 3: Top Posts -->
-        <section class="dashboard-col col-top-camp" id="colTopCamp">
-          <div class="cards-list-frame" id="frameTopCamp">
-            <div class="col-header-row">
-              <div class="cozy-header-card section-header-card top-camp-header-card">
-                <span id="headerTopCampText">TOP BÀI WIN</span>
-                <span class="section-header-meta" id="headerTopCampMeta"></span>
-              </div>
-            </div>
-            <div class="cards-list" id="listTopCamp">
               <!-- Skeleton cards (Soft-Pulse) -->
               <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
               <div class="cozy-card sk-sample-card" aria-hidden="true"><div class="card-top-row"><div class="card-title-group"><span class="sk-pill sk-name" style="width:132px"></span></div><div class="card-count-group"><span class="sk-pill sk-count"></span></div></div><div class="card-badges-row" style="visibility:hidden;min-height:20px" aria-hidden="true"></div><div class="card-metrics-grid"><div class="metric-label sk-dim-label">DS</div><div class="metric-label sk-dim-label">CP</div><div class="metric-label sk-dim-label">CP/ĐƠN</div><div class="metric-label sk-dim-label">CP/DS</div><div class="card-metrics-divider"></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val"></span></div><div class="metric-value"><span class="sk-pill sk-val-sm"></span></div></div></div>
@@ -563,7 +527,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.943</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.944</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1148,6 +1112,53 @@
     </div>
   </div>
 
+  <!-- MODAL BÁO CÁO SALE (TẢI KHI BẤM MỞ) -->
+  <div id="saleReportModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Báo cáo Sale">
+    <div class="export-cp-card lazy-panel-modal-card" id="saleReportModalCard">
+      <div class="export-cp-header">
+        <div class="export-cp-title-col">
+          <div class="export-cp-title-wrap">
+            <h2 class="export-cp-title" id="headerSaleText">BÁO CÁO SALE</h2>
+            <span class="section-header-meta lazy-modal-meta" id="headerSaleMeta"></span>
+          </div>
+          <div class="export-cp-subtitle">Hiệu suất doanh số, đơn hoàn &amp; tỉ trọng theo từng nhân viên Sale</div>
+        </div>
+        <button type="button" class="od-close-btn" id="btnCloseSaleReport" title="Đóng">✕</button>
+      </div>
+      <div class="lazy-panel-modal-body">
+        <section class="dashboard-col col-sale lazy-modal-col" id="colSale">
+          <div class="cards-list-frame lazy-modal-frame" id="frameSale">
+            <div class="cozy-header-card section-header-card sale-header-card hidden" id="headerSaleCard" aria-hidden="true"></div>
+            <div class="cards-list lazy-modal-list" id="listSale"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TOP BÀI WIN (TẢI KHI BẤM MỞ) -->
+  <div id="topPostsModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Top bài win">
+    <div class="export-cp-card lazy-panel-modal-card" id="topPostsModalCard">
+      <div class="export-cp-header">
+        <div class="export-cp-title-col">
+          <div class="export-cp-title-wrap">
+            <h2 class="export-cp-title" id="headerTopCampText">TOP BÀI WIN</h2>
+            <span class="section-header-meta lazy-modal-meta" id="headerTopCampMeta"></span>
+          </div>
+          <div class="export-cp-subtitle">Chỉ tải danh sách bài viết &amp; tương tác Facebook khi bạn bấm mở</div>
+        </div>
+        <button type="button" class="od-close-btn" id="btnCloseTopPosts" title="Đóng">✕</button>
+      </div>
+      <div class="lazy-panel-modal-body">
+        <section class="dashboard-col col-top-camp lazy-modal-col" id="colTopCamp">
+          <div class="cards-list-frame lazy-modal-frame" id="frameTopCamp">
+            <div class="cards-list lazy-modal-list" id="listTopCamp"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL XUẤT BẢN CHI PHÍ (EXCEL & GOOGLE SHEETS) -->
   <div id="exportCpModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất bản chi phí">
     <div class="export-cp-card" id="exportCpCard">
@@ -1549,7 +1560,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.943</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.944</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1762,6 +1773,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.943" defer></script>
+  <script src="app.js?v=8.6.944" defer></script>
 </body>
 </html>
