@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.946";
+const APP_FRONTEND_VERSION = "8.6.947";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13840,7 +13840,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.946";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.947";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -24888,7 +24888,11 @@ function init_export_ship_modal() {
         continue;
       }
       const orderBody = build_jnt_open_order_payload(r);
-      const res = await call_jnt_open_apps_script("jnt_open_add_order", { order: orderBody });
+      let res = await call_jnt_open_apps_script("jnt_open_add_order", { order: orderBody });
+      if (res && !res.ok && (String(res.code) === "502" || String(res.code) === "503" || String(res.code) === "504" || /<\s*(?:!doctype|html|h1)\b/i.test(String(res.msg || "")))) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        res = await call_jnt_open_apps_script("jnt_open_add_order", { order: orderBody });
+      }
       if (res && res.error === "Unsupported mode") {
         _jnt_open_api_ready_cache = false;
         return { handled: false, unsupportedMode: true };
@@ -24913,7 +24917,10 @@ function init_export_ship_modal() {
           carrierCode: "JT",
         });
       } else {
-        const errTxt = (res && (res.msg || res.error)) || "Lỗi tạo đơn J&T Open API";
+        let errTxt = (res && (res.msg || res.error)) || "Lỗi tạo đơn J&T Open API";
+        if (/<\s*(?:!doctype|html|head|body|h1)\b/i.test(String(errTxt))) {
+          errTxt = `J&T Express đang tạm nghẽn máy chủ (HTTP ${(res && res.code) || 502}). Vui lòng thử đẩy lại đơn này.`;
+        }
         const rawCode = res && res.code != null ? `code=${res.code}` : "";
         record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${errTxt}`, rawCode);
       }
