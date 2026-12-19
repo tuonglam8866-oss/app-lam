@@ -1870,7 +1870,7 @@ button, input, select, textarea, optgroup {
   text-overflow: ellipsis;
 }
 
-@container (inline-size < 475px) {
+@container (inline-size < 580px) {
   .col-mkt.is-mkt-detail .col-header-left-group {
     width: 100%;
     flex: 1 1 100%;
@@ -14114,6 +14114,10 @@ html.is-mobile-pwa .top-camp-header-card {
 
 html.is-mobile-pwa .col-mkt.is-mkt-detail .col-sticky-top {
   padding-bottom: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
 }
 
 html.is-mobile-pwa .col-mkt.is-mkt-detail .col-header-row {
@@ -15059,6 +15063,75 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
     gap: 10px !important;
     flex: none !important;
     padding-bottom: 12px !important;
+  }
+
+  /* MKT chi tiết khi xoay ngang: xếp gọn 2 dòng trong đúng khung trái, tuyệt đối không lấn sang TOP SẢN PHẨM */
+  .col-mkt.is-mkt-detail,
+  .col-mkt.is-mkt-detail .cards-list-frame,
+  .col-mkt.is-mkt-detail .col-sticky-top {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .col-mkt.is-mkt-detail .col-sticky-top {
+    overflow: hidden !important;
+  }
+
+  .col-mkt.is-mkt-detail .col-header-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    flex-wrap: nowrap !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    gap: 6px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .col-mkt.is-mkt-detail .col-header-left-group,
+  .col-mkt.is-mkt-detail .col-header-right-actions {
+    display: flex !important;
+    align-items: center !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  .col-mkt.is-mkt-detail .section-header-card {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    justify-content: center !important;
+  }
+
+  .col-mkt.is-mkt-detail #btnBackMkt {
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    height: 32px !important;
+    padding: 0 10px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+  }
+
+  .col-mkt.is-mkt-detail .col-header-right-actions > button {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    font-size: 11.5px !important;
+    justify-content: center !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   html.is-mobile-pwa .cozy-card {
