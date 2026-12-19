@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.941";
+const APP_FRONTEND_VERSION = "8.6.942";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13443,7 +13443,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.941";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.942";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -29719,6 +29719,31 @@ function match_mvd_from_lookup(mvd, lookupMap) {
   return null;
 }
 
+function normalize_ocr_mvd_code(raw) {
+  let val = String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (val.length < 8) return "";
+  // Viettel Post hay bị OCR nhầm hậu tố DH (Đơn hoàn/Đổi hàng) thành OH / 0H / QH
+  if (/^\d{10,13}(?:OH|0H|QH)$/.test(val)) {
+    val = val.slice(0, -2) + "DH";
+  }
+  return val;
+}
+
+function build_enhanced_ocr_canvas(srcCanvas) {
+  const c = document.createElement("canvas");
+  c.width = srcCanvas.width;
+  c.height = srcCanvas.height;
+  const ctx = c.getContext("2d");
+  if ("filter" in ctx) {
+    ctx.filter = "grayscale(1) contrast(1.55) brightness(1.06)";
+    ctx.drawImage(srcCanvas, 0, 0);
+    ctx.filter = "none";
+  } else {
+    ctx.drawImage(srcCanvas, 0, 0);
+  }
+  return c;
+}
+
 async function load_image_and_compress_for_ocr(file) {
   let bmp = null;
   try {
@@ -29745,7 +29770,7 @@ async function load_image_and_compress_for_ocr(file) {
   }
   const srcW = bmp.width || bmp.naturalWidth || 1;
   const srcH = bmp.height || bmp.naturalHeight || 1;
-  const maxSide = 1500;
+  const maxSide = 2048;
   const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
   const w = Math.max(1, Math.round(srcW * scale));
   const h = Math.max(1, Math.round(srcH * scale));
@@ -29764,7 +29789,7 @@ async function load_image_and_compress_for_ocr(file) {
   tCanvas.height = th;
   tCanvas.getContext("2d").drawImage(bmp, 0, 0, tw, th);
   const thumbUrl = tCanvas.toDataURL("image/jpeg", 0.72);
-  const fullDataUrl = canvas.toDataURL("image/jpeg", 0.86);
+  const fullDataUrl = canvas.toDataURL("image/jpeg", 0.92);
   const jpegBase64 = fullDataUrl.split(",")[1] || "";
   try {
     if (bmp && typeof bmp.close === "function") bmp.close();
@@ -29802,8 +29827,9 @@ async function detect_barcodes_from_canvas_multi_angle(canvas) {
       const hits = await detector.detect(cnv);
       for (const h of hits || []) {
         const codes = extract_tracking_codes_from_raw_text(h && h.rawValue);
-        for (const c of codes) {
-          if (!seen.has(c)) {
+        for (const rawC of codes) {
+          const c = normalize_ocr_mvd_code(rawC) || rawC;
+          if (c && !seen.has(c)) {
             seen.add(c);
             found.push(c);
           }
@@ -29811,22 +29837,34 @@ async function detect_barcodes_from_canvas_multi_angle(canvas) {
       }
     } catch (e) {}
   };
-  await scanCanvas(canvas);
-  if (found.length === 0) {
-    // Thử xoay 90 độ cho tem vận đơn chụp dọc/ngang
+  const makeRotated = (src, deg) => {
+    const swap = deg === 90 || deg === 270;
     const rot = document.createElement("canvas");
-    rot.width = canvas.height;
-    rot.height = canvas.width;
+    rot.width = swap ? src.height : src.width;
+    rot.height = swap ? src.width : src.height;
     const rCtx = rot.getContext("2d");
     rCtx.translate(rot.width / 2, rot.height / 2);
-    rCtx.rotate(Math.PI / 2);
-    rCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
-    await scanCanvas(rot);
+    rCtx.rotate((deg * Math.PI) / 180);
+    rCtx.drawImage(src, -src.width / 2, -src.height / 2);
+    return rot;
+  };
+  await scanCanvas(canvas);
+  for (const deg of [90, 180, 270]) {
+    if (found.length > 0) break;
+    await scanCanvas(makeRotated(canvas, deg));
+  }
+  if (found.length === 0) {
+    // Ảnh khó (bọc chống sốc, túi bóng mờ, lóa đèn): tăng tương phản grayscale rồi quét lại
+    const enh = build_enhanced_ocr_canvas(canvas);
+    await scanCanvas(enh);
+    if (found.length === 0) {
+      await scanCanvas(makeRotated(enh, 90));
+    }
   }
   return found;
 }
 
-async function extract_mvds_batch_via_gemini_vision(imgItems) {
+async function extract_mvds_batch_via_gemini_vision(imgItems, opts = {}) {
   if (!Array.isArray(imgItems) || imgItems.length === 0) return { ok: false, resultsByIdx: new Map(), reason: "empty" };
   let apiKey = typeof get_applam_gemini_api_key === "function" ? get_applam_gemini_api_key() : "";
   if (!apiKey && typeof sync_gemini_key_with_cloud === "function") {
@@ -29837,21 +29875,31 @@ async function extract_mvds_batch_via_gemini_vision(imgItems) {
   }
 
   const promptText =
-    `Bạn là hệ thống OCR kế toán đọc MÃ VẬN ĐƠN trên ảnh phiếu gửi hàng (Viettel Post & J&T Express) tại Việt Nam.\n` +
-    `Trong tin nhắn này có ${imgItems.length} ảnh đánh nhãn ẢNH_1 đến ẢNH_${imgItems.length}. Ảnh có thể bị xoay ngang/ngược, mờ nhẹ hoặc bọc túi bóng khí.\n` +
+    `Bạn là hệ thống OCR kế toán đọc MÃ VẬN ĐƠN cực kỳ chính xác trên ảnh phiếu gửi hàng (Viettel Post & J&T Express) tại Việt Nam.\n` +
+    `Trong tin nhắn này có ${imgItems.length} ảnh đánh nhãn ẢNH_1 đến ẢNH_${imgItems.length}. Ảnh có thể rất khó: bị lộn ngược 180°, xoay 90°/270°, chụp nghiêng, mờ rung tay, nhăn nheo, lóa đèn, bọc túi bóng xám/bóng khí chống sốc, hoặc dán chồng nhiều tem.\n` +
     `YÊU CẦU:\n` +
-    `1. Đọc tất cả mã vận đơn nhìn thấy trên từng ảnh (thường in cạnh mã vạch, mã QR hoặc sau chữ "Mã:", "Vận đơn").\n` +
-    `   - Viettel Post: thường dài 10-15 ký tự như 159274729761OH, 158202931540, PKE1575993913...\n` +
+    `1. Xác định hướng chữ đúng rồi đọc chính xác TỪNG KÝ TỰ mã vận đơn (thường in cạnh mã vạch, mã QR hoặc ở mép/góc phiếu gửi).\n` +
+    `   - Viettel Post: thường dài 10-15 ký tự như 159274729761DH, 158202931540, PKE1575993913...\n` +
+    `     LƯU Ý QUAN TRỌNG: hậu tố cuối mã Viettel Post là "DH" (chữ D hoa, Đơn hoàn/Đổi hàng), KHÔNG phải "OH" hay "0H". Trên phiếu Viettel Post thường in mã vận đơn 2 chỗ (dưới mã vạch và chữ nhỏ ở mép phiếu) — hãy ĐỐI CHIẾU cả 2 chỗ để tránh nhầm số 8/9/6/5/0/2/3.\n` +
+    `     Giữ nguyên tiền tố chữ cái (như PKE) nếu có in rõ trước dãy số.\n` +
     `   - J&T Express: thường gồm 12 chữ số bắt đầu bằng số 8 (vd 842628828137, 859999000778).\n` +
-    `2. KHÔNG lấy SĐT người gửi/nhận (0xxx...), ngày tháng, khối lượng, tiền COD hay mã bưu cục (TTKT1, HNI...).\n` +
-    `3. Trả về đúng JSON object theo cấu trúc:\n` +
-    `{"results":[{"imageIndex":1,"mvds":["159274729761OH"],"carrier":"VTP"}]}\n` +
-    `Nếu ảnh nào không đọc được mã vận đơn, trả về "mvds":[] cho imageIndex đó.`;
+    `2. Nếu ảnh có nhiều tem chồng lên nhau, CHỈ lấy mã vận đơn đầy đủ, rõ ràng nhất (tem nằm trên); KHÔNG đoán các chữ số bị che khuất.\n` +
+    `3. KHÔNG lấy SĐT người gửi/nhận (0xxx...), ngày tháng, khối lượng, tiền COD hay mã bưu cục (TTKT1, HNI, DIX...).\n` +
+    `4. Trả về đúng JSON object theo cấu trúc:\n` +
+    `{"results":[{"imageIndex":1,"mvds":["159274729761DH"],"carrier":"VTP"}]}\n` +
+    `Nếu ảnh nào không đọc được chắc chắn mã vận đơn, trả về "mvds":[] cho imageIndex đó.`;
 
   const parts = [{ text: promptText }];
   for (let i = 0; i < imgItems.length; i++) {
     parts.push({ text: `ẢNH_${i + 1}:` });
-    parts.push({ inlineData: { mimeType: "image/jpeg", data: imgItems[i].jpegBase64 } });
+    let b64 = imgItems[i].jpegBase64;
+    if (opts && opts.useEnhanced && imgItems[i].canvas) {
+      try {
+        const enh = build_enhanced_ocr_canvas(imgItems[i].canvas);
+        b64 = (enh.toDataURL("image/jpeg", 0.94).split(",")[1]) || b64;
+      } catch (e) {}
+    }
+    parts.push({ inlineData: { mimeType: "image/jpeg", data: b64 } });
   }
 
   const reqBody = JSON.stringify({
@@ -29899,8 +29947,8 @@ async function extract_mvds_batch_via_gemini_vision(imgItems) {
         const cleaned = [];
         const seen = new Set();
         for (const r of rawMvds) {
-          const val = String(r || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-          if (val.length >= 8 && !seen.has(val)) {
+          const val = normalize_ocr_mvd_code(r);
+          if (val && !seen.has(val)) {
             seen.add(val);
             cleaned.push(val);
           }
@@ -29965,19 +30013,22 @@ function render_accounting_modal_table() {
       const mvdUp = String(r.mvd || "").trim().toUpperCase();
       const isDup = mvdUp && (dupMap.get(mvdUp) || 0) > 1;
       const isEmpty = !mvdUp && r.status !== "scanning";
-      const placeholderTxt = r.status === "scanning" ? "Đang đọc..." : "Chưa đọc được (gõ tay)";
+      const placeholderTxt = r.status === "scanning" ? "Đang đọc..." : "Chưa đọc được";
       const thumbHtml = r.thumbUrl
         ? `<img src="${r.thumbUrl}" class="acct-thumb-img" data-acct-zoom="${r.id}" title="Bấm để phóng to ảnh" alt="thumb" />`
         : "—";
+      const mvdTextHtml = mvdUp
+        ? `<span class="acct-mvd-text${isDup ? " is-dup" : ""}" data-acct-copy="${r.id}" title="${escape_html(isDup ? "Mã bị trùng • Bấm để copy" : "Bấm để copy MVĐ")}">${escape_html(mvdUp)}</span>`
+        : `<span class="acct-mvd-text${isEmpty ? " is-empty" : ""}">${escape_html(placeholderTxt)}</span>`;
       return (
         `<tr>` +
         `<td style="text-align:center;font-weight:700;">${idx + 1}</td>` +
         `<td>${thumbHtml}</td>` +
         `<td>` +
         `<div class="acct-mvd-cell">` +
-        `<input type="text" class="acct-mvd-input${isEmpty ? " is-empty" : isDup ? " is-dup" : ""}" data-acct-mvd-id="${r.id}" value="${escape_html(mvdUp)}" placeholder="${placeholderTxt}" title="${escape_html(isDup ? "Mã bị trùng" : (r.fileName || ""))}" />` +
+        mvdTextHtml +
         `<div class="acct-mvd-cell-acts">` +
-        `<button type="button" class="acct-row-act-btn" data-acct-copy="${r.id}" title="Copy MVĐ">Copy</button>` +
+        (mvdUp ? `<button type="button" class="acct-row-act-btn" data-acct-copy="${r.id}" title="Copy MVĐ">Copy</button>` : "") +
         `<button type="button" class="acct-row-act-btn" data-acct-del="${r.id}" title="Xóa dòng này">✕</button>` +
         `</div>` +
         `</div>` +
@@ -30070,12 +30121,39 @@ function init_accounting_modal() {
       render_accounting_modal_table();
 
       if (needAi.length > 0) {
-        const BATCH_SZ = 4;
+        const BATCH_SZ = 2;
         let aiOkCount = 0;
         let noKeyFlag = false;
+        const applyAiCodes = (item, codes, srcLabel) => {
+          if (!codes || codes.length === 0) return false;
+          item.mvd = codes[0];
+          item.carrier = detect_carrier_label_from_mvd(codes[0]);
+          item.status = "done";
+          item.source = srcLabel;
+          aiOkCount++;
+          for (let ex = 1; ex < codes.length; ex++) {
+            const extraRow = {
+              id: _acct_row_seq++,
+              fileKey: item.fileKey,
+              fileName: item.fileName,
+              file: item.file,
+              thumbUrl: item.thumbUrl,
+              fullDataUrl: item.fullDataUrl,
+              jpegBase64: item.jpegBase64,
+              canvas: item.canvas,
+              mvd: codes[ex],
+              carrier: detect_carrier_label_from_mvd(codes[ex]),
+              status: "done",
+              source: srcLabel,
+            };
+            const curPos = _acct_rows.indexOf(item);
+            _acct_rows.splice(curPos + ex, 0, extraRow);
+          }
+          return true;
+        };
         for (let off = 0; off < needAi.length; off += BATCH_SZ) {
           const chunk = needAi.slice(off, off + BATCH_SZ);
-          setAcctStatus(`⏳ Đang dùng AI Vision đọc ${Math.min(off + chunk.length, needAi.length)}/${needAi.length} ảnh còn lại (xoay / bọc chống sốc)...`, "");
+          setAcctStatus(`⏳ Đang dùng AI Vision đọc ${Math.min(off + chunk.length, needAi.length)}/${needAi.length} ảnh còn lại (xoay / mờ / bọc chống sốc)...`, "");
           const aiRes = await extract_mvds_batch_via_gemini_vision(chunk);
           if (!aiRes.ok) {
             if (aiRes.reason === "no_key") noKeyFlag = true;
@@ -30088,32 +30166,17 @@ function init_accounting_modal() {
           for (let ci = 0; ci < chunk.length; ci++) {
             const item = chunk[ci];
             const codes = aiRes.resultsByIdx.get(ci) || [];
-            if (codes.length > 0) {
-              item.mvd = codes[0];
-              item.carrier = detect_carrier_label_from_mvd(codes[0]);
-              item.status = "done";
-              item.source = "AI Vision";
-              aiOkCount++;
-              for (let ex = 1; ex < codes.length; ex++) {
-                const extraRow = {
-                  id: _acct_row_seq++,
-                  fileKey: item.fileKey,
-                  fileName: item.fileName,
-                  file: item.file,
-                  thumbUrl: item.thumbUrl,
-                  fullDataUrl: item.fullDataUrl,
-                  jpegBase64: item.jpegBase64,
-                  canvas: item.canvas,
-                  mvd: codes[ex],
-                  carrier: detect_carrier_label_from_mvd(codes[ex]),
-                  status: "done",
-                  source: "AI Vision",
-                };
-                const curPos = _acct_rows.indexOf(item);
-                _acct_rows.splice(curPos + ex, 0, extraRow);
+            if (!applyAiCodes(item, codes, "AI Vision")) {
+              // Retry đơn lẻ bằng ảnh tăng tương phản grayscale cho ảnh quá khó/mờ
+              if (item.canvas) {
+                const retryRes = await extract_mvds_batch_via_gemini_vision([item], { useEnhanced: true });
+                const retryCodes = retryRes.ok ? (retryRes.resultsByIdx.get(0) || []) : [];
+                if (!applyAiCodes(item, retryCodes, "AI Vision+")) {
+                  item.status = "empty";
+                }
+              } else {
+                item.status = "empty";
               }
-            } else {
-              item.status = "empty";
             }
           }
           render_accounting_modal_table();
@@ -30125,7 +30188,7 @@ function init_accounting_modal() {
           const totalImgs = new Set(_acct_rows.map((x) => x.fileKey)).size;
           const failLeft = _acct_rows.filter((x) => !x.mvd).length;
           setAcctStatus(
-            `✓ Đã đọc xong ${totalDone} mã vận đơn từ ${totalImgs} ảnh${failLeft > 0 ? ` • còn ${failLeft} ảnh chưa rõ (sửa tay hoặc bấm Quét lại)` : ""}.`,
+            `✓ Đã đọc xong ${totalDone} mã vận đơn từ ${totalImgs} ảnh${failLeft > 0 ? ` • còn ${failLeft} ảnh chưa rõ (bấm Quét lại hoặc mở ảnh xem)` : ""}.`,
             "done"
           );
         }
@@ -30235,27 +30298,6 @@ function init_accounting_modal() {
   });
 
   const tbody = document.getElementById("acctResultBody");
-  tbody?.addEventListener("input", (e) => {
-    const inp = e.target.closest("input[data-acct-mvd-id]");
-    if (!inp) return;
-    const id = Number(inp.getAttribute("data-acct-mvd-id"));
-    const row = _acct_rows.find((x) => x.id === id);
-    if (!row) return;
-    row.mvd = String(inp.value || "").trim().toUpperCase();
-    row.carrier = detect_carrier_label_from_mvd(row.mvd);
-    row.status = row.mvd ? "done" : "empty";
-    const mvdCountEl = document.getElementById("acctMvdCount");
-    const matchCountEl = document.getElementById("acctMatchCount");
-    const expRows = get_acct_exportable_rows();
-    const lMap = build_loaded_mvd_lookup_map();
-    if (mvdCountEl) mvdCountEl.textContent = String(expRows.length);
-    if (matchCountEl) matchCountEl.textContent = String(expRows.filter((x) => match_mvd_from_lookup(x.mvd, lMap)).length);
-    const btnCopy = document.getElementById("btnAcctCopyMvds");
-    const btnExport = document.getElementById("btnAcctExportXlsx");
-    if (btnCopy) btnCopy.disabled = expRows.length === 0;
-    if (btnExport) btnExport.disabled = expRows.length === 0;
-  });
-
   tbody?.addEventListener("click", async (e) => {
     const zoomImg = e.target.closest("img[data-acct-zoom]");
     if (zoomImg) {
@@ -30271,15 +30313,30 @@ function init_accounting_modal() {
       }
       return;
     }
-    const copyBtn = e.target.closest("button[data-acct-copy]");
+    const copyBtn = e.target.closest("[data-acct-copy]");
     if (copyBtn) {
+      if (copyBtn.tagName !== "BUTTON") {
+        const sel = window.getSelection ? String(window.getSelection()).trim() : "";
+        if (sel) return;
+      }
       const id = Number(copyBtn.getAttribute("data-acct-copy"));
       const row = _acct_rows.find((x) => x.id === id);
       if (row && row.mvd && navigator.clipboard) {
         await navigator.clipboard.writeText(row.mvd).catch(() => {});
-        const orig = copyBtn.textContent;
-        copyBtn.textContent = "Đã copy";
-        setTimeout(() => { copyBtn.textContent = orig; }, 1200);
+        const rowCopyBtn = copyBtn.tagName === "BUTTON"
+          ? copyBtn
+          : copyBtn.closest("tr")?.querySelector("button[data-acct-copy]");
+        if (rowCopyBtn) {
+          const orig = rowCopyBtn.dataset.origLabel || rowCopyBtn.textContent;
+          rowCopyBtn.dataset.origLabel = orig;
+          rowCopyBtn.textContent = "Đã copy";
+          setTimeout(() => { rowCopyBtn.textContent = orig; }, 1200);
+        }
+        const mvdSpan = copyBtn.closest("tr")?.querySelector(".acct-mvd-text");
+        if (mvdSpan) {
+          mvdSpan.classList.add("is-copied");
+          setTimeout(() => { mvdSpan.classList.remove("is-copied"); }, 800);
+        }
       }
       return;
     }

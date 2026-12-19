@@ -8673,10 +8673,12 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   width: 100%;
 }
 
-.acct-mvd-input {
+.acct-mvd-text {
   flex: 1 1 auto;
   min-width: 0;
-  height: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
   padding: 0 6px;
   border-radius: 4px;
   border: 1.5px solid transparent;
@@ -8686,29 +8688,44 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 0.35px;
-  outline: none;
+  user-select: text;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
-.acct-mvd-input:focus {
+.acct-mvd-text:hover {
+  background: rgba(140, 110, 88, 0.1);
+}
+
+.acct-mvd-text.is-copied {
   border-color: #2E6F4E;
-  background: #FFFFFF;
+  background: rgba(46, 111, 78, 0.12);
 }
 
-[data-theme="dark"] .acct-mvd-input {
+[data-theme="dark"] .acct-mvd-text {
   color: #FAF3E8;
 }
 
-[data-theme="dark"] .acct-mvd-input:focus {
+[data-theme="dark"] .acct-mvd-text:hover {
+  background: rgba(250, 243, 232, 0.08);
+}
+
+[data-theme="dark"] .acct-mvd-text.is-copied {
   border-color: #489970;
-  background: #1C140F;
+  background: rgba(72, 153, 112, 0.18);
 }
 
-.acct-mvd-input.is-empty {
-  border-color: rgba(220, 38, 38, 0.55);
-  background: rgba(254, 226, 226, 0.4);
+.acct-mvd-text.is-empty {
+  color: #B91C1C;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(254, 226, 226, 0.35);
+  cursor: default;
 }
 
-.acct-mvd-input.is-dup {
+.acct-mvd-text.is-dup {
   border-color: rgba(217, 119, 6, 0.65);
   background: rgba(254, 243, 199, 0.5);
 }
