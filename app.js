@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.945";
+const APP_FRONTEND_VERSION = "8.6.946";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6865,7 +6865,7 @@ function kiem_tra_loi_mau_size_don(order) {
           ["CAMEL", "NAU CAMEL", "NAUCAMEL", "BO", "NAU BO"],
           ["LIGHTBROWN", "LIGHT BROWN", "NAU NHAT", "NAU SANG"],
           ["NAVY", "DARK NAVY", "DARKNAVY", "XANH NAVY", "XANH THAN"],
-          ["GREY", "GRAY", "XAM", "GHI", "LIGHTGREY", "LIGHT GREY", "COOLGREY", "COOL GREY", "XAM GHI", "XAMGHI"],
+          ["GREY", "GRAY", "XAM", "GHI", "LIGHTGREY", "LIGHT GREY", "LIGHTGRAY", "LIGHT GRAY", "COOLGREY", "COOL GREY", "COOLGRAY", "COOL GRAY", "DARKGREY", "DARK GREY", "DARKGRAY", "DARK GRAY", "XAM GHI", "XAMGHI"],
           ["DEN", "BLACK", "DEN LI", "DENLI"],
           ["DEN DA LON", "DENDALON", "DA LON"],
           ["DEN TRON", "DENTRON"],
@@ -13840,7 +13840,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.945";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.946";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -22306,6 +22306,7 @@ function norm_sku_color_key(raw) {
   s = s.replace(/[()]/g, " ");
   s = s.replace(/\bMAU\b/g, " ");
   s = s.replace(/[^A-Z0-9]+/g, " ").trim();
+  s = s.replace(/GRAY/g, "GREY"); // Đồng nhất cách viết GRAY / GREY (vd COOL GRAY == COOL GREY, LIGHT GRAY == LIGHT GREY)
   return s;
 }
 
