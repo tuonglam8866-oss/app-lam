@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.961";
+const APP_FRONTEND_VERSION = "8.6.963";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13187,51 +13187,74 @@ function usageLabel(vi, en, zh) {
 function renderUsageMeters(data) {
   const tr = usageLabel;
   const fmt = n => Number(n).toLocaleString(current_lang === "vi" ? "vi-VN" : current_lang === "zh" ? "zh-CN" : "en-US");
-  const clock = t => new Date(t).toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"});
-  const recent = data.metaAt && data.at - data.metaAt <= 15 * 60000 && Number.isFinite(data.peak);
-  const pct = 100 * data.google / data.limit;
-  function paint(id, value, alert, text) {
-    const box = document.getElementById(id);
-    const bar = box.querySelector(".gemini-quota-bar-fill");
-    const status = box.querySelector(".usage-status");
-    const known = Number.isFinite(value);
-    box.dataset.level = alert || value >= 90 ? "high" : value >= 70 ? "warn" : known ? "ok" : "unknown";
-    box.querySelector(".usage-info").textContent = text;
-    status.textContent = alert || (!known ? "—" :
-      (value >= 90 ? tr("Rất cao","Very high","很高") : value >= 70 ? tr("Cao","High","高") : tr("Đã dùng","Used","已用")) +
-      " " + fmt(Math.round(value * 10) / 10) + "%");
-    bar.style.width = known ? Math.min(100,value) + "%" : "0%";
-    box.querySelector(".gemini-quota-bar-track").hidden = !known;
+  function remaining(ms) {
+    const min = Math.max(1, Math.ceil(ms / 60000));
+    const h = Math.floor(min / 60);
+    return (h ? h + tr("g ", "h ", "时 ") : "") + (min % 60) + tr("p", "m", "分");
   }
-  const limited = tr("Bị giới hạn","Throttled","已限流");
-  paint("usageGoogle", pct, data.daily ? tr("Chạm hạn mức","Quota reached","配额已满") : data.googleRate ? limited : "",
-    fmt(data.google) + " / " + fmt(data.limit) + tr(" lượt · ước tính"," calls · estimate"," 次 · 估计"));
-  const fbInfo = fmt(data.facebook) + tr(" yêu cầu"," requests"," 次请求") + " · " +
-    (recent ? tr("Tải Meta lúc ","Meta load at ","Meta 负载 ") + clock(data.metaAt) :
-    tr("Chưa có % tải gần đây","No recent load %","暂无近期负载"));
-  paint("usageFacebook", recent ? data.peak : null, data.fbRate ? limited : "", fbInfo);
-  document.getElementById("usageNote").textContent = (data.since && data.at - data.since < 86400000 ?
-    tr("Bắt đầu đếm lúc ","Tracking since ","开始统计 ") + clock(data.since) :
-    tr("APPLAM · gần 24 giờ qua","APPLAM · last ~24 hours","APPLAM · 近24小时")) +
-    " · " + tr("Cập nhật ","Updated ","更新 ") + clock(data.at);
+  function paint(id, used, count, badge, reset, limited) {
+    const box = document.getElementById(id);
+    const btn = box.querySelector("button");
+    const info = box.querySelector(".gemini-quota-text");
+    const bar = box.querySelector(".gemini-quota-bar-fill");
+    const known = Number.isFinite(used);
+    const share = id === "usageJnt";
+    const left = known ? Math.max(0, Math.min(100, 100 - used)) : 0;
+    const level = limited || (known && left <= 10) ? "is-exhausted" : known && left <= 30 ? "is-low" : "";
+    btn.className = "jnt-status-badge usage-refresh " + (limited || level === "is-exhausted" ? "is-logged-out" : level ? "is-warning" : known ? "is-logged-in" : "");
+    btn.textContent = "↻ " + badge;
+    info.className = "gemini-quota-text " + level;
+    info.textContent = (known ? fmt(Math.round(left * 10) / 10) + tr("% hạn mức khả dụng", "% available", "% 可用") : tr("Chưa có %", "No % yet", "暂无百分比")) +
+      (count == null ? "" : tr(" • Đã dùng: ", " • Used: ", " • 已用 ") + fmt(count) + tr(" lượt", " calls", " 次"));
+    box.querySelector(".gemini-quota-reset").textContent = reset;
+    bar.className = "gemini-quota-bar-fill " + level;
+    if (share && known) {
+      const percent = used > 0 && used < 0.1 ? "<0,1" : fmt(Math.round(used * 10) / 10);
+      info.textContent = fmt(count) + tr(" lượt • Chiếm ", " calls • ", " 次 • 占 ") + percent + tr("% hạn mức Google", "% of Google quota", "% Google 配额");
+    }
+    bar.style.width = (share && known ? Math.min(100, used) : left) + "%";
+    bar.parentElement.hidden = !known;
+  }
+  const na = tr("Chưa có dữ liệu", "No data", "暂无数据");
+  if (!data) {
+    for (const id of ["usageGoogle", "usageFacebook", "usageJnt"]) paint(id,null,null,na,tr("Kiểm tra Apps Script","Check Apps Script","检查 Apps Script"),false);
+    return;
+  }
+  const jntKnown = Number.isFinite(data.jnt);
+  const jntFailed = data.jntErrorAt > (data.jntSyncAt || 0);
+  const syncTime = data.jntSyncAt ? new Date(data.jntSyncAt).toLocaleString(
+    current_lang === "vi" ? "vi-VN" : current_lang === "zh" ? "zh-CN" : "en-GB",
+    {hour:"2-digit", minute:"2-digit", hour12:false, day:"2-digit", month:"2-digit"}) : "";
+  paint("usageJnt", jntKnown ? data.jnt * 100 / data.limit : null, jntKnown ? data.jnt : null,
+    !jntKnown ? na : jntFailed ? tr("Lỗi đồng bộ","Sync error","同步错误") :
+    syncTime ? tr("Đã đồng bộ","Synced","已同步") : tr("Đang đo","Tracking","统计中"),
+    !jntKnown ? tr("Cập nhật Apps Script","Update Apps Script","更新 Apps Script") :
+    syncTime ? tr("Lần cuối ","Last sync ","上次同步 ") + syncTime : tr("Chưa đồng bộ","No sync yet","尚未同步"), jntFailed);
+  const blocked = tr("Bị giới hạn", "Throttled", "已限流");
+  const gTime = data.googleReset > data.at ? tr("Reset sau ≈ ", "Resets in ~", "约后重置 ") + remaining(data.googleReset - data.at)
+    : tr("Chưa rõ giờ reset", "Reset unknown", "重置时间未知");
+  paint("usageGoogle", data.daily ? 100 : data.google * 100 / data.limit, data.google,
+    data.daily ? tr("Hết hạn mức","Quota reached","已用完") : data.googleRate ? blocked : tr("Ước tính","Estimate","估计"), gTime, data.daily || data.googleRate);
+  const recent = data.metaAt && data.at - data.metaAt <= 900000 && Number.isFinite(data.peak);
+  const waiting = data.fbUntil > data.at;
+  const fbTime = waiting ? tr("Hồi sau ≈ ", "Retry in ~", "约后恢复 ") + remaining(data.fbUntil - data.at)
+    : data.fbRate ? tr("Chưa rõ giờ hồi","Wait unknown","恢复时间未知") : tr("Hồi dần • không giờ cố định","Rolling limit","动态恢复");
+  paint("usageFacebook", recent ? data.peak : null, data.facebook,
+    waiting || data.fbRate ? blocked : recent ? tr("Theo Meta","Meta","Meta") : na, fbTime, waiting || data.fbRate);
 }
 
 async function refreshUsageMeters() {
   const panel = document.getElementById("settingsPopup");
-  const btn = document.getElementById("usageRefresh");
-  if (!btn || !panel || usageLoading || panel.classList.contains("hidden")) return;
+  if (!panel || usageLoading || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
-  const note = document.getElementById("usageNote");
-  const tr = usageLabel;
-  btn.onclick = refreshUsageMeters;
-  btn.textContent = tr("↻ Làm mới","↻ Refresh","↻ 刷新");
-  document.getElementById("usageHeading").textContent = tr("Mức sử dụng API","API usage","API 用量");
-  document.getElementById("usageHelp").textContent = tr(
-    "Google ước tính theo lượt URL Fetch của APPLAM trong gần 24 giờ. Facebook đếm từng yêu cầu, kể cả trong lô. % tải là mức cao nhất trong phản hồi Meta gần nhất có số liệu. Vàng từ 70%, đỏ từ 90%.",
-    "Estimated APPLAM URL Fetch calls over ~24h. Facebook counts each subrequest. Load is the highest metric in the latest available Meta response. Amber at 70%, red at 90%.",
-    "估计近24小时的 APPLAM URL Fetch 次数。Facebook 按子请求计数。负载取最近 Meta 响应中的最高值。70% 黄色，90% 红色。");
-  usageLoading = btn.disabled = true;
-  note.textContent = tr("Đang cập nhật…","Updating…","更新中…");
+  const buttons = panel.querySelectorAll(".usage-refresh");
+  if (!buttons.length) return;
+  usageLoading = true;
+  for (const btn of buttons) {
+    btn.disabled = true;
+    btn.onclick = refreshUsageMeters;
+    btn.title = usageLabel("Làm mới các hạn mức", "Refresh limits", "刷新所有配额");
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
@@ -13243,17 +13266,11 @@ async function refreshUsageMeters() {
     if (data?.meter !== 1 || !(data.limit > 0)) throw Error();
     renderUsageMeters(data);
   } catch (_) {
-    for (const id of ["usageGoogle", "usageFacebook"]) {
-      const box = document.getElementById(id);
-      box.dataset.level = "unknown";
-      box.querySelector(".usage-status").textContent = "—";
-      box.querySelector(".usage-info").textContent = tr("Chưa có dữ liệu","No data","暂无数据");
-      box.querySelector(".gemini-quota-bar-track").hidden = true;
-    }
-    note.textContent = tr("Kiểm tra kết nối và bản Apps Script 8.6.961 trở lên","Check connection and Apps Script 8.6.961+","请检查连接和 Apps Script 8.6.961+");
+    renderUsageMeters(null);
   } finally {
     clearTimeout(timer);
-    usageLoading = btn.disabled = false;
+    usageLoading = false;
+    for (const btn of buttons) btn.disabled = false;
     usageTimer = setTimeout(() => {
       if (!document.hidden) refreshUsageMeters();
     }, 60000);
@@ -13915,7 +13932,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.961";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.963";
   let winSizeMb = "";
   let macSizeMb = "";
 

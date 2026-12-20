@@ -16298,25 +16298,9 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 }
 
 /* API usage in system settings */
-#settingsPopup .usage-meter { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 18px; color: var(--choco-dark); font-size: 12px; }
-.usage-meter > .usage-head, .usage-meter details { grid-column: 1/-1; }
-.usage-meter .usage-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; }
-.usage-meter .settings-label { margin:0; }
-.usage-meter .usage-row { display:flex; flex-direction:column; gap:5px; min-width:0; }
-.usage-meter .usage-status { font-size:11px; font-weight:800; }
-.usage-meter .usage-info, .usage-meter details { font-size:11px; font-weight:600; line-height:1.45; }
-.usage-meter .usage-info { flex:1; }
-.usage-meter summary { cursor:pointer; opacity:.85; }
-.usage-meter #usageHelp { padding-top:5px; }
-.usage-meter [hidden] { display:none!important; }
-.usage-meter .gemini-quota-bar-fill { background:var(--meter); }
-.usage-meter [data-level="ok"] { --meter:#16894b; }
-.usage-meter [data-level="warn"] { --meter:#b36307; }
-.usage-meter [data-level="high"] { --meter:#d52c32; }
-.usage-meter .usage-status { color:var(--meter,inherit); }
-[data-theme="dark"] .usage-meter [data-level="ok"] { --meter:#60dc93; }
-[data-theme="dark"] .usage-meter [data-level="warn"] { --meter:#ffc05f; }
-[data-theme="dark"] .usage-meter [data-level="high"] { --meter:#ff8585; }
-#usageRefresh { color:inherit; cursor:pointer; }
-#usageRefresh:disabled { opacity:.6; cursor:wait; }
-@media (max-width:530px) { #settingsPopup .usage-meter { grid-template-columns:minmax(0,1fr); } }
+.usage-card .usage-refresh { border:0; cursor:pointer; font-family:inherit; }
+.usage-card .usage-refresh:disabled { opacity:.65; cursor:wait; }
+.usage-card .usage-refresh.is-warning { color:#a65806; background:rgba(245,158,11,.15); }
+[data-theme="dark"] .usage-card .usage-refresh.is-warning { color:#ffca74; }
+.usage-card .gemini-quota-reset { margin-left:auto; }
+.usage-card .gemini-quota-bar-track[hidden] { display:none; }
