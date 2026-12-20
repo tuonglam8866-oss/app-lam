@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.948";
+const APP_FRONTEND_VERSION = "8.6.949";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13840,7 +13840,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.948";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.949";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -20917,7 +20917,7 @@ function should_use_google_search_for_addr_item(it) {
 function has_specific_addr_landmark(rawAddr) {
   const norm = bo_dau_tieng_viet(String(rawAddr || "")).toLowerCase().replace(/[^a-z0-9\s\/.-]+/g, " ").replace(/\s+/g, " ").trim();
   if (!norm) return false;
-  return /\b(duong|pho|kdt|khu\s+do\s+thi|chung\s+cu|toa\s+nha|kcn|khu\s+cong\s+nghiep|cong\s+ty|cho|truong|thon|lang|xom|ap|ban|buon|mb|mat\s+bang|chung\s+cu|vinhome|ecopark|sun|flc|khu\s+dan\s+cu|kdc)\b/i.test(norm);
+  return /\b(duong|pho|ngo|ngach|hem|ql|quoc\s+lo|tl|tinh\s+lo|dt|kdt|khu\s+do\s+thi|chung\s+cu|cc|toa\s+nha|kcn|khu\s+cong\s+nghiep|cong\s+ty|cho|truong|benh\s+vien|bv|tram|ubnd|chua|dinh|cau|cong|ngan\s+hang|khach\s+san|ks|nha\s+nghi|cua\s+hang|shop|quan|thon|lang|xom|ap|ban|buon|to\s+dan\s+pho|tdp|khu\s+pho|kp|doi|cum|mb|mat\s+bang|vinhome|ecopark|sun|flc|khu\s+dan\s+cu|kdc|so\s+nha|sn|ct\d*|hh\d*|vp|lo\s+\w+|thua\s+\d+)\b/i.test(norm);
 }
 
 async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
@@ -20985,31 +20985,52 @@ async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
       }
       const conf = String(obj.confidence || "").toLowerCase();
       let mapped = null;
-      if (conf === "high" && Array.isArray(it.candObjects) && it.candObjects.length > 0) {
-        const cIdx = parseInt(String(obj.choiceIndex || ""), 10);
-        if (Number.isFinite(cIdx) && cIdx >= 1 && cIdx <= it.candObjects.length) {
-          const picked = it.candObjects[cIdx - 1];
-          if (picked && picked.pObj && picked.dObj && picked.wObj) {
-            mapped = {
-              wardOnly: false,
-              provInfo: {
-                name: picked.pObj.name,
-                vtpCode: picked.pObj.vtpCode,
-                vtpId: picked.pObj.vtpId,
-                ambiguous: false,
-              },
-              distInfo: { name: picked.dObj.name, id: picked.dObj.id, ambiguous: false },
-              wardInfo: { name: picked.wObj.full, id: picked.wObj.id, isDefault: false, isAiMapped: true },
-            };
-          }
-        }
+      const pickCandMapped = (picked, isAutoDist = false) => {
+        if (!picked || !picked.pObj || !picked.dObj || !picked.wObj) return null;
+        return {
+          wardOnly: false,
+          provInfo: {
+            name: picked.pObj.name,
+            vtpCode: picked.pObj.vtpCode,
+            vtpId: picked.pObj.vtpId,
+            ambiguous: false,
+          },
+          distInfo: { name: picked.dObj.name, id: picked.dObj.id, ambiguous: false },
+          wardInfo: {
+            name: picked.wObj.full,
+            id: picked.wObj.id,
+            isDefault: false,
+            isAiMapped: true,
+            isSameDistAutoRouted: Boolean(isAutoDist),
+          },
+        };
+      };
+      const hasValidCands = Array.isArray(it.candObjects) && it.candObjects.length > 0;
+      const cIdxParsed = parseInt(String(obj.choiceIndex || ""), 10);
+      const validPicked =
+        hasValidCands && Number.isFinite(cIdxParsed) && cIdxParsed >= 1 && cIdxParsed <= it.candObjects.length
+          ? it.candObjects[cIdxParsed - 1]
+          : null;
+      const isSingleOldDist =
+        hasValidCands &&
+        new Set(it.candObjects.map((co) => `${co.pObj?.vtpId || ""}|${co.dObj?.id || ""}`)).size === 1;
+
+      if (conf === "high" && validPicked) {
+        mapped = pickCandMapped(validPicked, false);
       }
       if (!mapped) {
         mapped = validate_and_map_gemini_addr_obj(it.addr, obj);
       }
+      // Tầng 3C: Sau khi tra Google Search (hoặc khi tất cả ứng viên cùng 1 Huyện cũ = 1 bưu cục J&T),
+      // tự chốt an toàn nếu cùng 1 Huyện cũ hoặc Search trả choiceIndex hợp lệ với độ tin cậy medium
+      if (!mapped && isSingleOldDist) {
+        mapped = pickCandMapped(validPicked || it.candObjects[0], true);
+      } else if (!mapped && useGoogleSearch && conf === "medium" && validPicked) {
+        mapped = pickCandMapped(validPicked, false);
+      }
       if (mapped) {
         resultsMap.set(String(it.id), mapped);
-      } else if (!useGoogleSearch && (conf === "medium" || conf === "low") && (has_specific_addr_landmark(it.addr) || should_use_google_search_for_addr_item(it))) {
+      } else if (!useGoogleSearch && (conf === "medium" || conf === "low") && (has_specific_addr_landmark(it.addr) || should_use_google_search_for_addr_item(it) || hasValidCands)) {
         chunkNeedSearch.push(it);
       } else if (conf === "low" || conf === "medium") {
         chunkLow.push(it);
