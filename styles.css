@@ -16324,10 +16324,5 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 .google-gemini { margin-top:8px; padding-top:7px; border-top:1px solid rgba(160,124,98,.28); }
 #usageGoogle .settings-gemini-quota-wrap { min-width:0; }
 
-.usage-card .limit-edit { margin-right:auto; padding:2px 4px; border:0; background:none; font:inherit; font-size:11px; font-weight:650; color:var(--choco-dark); opacity:.8; cursor:pointer; }
-.usage-card .limit-edit:hover { text-decoration:underline; opacity:1; }
-.limit-form:not([hidden]) { display:flex; align-items:center; gap:5px; margin-top:7px; flex-wrap:wrap; font-size:11px; color:var(--choco-dark); }
-.limit-form input,.limit-form button { border:1px solid var(--border-soft); background:transparent; color:inherit; border-radius:6px; padding:4px 6px; font:inherit; }
-.limit-form input { width:96px; }
-.limit-form button { cursor:pointer; font-weight:700; }
+.usage-card .usage-status[hidden], .usage-card .gemini-quota-reset[hidden] { display:none; }
 .usage-card .gemini-quota-bar-track.is-empty { background:rgba(220,38,38,.28); }
