@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.952";
+const APP_FRONTEND_VERSION = "8.6.953";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -910,7 +910,7 @@ function get_sheet_extra_col_indices() {
       if (hangHoaIdx < 0 && hTxt.includes("HANG HOA")) hangHoaIdx = hc;
       else if (codIdx < 0 && hTxt.includes("COD")) codIdx = hc;
       else if (soLuongIdx < 0 && (hTxt.includes("SO LUONG") || hTxt === "SL")) soLuongIdx = hc;
-      else if (maSpIdx < 0 && (hTxt.includes("MA SAN PHAM") || hTxt === "MA SP")) maSpIdx = hc;
+      else if (maSpIdx < 0 && (hTxt.includes("MA SAN PHAM") || hTxt.includes("MA SP") || hTxt === "SKU")) maSpIdx = hc;
       else if (dvvcIdx < 0 && (hTxt.includes("DON VI VAN CHUYEN") || hTxt === "DVVC")) dvvcIdx = hc;
       else if (ghiChuIdx < 0 && hTxt.includes("GHI CHU")) ghiChuIdx = hc;
     }
@@ -918,8 +918,8 @@ function get_sheet_extra_col_indices() {
   if (hangHoaIdx < 0) hangHoaIdx = hdrRow && hdrRow.length >= 17 ? 14 : -1;
   if (codIdx < 0) codIdx = hdrRow && hdrRow.length >= 17 ? 15 : -1;
   if (soLuongIdx < 0) soLuongIdx = codIdx >= 0 ? codIdx + 1 : 14;
-  if (maSpIdx < 0) maSpIdx = 17;
-  if (dvvcIdx < 0) dvvcIdx = 18;
+  if (maSpIdx < 0 && !hdrRow?.[17]) maSpIdx = 17;
+  if (dvvcIdx < 0 && !hdrRow?.[18]) dvvcIdx = 18;
   get_sheet_extra_col_indices._hdrRef = hdrRow;
   get_sheet_extra_col_indices._cols = { hangHoaIdx, codIdx, soLuongIdx, maSpIdx, dvvcIdx, ghiChuIdx };
   return get_sheet_extra_col_indices._cols;
@@ -4192,13 +4192,28 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
       (rowIsHnvp && lastCustomerCtx.tag_norm !== rowTagNorm) ||
       (lastCustomerCtx.is_hnvp && rowTagNorm && rowTagNorm !== lastCustomerCtx.tag_norm)
     );
-    const isContinuationRow = !hasIdentityInfo && Boolean(dongSp) && samePrevCtxDate && sameOrEmptyPrevMvd && samePrevSale && samePrevMkt && !conflictHnvpTag;
+    // MKT có thể khác nhau giữa các đôi trong cùng kiện. Chỉ mở rộng khi có đủ dấu hiệu của dòng phụ J&T.
+    const parent = lastCustomerCtx;
+    const jtTag = tag => tag === "LEN APP JT" || tag === "LEN APPJT";
+    const sameOwner = Boolean(parent?.sdt && parent?.dia_chi && rowSaleNorm && rowSaleNorm === parent.sale_norm);
+    const detail = !hasIdentityInfo && samePrevCtxDate && sameOwner && dongSp && mapped.size && mapped.mau_sac;
+    const extraJt = detail && jtTag(parent.tag_norm) && (jtTag(rowTagNorm) || !rowTagNorm) &&
+      (giaBanVal <= 0 || parent.extraPairs > 0);
+    const sameBill = sameOrEmptyPrevMvd && billKey(maVanDon);
+    const isContinuationRow = !hasIdentityInfo && Boolean(dongSp) && samePrevCtxDate && sameOrEmptyPrevMvd &&
+      samePrevSale && (samePrevMkt || extraJt || sameBill) && !conflictHnvpTag;
+    if (detail && jtTag(rowTagNorm) && !billKey(maVanDon) && billKey(parent.ma_van_don)) {
+      mapped.possiblePreviousBill = parent.ma_van_don;
+    }
 
     if (!isContinuationRow) {
+      const extra = bo_dau_tieng_viet(mapped.ghi_chu || "").toLowerCase().match(/\bdat\s+them\s+(\d+)\s*doi\b/);
+      if (extra && hasIdentityInfo) mapped.extraPairs = Number(extra[1]);
       groupCounter += 1;
       mapped.group_id = groupCounter;
       lastCustomerCtx = {
         group_id: groupCounter,
+        extraPairs: mapped.extraPairs || 0,
         ngay_only: mapped.ngay_only,
         mkt: mapped.mkt,
         mkt_norm: rowMktNorm,
@@ -13842,7 +13857,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.952";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.953";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -22628,6 +22643,14 @@ function prepare_ship_export_rows(orders, opts) {
   let seq = 0;
   for (const grp of groupedList) {
     const o = grp.primary;
+    if (o.possiblePreviousBill) {
+      warnings.push({
+        orderKey: "check-bill-" + o.row_num, name: [o.dong_sp, o.mau_sac, o.size].filter(Boolean).join(" "),
+        phone: "", addr: "—", canResolveOnline: false, canPickWard: false,
+        reason: "Dòng trên đã có mã " + o.possiblePreviousBill + ". Kiểm tra sản phẩm trên J&T trước khi bổ sung. App chưa tạo đơn mới.",
+      });
+      continue;
+    }
     const name = String(o.ho_ten || o.parent_ho_ten || "").trim();
     const { phone, valid: phoneValid } = normalize_vn_phone_for_ship(o.sdt || o.parent_sdt);
     const addr = String(o.dia_chi || o.parent_dia_chi || "").trim();
@@ -22760,6 +22783,7 @@ function prepare_ship_export_rows(orders, opts) {
         address: it.dia_chi || it.parent_dia_chi || "",
         dongSp: itSp, mauSac: itColor, size: itSize, giaBan: itPrice,
         sale: it.sale || "", tag: it.trang_thai || "",
+        mkt: it.mkt_raw || it.mkt || "",
       });
       qty += itQty;
       orderValue += itPrice;
@@ -22781,6 +22805,15 @@ function prepare_ship_export_rows(orders, opts) {
     const provDistCertain = Boolean(provInfo && distInfo && provInfo.vtpId && distInfo.id && !provInfo.ambiguous && !distInfo.ambiguous);
     if (wardInfo && wardInfo.isDefault && provDistCertain && !addrReview) wardInfo.isSameDistAutoRouted = true;
     const issues = [];
+    // Ghi chú chỉ dùng để phát hiện thiếu sản phẩm, không tự tăng số lượng hay COD.
+    for (const head of grp.items) {
+      if (!head.extraPairs) continue;
+      const actual = grp.items.filter(it => it.group_id === head.group_id).reduce((n, it) => n + infer_ship_order_qty(it), 0);
+      if (actual < 1 + head.extraPairs) {
+        issues.push("Ghi chú đặt thêm " + head.extraPairs + " đôi nhưng mới có " + actual + " đôi. Kiểm tra các dòng sản phẩm trước khi đẩy.");
+        break;
+      }
+    }
     if (!name) issues.push("Thiếu họ tên");
     if (!phoneValid) issues.push(phone ? `Số điện thoại lỗi (${phone})` : "Thiếu số điện thoại");
     if (!addr || addr.length < 10) issues.push("Địa chỉ quá ngắn");
