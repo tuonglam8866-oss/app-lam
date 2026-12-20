@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.954";
+const APP_FRONTEND_VERSION = "8.6.957";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13857,7 +13857,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.954";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.957";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -23514,7 +23514,7 @@ function refresh_export_ship_preview() {
   if (pushVtpBtn) {
     pushVtpBtn.classList.remove("hidden");
     const hasWarnings = prep.warnings.length > 0;
-    pushVtpBtn.disabled = prep.rows.length === 0;
+    pushVtpBtn.disabled = prep.rows.length === 0 && !(isJt && prep.warnings.some(w => w.canResolveOnline || /lệch địa bàn|lệch tỉnh/i.test(w.reason)));
     pushVtpBtn.title =
       hasWarnings && prep.rows.length > 0
         ? `Đẩy riêng ${prep.rows.length} đơn chuẩn lên J&T Express và giữ lại ${prep.warnings.length} đơn lỗi chưa đẩy`
@@ -24427,10 +24427,185 @@ function init_export_ship_modal() {
     }
   });
 
-  const _do_push_vtp_api_impl = async () => {
+  async function recover957(list) {
+  const todo = (list || []).filter(w =>
+    w.orderKey && w.addr && w.addr.length >= 10 &&
+    (w.canResolveOnline || /lệch địa bàn|lệch tỉnh/i.test(w.reason)) &&
+    !/thiếu họ tên|thiếu số điện thoại|điện thoại lỗi|thiếu tên sản phẩm|đặt thêm/i.test(w.reason) &&
+    !_exp_ship_addr_overrides[w.orderKey] &&
+    !_exp_ship_ward_overrides[w.orderKey]
+  );
+
+  const entries = [];
+  const fixed = new Map();
+
+  function accept(e,m) {
+    const p = m?.provInfo?.vtpId;
+    const d = m?.distInfo?.id;
+    const w = m?.wardInfo;
+
+    if (!p || !d || !w?.id || w.isDefault ||
+        w.isArbitrary || w.isSameDistAutoRouted) return false;
+
+    if (e.candObjects.length &&
+        !e.candObjects.some(c =>
+          +c.pObj.vtpId === +p &&
+          +c.dObj.id === +d &&
+          +c.wObj.id === +w.id
+        )) return false;
+
+    if (e.hint && (
+        +e.hint.wardInfo.id !== +w.id ||
+        +e.hint.distInfo.id !== +d ||
+        +e.hint.provInfo.vtpId !== +p
+    )) return false;
+
+    const geo = validate_vtp_order_geo({
+      addr:e.addr,
+      vtpProvId:p,
+      vtpDistId:d,
+      vtpWardId:w.id
+    });
+
+    if (!geo.ok) return false;
+    fixed.set(e.key,m);
+    return true;
+  }
+
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < todo.length) {
+      const i = cursor++;
+      const w = todo[i];
+      const addr = w.addr.trim();
+
+      const e = {
+        id:String(i+1),
+        key:w.orderKey,
+        addr,
+        candObjects:[]
+      };
+
+      try {
+        const groups = w.candidateGroups || [];
+
+        for (const g of groups) {
+          const pObj = find_vtp_prov_by_id(g.oldProvId);
+          const dObj = find_vtp_dist_by_id(
+            g.oldProvId,g.oldDistId
+          );
+
+          if (!pObj || !dObj) continue;
+
+          const ids = (g.wardIds || []).map(String);
+
+          for (const wObj of get_vtp_wards_for_dist(dObj.id)) {
+            if (ids.length && !ids.includes(String(wObj.id)))
+              continue;
+
+            e.candObjects.push({
+              pObj,dObj,wObj,
+              label:[wObj.full,dObj.name,pObj.name].join(", ")
+            });
+          }
+        }
+
+        if (groups.length && !e.candObjects.length) continue;
+      } catch {
+        continue;
+      }
+
+      try {
+        const url = build_apps_script_url(
+          "mode=geocode_addr&q=" + encodeURIComponent(addr)
+        );
+
+        if (url && !_vietmap_session_disabled) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(),10000);
+
+          try {
+            const resp = await fetch(url,{
+              signal:ctrl.signal,
+              redirect:"follow"
+            });
+
+            const data = resp.ok ? await resp.json() : null;
+
+            if (data?.ok) {
+              const m = match_vietmap_geocode_to_vtp(data,w);
+
+              if (m &&
+                  match_vietmap_geocode_to_vtp(
+                    {...data,searchData:null},w
+                  ) &&
+                  accept(e,m)) continue;
+
+              if (m) {
+                e.hint = m;
+                e.mapWard = m.wardInfo.name;
+              }
+            }
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      } catch {}
+
+      entries.push(e);
+    }
+  }
+
+  await Promise.all(
+    Array.from({length:Math.min(3,todo.length)},worker)
+  );
+
+  for (let i=0; i<entries.length; i+=6) {
+    try {
+      const batch = entries.slice(i,i+6);
+      const res = await resolve_vtp_addrs_batch_via_gemini(batch);
+
+      for (const e of batch) {
+        accept(e,res.resultsMap.get(e.id));
+      }
+
+      if (res.noKey || res.allRateLimited) break;
+    } catch {}
+  }
+
+  for (const [key,m] of fixed) {
+    if (!_exp_ship_addr_overrides[key] &&
+        !_exp_ship_ward_overrides[key]) {
+      _exp_ship_addr_overrides[key] = m;
+    }
+  }
+}
+
+const _do_push_vtp_api_impl = async () => {
     const btn = document.getElementById("btnDoPushVtpApi");
     refresh_export_ship_preview();
-    const prep = _exp_ship_last_prepared;
+          if (_exp_ship_carrier === "jt") {
+        const before = _exp_ship_last_prepared;
+
+        if (before?.warnings?.length) {
+          if (btn) btn.disabled = true;
+
+          await recover957(before.warnings);
+
+          if (_exp_ship_carrier !== "jt" ||
+              _exp_ship_last_prepared !== before) {
+            setStatus(
+              "Danh sách đã thay đổi. Kiểm tra lại trước khi đẩy.",
+              "error"
+            );
+            return;
+          }
+
+          refresh_export_ship_preview();
+        }
+      }
+const prep = _exp_ship_last_prepared;
     if (!prep || prep.rows.length === 0) {
       setStatus(
         _exp_ship_carrier === "hnvp"
