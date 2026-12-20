@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.967";
+const APP_FRONTEND_VERSION = "8.6.968";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3152,7 +3152,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
   const fbErrors = [];
   let spendTimestamp = 0, freshCount = 0, staleCount = 0;
   const errorLabels = {
-    google_daily: "Google đã hết hạn mức URL Fetch",
+    google_daily: "Google đã hết hạn mức",
     google_rate: "Google đang giới hạn tốc độ",
     facebook_rate: "Facebook đang giới hạn tốc độ",
     facebook_auth: "Cần kiểm tra quyền truy cập Facebook",
@@ -13223,8 +13223,8 @@ function showGoogleHealth() {
   const warnings = [
     errors[googlePingError] && "Apps Script · " + errors[googlePingError],
     errors[sales.state] && tr("Doanh số","Sales","销售额") + " · " + errors[sales.state],
-    data?.daily && tr("URL Fetch hết hạn mức","URL Fetch quota reached","URL Fetch 配额用尽"),
-    data?.googleRate && tr("URL Fetch bị giới hạn","URL Fetch throttled","URL Fetch 受限"),
+    data?.daily && tr("Google API hết hạn mức","Google API quota reached","Google API 配额用尽"),
+    data?.googleRate && tr("Google API bị giới hạn","Google API throttled","Google API 受限"),
     problem("sales") && "ĐƠN TỔNG HỢP · " + problem("sales"),
     problem("read") && tr("Đọc Sheets","Sheets read","读取") + " · " + problem("read"),
     problem("write") && tr("Ghi Sheets","Sheets write","写入") + " · " + problem("write"),
@@ -13232,16 +13232,20 @@ function showGoogleHealth() {
     !problem("read") && !problem("write") && (hitQuota("read") || hitQuota("write")) && tr("Sheets vừa chạm giới hạn","Recent Sheets limit","Sheets 刚达到限额"),
     googleGeminiIssue && tr("Kiểm tra Gemini","Check Gemini","检查 Gemini"),
     stale && tr("Doanh số chưa tải lại >15 phút","Sales not refreshed in 15 min","销售额超过15分钟未更新"),
-    data && !sh && tr("Cập nhật Apps Script 8.6.967","Update Apps Script 8.6.967","更新 Apps Script 8.6.967"),
+    data && !sh && tr("Cập nhật Apps Script 8.6.968","Update Apps Script 8.6.968","更新 Apps Script 8.6.968"),
     googlePing > 10000 && tr("Apps Script phản hồi chậm","Slow Apps Script","Apps Script 响应慢")
   ].filter(Boolean);
   const status = document.querySelector("#usageGoogle .usage-status");
-  status.textContent = warnings.length ? tr("Cần kiểm tra","Check","需检查") :
+  const unverified = data && !data.daily && !data.googleRate && !data.fetchVerified;
+  status.textContent = data?.daily ? tr("Hết hạn mức","Quota reached","已用完") :
+    data?.googleRate ? tr("Tạm giới hạn","Throttled","已限流") :
+    unverified ? (data.quotaAware ? tr("Đang xác minh","Verifying","验证中") : tr("Cập nhật Apps Script","Update Apps Script","更新 Apps Script")) :
+    warnings.length ? tr("Cần kiểm tra","Check","需检查") :
     !sales.at ? tr("Chưa tải doanh số","Sales pending","等待销售额") :
-    data?.google >= data?.limit * .7 ? tr("URL Fetch cao","High URL Fetch","URL Fetch 偏高") :
+    data?.google >= data?.limit * .7 ? tr("Google API cao","High Google API","Google API 偏高") :
     tr("Đã kết nối","Connected","已连接");
   status.className = "jnt-status-badge usage-status " + (warnings.length ? "is-logged-out" :
-    !sales.at || data?.google >= data?.limit * .7 ? "is-warning" : "is-logged-in");
+    unverified || !sales.at || data?.google >= data?.limit * .7 ? "is-warning" : "is-logged-in");
   status.title = warnings.join(" • ");
 }
 
@@ -13296,12 +13300,16 @@ function renderUsageMeters(data) {
   const jntFailed = data.jntErrorAt > (data.jntSyncAt || 0);
   paint("usageJnt", null, data.jnt, tr("Lỗi đồng bộ","Sync error","同步错误"), "", jntFailed);
   const blocked = tr("Bị giới hạn", "Throttled", "已限流");
-  const gTime = data.googleReset > data.at ? tr("Reset sau ≈ ", "Resets in ~", "约后重置 ") + remaining(data.googleReset - data.at)
-    : tr("Chưa rõ giờ reset", "Reset unknown", "重置时间未知");
-  paint("usageGoogle", data.daily ? 100 : data.google * 100 / data.limit, data.google,
-    data.daily ? tr("Hết hạn mức","Quota reached","已用完") : data.googleRate ? blocked : tr("Ước tính","Estimate","估计"), gTime, data.daily || data.googleRate);
-  const fetchInfo = document.querySelector("#usageGoogle .gemini-quota-text");
-  fetchInfo.textContent = "URL Fetch ≈ " + fmt(Math.max(0, Math.round((100 - (data.daily ? 100 : data.google * 100 / data.limit)) * 10) / 10)) + tr("% còn lại", "% left", "% 剩余") + " • " + fmt(data.google) + "/" + fmt(data.limit);
+  const googleBlocked = data.daily || data.googleRate;
+  const verified = data.quotaAware && data.fetchVerified;
+  const gTime = googleBlocked || !verified ? "" : data.googleReset > data.at ?
+    tr("Reset sau ≈ ", "Resets in ~", "约后重置 ") + remaining(data.googleReset - data.at) : "";
+  paint("usageGoogle", googleBlocked ? 100 : verified ? data.google * 100 / data.limit : null, null,
+    googleBlocked ? blocked : tr("Ước tính","Estimate","估计"), gTime, googleBlocked);
+  if (verified && !googleBlocked) {
+    const info = document.querySelector("#usageGoogle .gemini-quota-text");
+    info.textContent = "≈ " + info.textContent;
+  }
   showGoogleHealth();
   const recent = data.metaAt && data.at - data.metaAt <= 900000 && Number.isFinite(data.peak);
   const waiting = data.fbUntil > data.at;
@@ -13994,7 +14002,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.967";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.968";
   let winSizeMb = "";
   let macSizeMb = "";
 
