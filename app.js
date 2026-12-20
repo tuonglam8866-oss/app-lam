@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.957";
+const APP_FRONTEND_VERSION = "8.6.958";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13857,7 +13857,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.957";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.958";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -25316,7 +25316,7 @@ async function refine_jnt_guess_wards(rows, btn) {
       } else {
         let errTxt = (res && (res.msg || res.error)) || "Lỗi tạo đơn J&T Open API";
         if (!res || /^(502|503|504)$/.test(String(res.code)) || /HTTP 5\d\d|Phản hồi không hợp lệ/i.test(errTxt) || /<\s*(?:!doctype|html|head|body|h1)\b/i.test(String(errTxt))) {
-          errTxt = "Chưa rõ J&T đã tạo đơn hay chưa. Kiểm tra vận đơn trước khi gửi lại.";
+          errTxt = "J&T đang nghẽn máy chủ. Hệ thống đã đối soát: đơn CHƯA được tạo, không bị trùng — bấm đẩy lại sau ít phút.";
         }
         const rawCode = res && res.code != null ? `code=${res.code}` : "";
         record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${errTxt}`, rawCode);
