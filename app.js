@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.964";
+const APP_FRONTEND_VERSION = "8.6.965";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3015,10 +3015,20 @@ async function tai_du_lieu_google_sheets(
       : `gid=1227181736&start=${encodeURIComponent(targetStart)}&end=${encodeURIComponent(targetEnd)}`) +
     (bypassServerCache ? "&nocache=1" : "");
   const directUrl = build_apps_script_url(queryStr);
-  if (!directUrl) return false;
+  const markSales = (state, start) => {
+    if (dashboardId === null || dashboardId !== _syncRequestId) return;
+    googleSalesHealth.state = state;
+    if (state === "ok") {
+      googleSalesHealth.at = Date.now();
+      googleSalesHealth.ms = Date.now() - start;
+    }
+    if (googleMonitor && !document.getElementById("settingsPopup")?.classList.contains("hidden")) showGoogleHealth();
+  };
+  if (!directUrl) { markSales("access"); return false; }
 
   thong_ke_fetch_range_key = rangeKey;
   thong_ke_fetch_promise = (async () => {
+    const loadStart = Date.now();
     try {
       const jntSyncUrl = build_apps_script_url("mode=jnt_sync_pending");
       const nowJntMs = Date.now();
@@ -3052,10 +3062,15 @@ async function tai_du_lieu_google_sheets(
         cache: "no-store",
         signal: controller.signal,
       });
-      if (!res.ok) { clearTimeout(timer); return false; }
+      if (!res.ok) {
+        clearTimeout(timer);
+        markSales(res.status === 429 ? "quota" : [401,403].includes(res.status) ? "access" : "error");
+        return false;
+      }
       const text = await res.text().finally(() => clearTimeout(timer));
       const trimmed = text.trim();
-      if (!trimmed || trimmed.startsWith("<!DOCTYPE html") || trimmed === "Unauthorized") {
+      if (!trimmed || /^<(?:!doctype|html)/i.test(trimmed) || trimmed === "Unauthorized") {
+        markSales(!trimmed ? "empty" : trimmed === "Unauthorized" ? "access" : "error");
         return false;
       }
 
@@ -3103,10 +3118,13 @@ async function tai_du_lieu_google_sheets(
         if (!customStart && !allMode) {
           kich_hoat_tai_nen_sau_bang_chinh(450, bypassServerCache);
         }
+        markSales("ok", loadStart);
         return true;
       }
+      markSales("empty");
       return false;
     } catch (e) {
+      markSales(e?.name === "AbortError" ? "timeout" : navigator.onLine === false ? "offline" : "error");
       return false;
     } finally {
       thong_ke_fetch_promise = null;
@@ -13180,6 +13198,67 @@ function apply_cal_preset_choice(preset) {
 }
 
 let usageLoading = false, usageTimer = null;
+let googleSalesHealth = { at: 0, state: "unknown", ms: 0 };
+let googleMonitor = null, googlePing = 0, googlePingError = "", googleGeminiIssue = false;
+function showGoogleHealth() {
+  const panel = document.getElementById("googleHealth");
+  if (!panel) return;
+  const tr = usageLabel;
+  const data = googleMonitor;
+  const sh = data?.sheets;
+  const stamp = ts => ts ? new Date(ts).toLocaleTimeString("vi-VN",{hour12:false}) : "—";
+  const time = ms => (ms / 1000).toFixed(1) + " s";
+  const errors = {
+    quota:tr("Giới hạn lượt gọi","Rate limited","请求受限"),
+    access:tr("Kiểm tra quyền","Check access","检查权限"),
+    empty:tr("Dữ liệu trống","Empty response","空数据"),
+    timeout:tr("Quá thời gian","Timed out","超时"),
+    offline:tr("Mất kết nối","Connection lost","连接中断"),
+    error:tr("Lỗi phản hồi","Response error","响应错误")
+  };
+  const sales = googleSalesHealth;
+  const recent = entry => entry?.at && data.at - entry.at < 300000;
+  const problem = key => sh && recent(sh[key]) && errors[sh[key].status];
+  const hitQuota = key => sh?.[key]?.lastError === "quota" && data.at - sh[key].errorAt < 60000;
+  const stale = sales.at > 0 && Date.now() - sales.at > 900000 &&
+    typeof current_end_date !== "undefined" && current_end_date >= format_ymd_date(new Date());
+  const warnings = [
+    errors[googlePingError] && "Apps Script · " + errors[googlePingError],
+    errors[sales.state] && tr("Doanh số","Sales","销售额") + " · " + errors[sales.state],
+    data?.daily && tr("URL Fetch hết hạn mức","URL Fetch quota reached","URL Fetch 配额用尽"),
+    data?.googleRate && tr("URL Fetch bị giới hạn","URL Fetch throttled","URL Fetch 受限"),
+    problem("sales") && "ĐƠN TỔNG HỢP · " + problem("sales"),
+    problem("read") && tr("Đọc Sheets","Sheets read","读取") + " · " + problem("read"),
+    problem("write") && tr("Ghi Sheets","Sheets write","写入") + " · " + problem("write"),
+    problem("trigger") && "Trigger · " + problem("trigger"),
+    !problem("read") && !problem("write") && (hitQuota("read") || hitQuota("write")) && tr("Sheets vừa chạm giới hạn","Recent Sheets limit","Sheets 刚达到限额"),
+    googleGeminiIssue && tr("Kiểm tra Gemini","Check Gemini","检查 Gemini"),
+    stale && tr("Doanh số chưa tải lại >15 phút","Sales not refreshed in 15 min","销售额超过15分钟未更新"),
+    data && !sh && tr("Cập nhật Apps Script 8.6.965","Update Apps Script 8.6.965","更新 Apps Script 8.6.965"),
+    googlePing > 10000 && tr("Apps Script phản hồi chậm","Slow Apps Script","Apps Script 响应慢")
+  ].filter(Boolean);
+  const status = document.querySelector("#usageGoogle .usage-status");
+  status.textContent = warnings.length ? tr("Cần kiểm tra","Check","需检查") :
+    !sales.at ? tr("Chưa tải doanh số","Sales pending","等待销售额") :
+    data?.google >= data?.limit * .7 ? tr("URL Fetch cao","High URL Fetch","URL Fetch 偏高") :
+    tr("Đã kết nối","Connected","已连接");
+  status.className = "jnt-status-badge usage-status " + (warnings.length ? "is-logged-out" :
+    !sales.at || data?.google >= data?.limit * .7 ? "is-warning" : "is-logged-in");
+  const alert = document.getElementById("googleAlert");
+  alert.hidden = !warnings.length;
+  alert.textContent = warnings.join(" • ");
+  document.getElementById("googleSales").textContent =
+    tr("Tải doanh số","Sales load","销售额加载") + " · " + stamp(sales.at) + (sales.at ? " (" + time(sales.ms) + ")" : "");
+  document.getElementById("googlePing").textContent = "Apps Script · " + (googlePingError ? "—" : time(googlePing));
+  document.getElementById("googleSheets").textContent = sh ?
+    tr("Sheets · 60 giây qua","Sheets · last 60 s","Sheets · 近60秒") + " ≈ " + sh.read.count + tr(" đọc / "," reads / "," 读 / ") + sh.write.count + tr(" ghi"," writes"," 写") :
+    tr("Sheets · Chưa có số liệu","Sheets · No data","Sheets · 暂无数据");
+  document.getElementById("googleExtra").textContent = sh ?
+    tr("Đọc ĐƠN TỔNG HỢP trên máy chủ","Server sales read","服务器读取") + " · " + stamp(sh.sales.at) +
+    "   |   Trigger · " + stamp(sh.trigger.at) : "";
+}
+
+
 function usageLabel(vi, en, zh) {
   return current_lang === "en" ? en : current_lang === "zh" ? zh : vi;
 }
@@ -13215,9 +13294,11 @@ function renderUsageMeters(data) {
     bar.style.width = (share && known ? Math.min(100, used) : left) + "%";
     bar.parentElement.hidden = !known;
   }
+  googleMonitor = data;
   const na = tr("Chưa có dữ liệu", "No data", "暂无数据");
   if (!data) {
     for (const id of ["usageGoogle", "usageFacebook", "usageJnt"]) paint(id,null,null,na,tr("Kiểm tra Apps Script","Check Apps Script","检查 Apps Script"),false);
+    showGoogleHealth();
     return;
   }
   const jntKnown = Number.isFinite(data.jnt);
@@ -13235,6 +13316,9 @@ function renderUsageMeters(data) {
     : tr("Chưa rõ giờ reset", "Reset unknown", "重置时间未知");
   paint("usageGoogle", data.daily ? 100 : data.google * 100 / data.limit, data.google,
     data.daily ? tr("Hết hạn mức","Quota reached","已用完") : data.googleRate ? blocked : tr("Ước tính","Estimate","估计"), gTime, data.daily || data.googleRate);
+  const fetchInfo = document.querySelector("#usageGoogle .gemini-quota-text");
+  fetchInfo.textContent = "URL Fetch ≈ " + fmt(Math.max(0, Math.round((100 - (data.daily ? 100 : data.google * 100 / data.limit)) * 10) / 10)) + tr("% còn lại", "% left", "% 剩余") + " • " + fmt(data.google) + "/" + fmt(data.limit);
+  showGoogleHealth();
   const recent = data.metaAt && data.at - data.metaAt <= 900000 && Number.isFinite(data.peak);
   const waiting = data.fbUntil > data.at;
   const fbTime = waiting ? tr("Hồi sau ≈ ", "Retry in ~", "约后恢复 ") + remaining(data.fbUntil - data.at)
@@ -13248,17 +13332,21 @@ async function refreshUsageMeters() {
   if (!panel || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
   usageLoading = true;
+  const pingStart = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
     const url = build_apps_script_url("mode=usage_snapshot&t=" + Date.now());
     if (!url) throw Error();
     const res = await fetch(url, {cache:"no-store", signal:ctrl.signal});
-    if (!res.ok || !/application\/json/i.test(res.headers.get("content-type") || "")) throw Error();
+    if (!res.ok || !/application\/json/i.test(res.headers.get("content-type") || "")) throw Error([401,403].includes(res.status) ? "access" : "error");
     const data = await res.json();
     if (data?.meter !== 1 || !(data.limit > 0)) throw Error();
+    googlePing = Date.now() - pingStart;
+    googlePingError = "";
     renderUsageMeters(data);
-  } catch (_) {
+  } catch (e) {
+    googlePingError = e.name === "AbortError" ? "timeout" : e.message === "access" ? "access" : navigator.onLine === false ? "offline" : "error";
     renderUsageMeters(null);
   } finally {
     clearTimeout(timer);
@@ -13924,7 +14012,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.964";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.965";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -21202,6 +21290,8 @@ function update_gemini_key_settings_ui() {
 
   const pctShow = k ? qInfo.pct : 0;
   const isExhausted = Boolean(!k || qInfo.exhausted || qInfo.lastLiveStatus === "error" || pctShow === 0);
+  googleGeminiIssue = isExhausted;
+  if (googleMonitor) showGoogleHealth();
   const isLow = Boolean(!isExhausted && pctShow < 50);
 
   if (qFill) {

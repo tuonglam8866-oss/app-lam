@@ -16320,3 +16320,11 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 [data-theme="dark"] .usage-card .usage-status.is-warning { color:#ffca74; }
 .usage-card .gemini-quota-reset { margin-left:auto; }
 .usage-card .gemini-quota-bar-track[hidden] { display:none; }
+
+#googleHealth { font-size:11px; line-height:1.45; color:var(--choco-dark); font-weight:650; }
+.google-health-row { display:flex; flex-wrap:wrap; justify-content:space-between; column-gap:8px; }
+#googleExtra { font-size:10.5px; opacity:.82; }
+#googleAlert { border-radius:6px; margin-bottom:5px; padding:4px 7px; background:#feeeee; color:#ac2727; }
+[data-theme="dark"] #googleAlert { background:#532c2a; color:#ffb1a7; }
+.google-gemini { margin-top:8px; padding-top:7px; border-top:1px solid rgba(160,124,98,.28); }
+#usageGoogle .settings-gemini-quota-wrap { min-width:0; }
