@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.963" />
+  <link rel="stylesheet" href="styles.css?v=8.6.964" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -374,6 +374,7 @@
       <button type="button" id="btnCloseSettings" class="ac-close settings-popup-close" aria-label="Đóng" title="Đóng">✕</button>
     </div>
 
+    <div class="settings-columns">
     <div class="settings-body-list settings-body-horizontal">
       <!-- Hàng 1: Âm thanh | Popup góc màn hình -->
       <div class="settings-section settings-card-block settings-desktop-only">
@@ -477,6 +478,28 @@
         </div>
       </div>
 
+      <!-- Hàng 5 (Full 2 cột cân đối): Khởi động cùng Win | Phiên bản + Cập nhật -->
+      <div class="settings-dual-grid settings-footer-span">
+        <div class="settings-section settings-mini-card settings-inline-row">
+          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Win:</label>
+          <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-inline-toggle-btn">
+            ĐANG BẬT
+          </button>
+        </div>
+
+        <div class="settings-section settings-inline-row">
+          <div class="settings-version-left">
+            <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.964</span>
+          </div>
+          <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
+            <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
+            <span id="btnHeaderUpdateText">Cập nhật</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="settings-meters">
       <!-- Hàng 4 (Full 2 cột): Gemini AI Key (Đồng bộ Cloud) -->
       <div class="settings-section settings-card-block settings-footer-span">
         <div class="settings-jnt-head">
@@ -518,7 +541,7 @@
       <section id="usageGoogle" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Google">
         <div class="settings-jnt-head">
           <strong class="settings-label">Google Apps Script</strong>
-          <button type="button" class="jnt-status-badge usage-refresh">↻ …</button>
+          <span class="jnt-status-badge usage-status">…</span>
         </div>
         <div class="settings-gemini-quota-wrap" title="URL Fetch của APPLAM trong chu kỳ 24 giờ ước tính.">
           <div class="gemini-quota-top" aria-live="polite">
@@ -532,7 +555,7 @@
       <section id="usageFacebook" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Facebook">
         <div class="settings-jnt-head">
           <strong class="settings-label">Facebook API</strong>
-          <button type="button" class="jnt-status-badge usage-refresh">↻ …</button>
+          <span class="jnt-status-badge usage-status">…</span>
         </div>
         <div class="settings-gemini-quota-wrap" title="Số yêu cầu trong gần 24 giờ. Mức khả dụng ước tính từ chỉ số tải cao nhất Meta trả về.">
           <div class="gemini-quota-top" aria-live="polite">
@@ -546,7 +569,7 @@
       <section id="usageJnt" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="J&amp;T">
         <div class="settings-jnt-head">
           <strong class="settings-label">J&amp;T API</strong>
-          <button type="button" class="jnt-status-badge usage-refresh">↻ …</button>
+          <span class="jnt-status-badge usage-status">…</span>
         </div>
         <div class="settings-gemini-quota-wrap" title="Tỷ lệ hạn mức URL Fetch của Google mà J&amp;T đã dùng từ khi bật đo trong chu kỳ hiện tại. Thời gian là lần đồng bộ trạng thái vận đơn thành công gần nhất.">
           <div class="gemini-quota-top" aria-live="polite">
@@ -556,27 +579,7 @@
           <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
         </div>
       </section>
-
-      <!-- Hàng 5 (Full 2 cột cân đối): Khởi động cùng Win | Phiên bản + Cập nhật -->
-      <div class="settings-dual-grid settings-footer-span">
-        <div class="settings-section settings-mini-card settings-inline-row">
-          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Win:</label>
-          <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-inline-toggle-btn">
-            ĐANG BẬT
-          </button>
-        </div>
-
-        <div class="settings-section settings-inline-row">
-          <div class="settings-version-left">
-            <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.963</span>
-          </div>
-          <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
-            <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
-            <span id="btnHeaderUpdateText">Cập nhật</span>
-          </button>
-        </div>
-      </div>
+    </div>
     </div>
   </div>
 
@@ -1640,7 +1643,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.963</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.964</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1853,6 +1856,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.963" defer></script>
+  <script src="app.js?v=8.6.964" defer></script>
 </body>
 </html>

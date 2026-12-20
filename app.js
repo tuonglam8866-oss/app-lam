@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.963";
+const APP_FRONTEND_VERSION = "8.6.964";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13194,15 +13194,15 @@ function renderUsageMeters(data) {
   }
   function paint(id, used, count, badge, reset, limited) {
     const box = document.getElementById(id);
-    const btn = box.querySelector("button");
+    const status = box.querySelector(".usage-status");
     const info = box.querySelector(".gemini-quota-text");
     const bar = box.querySelector(".gemini-quota-bar-fill");
     const known = Number.isFinite(used);
     const share = id === "usageJnt";
     const left = known ? Math.max(0, Math.min(100, 100 - used)) : 0;
     const level = limited || (known && left <= 10) ? "is-exhausted" : known && left <= 30 ? "is-low" : "";
-    btn.className = "jnt-status-badge usage-refresh " + (limited || level === "is-exhausted" ? "is-logged-out" : level ? "is-warning" : known ? "is-logged-in" : "");
-    btn.textContent = "↻ " + badge;
+    status.className = "jnt-status-badge usage-status " + (limited || level === "is-exhausted" ? "is-logged-out" : level ? "is-warning" : known ? "is-logged-in" : "");
+    status.textContent = badge;
     info.className = "gemini-quota-text " + level;
     info.textContent = (known ? fmt(Math.round(left * 10) / 10) + tr("% hạn mức khả dụng", "% available", "% 可用") : tr("Chưa có %", "No % yet", "暂无百分比")) +
       (count == null ? "" : tr(" • Đã dùng: ", " • Used: ", " • 已用 ") + fmt(count) + tr(" lượt", " calls", " 次"));
@@ -13245,16 +13245,9 @@ function renderUsageMeters(data) {
 
 async function refreshUsageMeters() {
   const panel = document.getElementById("settingsPopup");
-  if (!panel || usageLoading || panel.classList.contains("hidden")) return;
+  if (!panel || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
-  const buttons = panel.querySelectorAll(".usage-refresh");
-  if (!buttons.length) return;
   usageLoading = true;
-  for (const btn of buttons) {
-    btn.disabled = true;
-    btn.onclick = refreshUsageMeters;
-    btn.title = usageLabel("Làm mới các hạn mức", "Refresh limits", "刷新所有配额");
-  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
@@ -13270,12 +13263,17 @@ async function refreshUsageMeters() {
   } finally {
     clearTimeout(timer);
     usageLoading = false;
-    for (const btn of buttons) btn.disabled = false;
-    usageTimer = setTimeout(() => {
-      if (!document.hidden) refreshUsageMeters();
-    }, 60000);
+    if (!panel.classList.contains("hidden") && !document.hidden) {
+      usageTimer = setTimeout(refreshUsageMeters, 60000);
+    }
   }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clearTimeout(usageTimer);
+  else refreshUsageMeters();
+});
+window.addEventListener("online", refreshUsageMeters);
 
 function toggle_settings_popup(anchorBtn) {
   const calPopup = document.getElementById("calendarPopup");
@@ -13313,12 +13311,6 @@ function toggle_settings_popup(anchorBtn) {
   }
   if (typeof sync_gemini_key_with_cloud === "function") {
     sync_gemini_key_with_cloud(true).catch(() => {});
-  }
-  if (typeof sync_gemini_quota_with_cloud === "function") {
-    sync_gemini_quota_with_cloud().catch(() => {});
-  }
-  if (typeof sync_vietmap_quota_with_cloud === "function") {
-    sync_vietmap_quota_with_cloud().catch(() => {});
   }
   const rect = anchorBtn.getBoundingClientRect();
   const popupWidth = settingsPopup.offsetWidth || 356;
@@ -13932,7 +13924,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.963";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.964";
   let winSizeMb = "";
   let macSizeMb = "";
 
