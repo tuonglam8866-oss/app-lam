@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.959";
+const APP_FRONTEND_VERSION = "8.6.960";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2797,6 +2797,7 @@ function luu_cache_fb_last(start_str, end_str, fbRes) {
     const entry = {
       k,
       t: nowMs,
+      fetched_at: Number(fbRes.fetched_at) || 0,
       local_chi_tiet: fbRes.local_chi_tiet,
       local_tong: fbRes.local_tong,
       local_camps: fbRes.local_camps || {},
@@ -2874,6 +2875,7 @@ async function doc_cache_fb_range_async(start_str, end_str, maxAgeMs = 0) {
     }
     return {
       t: Number(obj.t || 0),
+      fetched_at: Number(obj.fetched_at) || 0,
       local_chi_tiet: obj.local_chi_tiet,
       local_tong: obj.local_tong,
       local_camps: obj.local_camps || {},
@@ -2901,6 +2903,7 @@ function doc_cache_fb_last(start_str, end_str, maxAgeMs = 0) {
       if (isFreshEnough(obj)) {
         return {
           t: Number(obj.t || 0),
+          fetched_at: Number(obj.fetched_at) || 0,
           local_chi_tiet: obj.local_chi_tiet,
           local_tong: obj.local_tong,
           local_camps: obj.local_camps || {},
@@ -2915,6 +2918,7 @@ function doc_cache_fb_last(start_str, end_str, maxAgeMs = 0) {
     if (isFreshEnough(obj)) {
       return {
         t: Number(obj.t || 0),
+        fetched_at: Number(obj.fetched_at) || 0,
         local_chi_tiet: obj.local_chi_tiet,
         local_tong: obj.local_tong,
         local_camps: obj.local_camps || {},
@@ -3016,10 +3020,10 @@ async function tai_du_lieu_google_sheets(
   thong_ke_fetch_range_key = rangeKey;
   thong_ke_fetch_promise = (async () => {
     try {
-      const jntSyncUrl = build_apps_script_url(force || bypassServerCache ? "mode=jnt_sync_pending&force=1" : "mode=jnt_sync_pending");
+      const jntSyncUrl = build_apps_script_url("mode=jnt_sync_pending");
       const nowJntMs = Date.now();
       if (jntSyncUrl && !window._jnt_bg_sync_inflight) {
-        const minGapMs = force || bypassServerCache ? 15000 : 120000;
+        const minGapMs = 600000;
         if (nowJntMs - (window._last_jnt_bg_sync_ms || 0) > minGapMs) {
           window._last_jnt_bg_sync_ms = nowJntMs;
           window._jnt_bg_sync_inflight = true;
@@ -3128,7 +3132,16 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
 
   const rawFbSpends = [];
   const fbErrors = [];
-  const deadline = Date.now() + 100000;
+  let spendTimestamp = 0, freshCount = 0, staleCount = 0;
+  const errorLabels = {
+    google_daily: "Google đã hết hạn mức URL Fetch",
+    google_rate: "Google đang giới hạn tốc độ",
+    facebook_rate: "Facebook đang giới hạn tốc độ",
+    facebook_auth: "Cần kiểm tra quyền truy cập Facebook",
+    facebook_error: "Facebook trả lỗi",
+    refresh_busy: "Máy khác đang tải chi phí",
+    transport: "Không kết nối được Facebook"
+  };
 
   if (!end_str || end_str < APP_DATA_MIN_DATE) {
     return { local_chi_tiet, local_tong, local_camps, local_fb_errors: fbErrors };
@@ -3237,65 +3250,25 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
       }
       for (const actId of uniqueAccounts) {
         const accRes = batchRes.accounts[actId];
-        if (!accRes || !Array.isArray(accRes.data) || accRes.stale) {
-          fbErrors.push("Chi phí Facebook chưa cập nhật đủ.");
-          if (!accRes) continue;
+        if (!accRes || !Array.isArray(accRes.data) || accRes.stale || accRes.fb_error || accRes.error) {
+          const code = Number(accRes?.fb_error_code);
+          const message = Object.prototype.hasOwnProperty.call(errorLabels, accRes?.reason)
+            ? errorLabels[accRes.reason] : code === 190 ? errorLabels.facebook_auth : "Chi phí Facebook chưa đầy đủ";
+          if (!fbErrors.includes(message)) fbErrors.push(message);
+          if (!accRes?.stale || !Array.isArray(accRes.data)) continue;
+          staleCount++;
+        } else {
+          freshCount++;
         }
-        if (accRes.fb_error || accRes.error) {
-          const errObj = accRes.fb_error || accRes.error;
-          const errMsg = (errObj && errObj.message) ? String(errObj.message) : String(errObj);
-          if (errMsg) fbErrors.push(errMsg);
-          continue;
-        }
+        const ts = Number(accRes.fetched_at);
+        if (ts > 0 && (!spendTimestamp || ts < spendTimestamp)) spendTimestamp = ts;
         pushFbItems(actId, accRes.data);
       }
     }
   }
 
-  // 2. Tự động dự phòng cách gọi lẻ từng tài khoản nếu Apps Script chưa bấm triển khai bản mới
-  if (!batchSucceeded) {
-    await Promise.all(
-      uniqueAccounts.map(async (actId) => {
-        const baseInsightsUrl = build_apps_script_url(
-          `fb_act=${encodeURIComponent(actId)}&time_range=${encodeURIComponent(time_range)}${force ? "&nocache=1" : ""}`
-        );
-        if (!baseInsightsUrl) { fbErrors.push("Thiếu kết nối Facebook."); return; }
-
-        let url = baseInsightsUrl;
-        while (url) {
-          if (Date.now() >= deadline) { fbErrors.push("Facebook phản hồi chậm."); break; }
-          let res = null;
-          for (let attempt = 0; attempt < 2; attempt++) {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(25000, deadline - Date.now())));
-            try {
-              const response = await fetch(url, { signal: controller.signal });
-              if (!response.ok) throw new Error("HTTP " + response.status);
-              res = await response.json();
-              clearTimeout(timer);
-              break;
-            } catch (e) {
-              clearTimeout(timer);
-              res = null;
-              if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
-            }
-          }
-          if (!res || !Array.isArray(res.data) || res.stale) {
-            fbErrors.push("Chi phí Facebook chưa cập nhật đủ.");
-            if (!res) break;
-          }
-          if (res.fb_error || res.error) {
-            const errObj = res.fb_error || res.error;
-            const errMsg = (errObj && errObj.message) ? String(errObj.message) : String(errObj);
-            if (errMsg) fbErrors.push(errMsg);
-            break;
-          }
-          pushFbItems(actId, res.data);
-          url = (res.paging && res.paging.next) ? res.paging.next : null;
-        }
-      })
-    );
-  }
+  // Không nhân số lượt gọi theo số tài khoản khi máy chủ đã quá tải.
+  if (!batchSucceeded) fbErrors.push("Không nhận được phản hồi chi phí từ Apps Script");
 
   for (const item of rawFbSpends) {
     const {
@@ -3380,7 +3353,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   }
 
-  if (missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
+  if (!fbErrors.length && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
     setTimeout(() => {
       fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, {
         local_chi_tiet,
@@ -3390,7 +3363,8 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }, 60);
   }
 
-  return { local_chi_tiet, local_tong, local_camps, local_fb_errors: fbErrors };
+  return { local_chi_tiet, local_tong, local_camps, local_fb_errors: fbErrors, fetched_at: spendTimestamp,
+    mixedSpend: freshCount > 0 && staleCount > 0 && freshCount + staleCount === uniqueAccounts.length };
 }
 
 async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, fullResObj) {
@@ -3445,8 +3419,8 @@ async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, l
     const fbKey = `${start_str}|${end_str}`;
     if (fb_range_cache.has(fbKey)) {
       const cur = fb_range_cache.get(fbKey);
+      if (cur?.result?.local_camps !== local_camps) return;
       if (cur && cur.result) {
-        cur.result.local_camps = local_camps;
         luu_cache_fb_last(start_str, end_str, cur.result);
       }
     } else if (fullResObj) {
@@ -12413,6 +12387,7 @@ async function tai_va_cap_nhat_theo_ngay(
   }
   let sheetRefreshOk = false;
   let fbRefreshOk = false;
+  let spendStatus = "";
 
   let gsSuccess = false;
   try {
@@ -12466,7 +12441,7 @@ async function tai_va_cap_nhat_theo_ngay(
     const sheetsPromise = canReuseSheets ? Promise.resolve(true)
       : tai_du_lieu_google_sheets(!skipSheetsIfLoaded, "", "", false, bypassServerCache, mySyncId).catch(() => false);
     const fbPromise = canReuseFb ? Promise.resolve(cachedFbEntry.result)
-      : quet_chi_phi_facebook_helper(start, end, bypassServerCache).catch(() => null);
+      : quet_chi_phi_facebook_helper(start, end, bypassServerCache && !silentBackground).catch(() => null);
 
     // Chỉ dùng số liệu dự phòng của đúng khoảng ngày. Không lưu tổng thiếu.
     let sheetsDone = false, spendDone = false;
@@ -12481,7 +12456,17 @@ async function tai_va_cap_nhat_theo_ngay(
         fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result });
         luu_cache_fb_last(start, end, result);
       }
-      applySpend(fbRefreshOk ? result : previous || result);
+      const shown = fbRefreshOk || result?.mixedSpend ? result : previous || result;
+      applySpend(shown);
+      const stamp = Number(shown?.fetched_at);
+      if (stamp > 0) {
+        spendStatus = "CP lúc " + new Date(stamp).toLocaleString("vi-VN", {hour:"2-digit", minute:"2-digit", day:"2-digit", month:"2-digit"});
+      }
+      if (!fbRefreshOk) {
+        const detail = result?.local_fb_errors?.[0] || "Không tải được chi phí";
+        spendStatus = detail + " · " + (result?.mixedSpend ? "Một số tài khoản dùng CP cũ" : previous ? "Đang dùng CP cũ" : "CP chưa đủ") +
+          (spendStatus ? " · " + spendStatus : "");
+      }
       if (isSilentBg && tkRangeCovered && !sheetsDone && fbRefreshOk) {
         return finishDashboardSkeletonAndRender();
       }
@@ -12511,11 +12496,11 @@ async function tai_va_cap_nhat_theo_ngay(
 
     if (!fbRefreshOk && gsSuccess) {
       set_last_sync_status((sheetRefreshOk ? "" : "Đơn chưa cập nhật. ") +
-        (previous ? "Chi phí Facebook đang dùng số liệu cũ" : "Chi phí Facebook chưa đầy đủ"), false);
+        spendStatus, false);
     } else if (gsSuccess && !sheetRefreshOk) {
-      set_last_sync_status("Đang hiện dữ liệu cũ (chưa làm mới được, bấm Tải lại thử lại)", false);
+      set_last_sync_status("Đơn chưa cập nhật" + (spendStatus ? " · " + spendStatus : ""), false);
     } else if (gsSuccess) {
-      set_last_sync_status(`${t().lastSyncPrefix}${last_sync_time_str || ""}`, false);
+      set_last_sync_status(`${t().lastSyncPrefix}${last_sync_time_str || ""}` + (spendStatus ? " · " + spendStatus : ""), false);
     } else {
       set_last_sync_status("Đang chờ kết nối Wi-Fi...", false);
     }
@@ -13848,7 +13833,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.959";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.960";
   let winSizeMb = "";
   let macSizeMb = "";
 
