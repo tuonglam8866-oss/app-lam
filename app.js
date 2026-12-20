@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.953";
+const APP_FRONTEND_VERSION = "8.6.954";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13857,7 +13857,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.953";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.954";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -21967,7 +21967,18 @@ function detect_vtp_district_info(addrRaw, vtpProvId, provInfo) {
   const norm = " " + norm_vn_geo_fuzzy(raw) + " ";
   const hasProvSlice = provInfo && typeof provInfo.matchIdx === "number" && provInfo.matchIdx > 0;
   if (hasProvSlice) {
-    const tail = norm.slice(0, provInfo.matchIdx + 1).trimEnd();
+    // Tách tiền tố cấp tỉnh trước khi so tên huyện, tránh ghép "Quang tỉnh" thành "Quang Bình".
+    const tail = norm.slice(0, provInfo.matchIdx + 1).trimEnd()
+      .replace(/\s+(?:tinh|thanh pho|tp)$/, "");
+    // Tên đầy đủ có loại đơn vị hành chính được ưu tiên hơn tên ngắn trùng nhau.
+    const exact = list.filter(d => {
+      const key = d.keys[0];
+      return key && /^(?:huyen|quan|thi xa|thanh pho|tx|tp) /.test(key) && tail.endsWith(" " + key);
+    });
+    if (exact.length === 1) {
+      const d = exact[0], key = d.keys[0];
+      return { name: d.full, id: d.id, matchIdx: tail.length - key.length - 1, matchKey: key };
+    }
     const hit = geo_suffix_match(tail, list, d => d.keys, d => d.id);
     if (hit && hit.ambiguous) return { name: "", id: "", matchIdx: -1, matchKey: "", ambiguous: true };
     if (hit) return { name: hit.item.full, id: hit.item.id, matchIdx: hit.matchIdx, matchKey: hit.matchKey };
@@ -22668,7 +22679,11 @@ function prepare_ship_export_rows(orders, opts) {
     if (!fullAddrOverride && landmarkKey && _cloud_addr_dict_map.has(landmarkKey)) {
       const dictHit = _cloud_addr_dict_map.get(landmarkKey);
       const dictResolved = dictHit ? resolve_vtp_obj_from_ids(dictHit.p, dictHit.d, dictHit.w) : null;
-      if (dictResolved) {
+      // Bỏ qua gợi ý cũ theo tên thôn nếu mâu thuẫn với địa bàn ghi trên đơn.
+      if (dictResolved && validate_vtp_order_geo({
+        addr, vtpProvId: dictResolved.provInfo.vtpId,
+        vtpDistId: dictResolved.distInfo.id, vtpWardId: dictResolved.wardInfo.id,
+      }).ok) {
         fullAddrOverride = dictResolved;
         provInfo = dictResolved.provInfo;
         distInfo = dictResolved.distInfo;
