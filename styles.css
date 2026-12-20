@@ -16321,10 +16321,13 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 .usage-card .gemini-quota-reset { margin-left:auto; }
 .usage-card .gemini-quota-bar-track[hidden] { display:none; }
 
-#googleHealth { font-size:11px; line-height:1.45; color:var(--choco-dark); font-weight:650; }
-.google-health-row { display:flex; flex-wrap:wrap; justify-content:space-between; column-gap:8px; }
-#googleExtra { font-size:10.5px; opacity:.82; }
-#googleAlert { border-radius:6px; margin-bottom:5px; padding:4px 7px; background:#feeeee; color:#ac2727; }
-[data-theme="dark"] #googleAlert { background:#532c2a; color:#ffb1a7; }
 .google-gemini { margin-top:8px; padding-top:7px; border-top:1px solid rgba(160,124,98,.28); }
 #usageGoogle .settings-gemini-quota-wrap { min-width:0; }
+
+.usage-card .limit-edit { margin-right:auto; padding:2px 4px; border:0; background:none; font:inherit; font-size:11px; font-weight:650; color:var(--choco-dark); opacity:.8; cursor:pointer; }
+.usage-card .limit-edit:hover { text-decoration:underline; opacity:1; }
+.limit-form:not([hidden]) { display:flex; align-items:center; gap:5px; margin-top:7px; flex-wrap:wrap; font-size:11px; color:var(--choco-dark); }
+.limit-form input,.limit-form button { border:1px solid var(--border-soft); background:transparent; color:inherit; border-radius:6px; padding:4px 6px; font:inherit; }
+.limit-form input { width:96px; }
+.limit-form button { cursor:pointer; font-weight:700; }
+.usage-card .gemini-quota-bar-track.is-empty { background:rgba(220,38,38,.28); }
