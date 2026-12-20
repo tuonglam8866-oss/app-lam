@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.958";
+const APP_FRONTEND_VERSION = "8.6.959";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2425,9 +2425,9 @@ async function fetch_csv_with_fallback(primaryUrl, fallbackUrl, apiType) {
         cache: "no-store",
         signal: controller.signal,
       });
-      clearTimeout(timer);
       if (res.ok) {
         const text = await res.text();
+        clearTimeout(timer);
         const trimmed = text.trim();
         if (trimmed && !trimmed.startsWith("<!DOCTYPE html") && trimmed !== "Unauthorized") {
           return parse_csv_lines(text);
@@ -2933,7 +2933,8 @@ async function tai_du_lieu_google_sheets(
   customStart = "",
   customEnd = "",
   allMode = false,
-  bypassServerCache = false
+  bypassServerCache = false,
+  dashboardId = null
 ) {
   doc_cau_hinh_tu_storage();
 
@@ -3047,14 +3048,14 @@ async function tai_du_lieu_google_sheets(
         cache: "no-store",
         signal: controller.signal,
       });
-      clearTimeout(timer);
-      if (!res.ok) return false;
-      const text = await res.text();
+      if (!res.ok) { clearTimeout(timer); return false; }
+      const text = await res.text().finally(() => clearTimeout(timer));
       const trimmed = text.trim();
       if (!trimmed || trimmed.startsWith("<!DOCTYPE html") || trimmed === "Unauthorized") {
         return false;
       }
 
+      if (dashboardId !== null && dashboardId !== _syncRequestId) return false;
       const rowsThongKe = parse_csv_lines(text);
       if (rowsThongKe && rowsThongKe.length > 0) {
         if (allMode) {
@@ -3127,6 +3128,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
 
   const rawFbSpends = [];
   const fbErrors = [];
+  const deadline = Date.now() + 100000;
 
   if (!end_str || end_str < APP_DATA_MIN_DATE) {
     return { local_chi_tiet, local_tong, local_camps, local_fb_errors: fbErrors };
@@ -3217,9 +3219,9 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
       const timer = setTimeout(() => controller.abort(), 35000);
       try {
         const response = await fetch(batchUrl, { signal: controller.signal });
-        clearTimeout(timer);
         if (!response.ok) throw new Error("HTTP " + response.status);
         batchRes = await response.json();
+        clearTimeout(timer);
         break;
       } catch (e) {
         clearTimeout(timer);
@@ -3235,7 +3237,10 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
       }
       for (const actId of uniqueAccounts) {
         const accRes = batchRes.accounts[actId];
-        if (!accRes) continue;
+        if (!accRes || !Array.isArray(accRes.data) || accRes.stale) {
+          fbErrors.push("Chi phí Facebook chưa cập nhật đủ.");
+          if (!accRes) continue;
+        }
         if (accRes.fb_error || accRes.error) {
           const errObj = accRes.fb_error || accRes.error;
           const errMsg = (errObj && errObj.message) ? String(errObj.message) : String(errObj);
@@ -3254,19 +3259,20 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
         const baseInsightsUrl = build_apps_script_url(
           `fb_act=${encodeURIComponent(actId)}&time_range=${encodeURIComponent(time_range)}${force ? "&nocache=1" : ""}`
         );
-        if (!baseInsightsUrl) return;
+        if (!baseInsightsUrl) { fbErrors.push("Thiếu kết nối Facebook."); return; }
 
         let url = baseInsightsUrl;
         while (url) {
+          if (Date.now() >= deadline) { fbErrors.push("Facebook phản hồi chậm."); break; }
           let res = null;
           for (let attempt = 0; attempt < 2; attempt++) {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 25000);
+            const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(25000, deadline - Date.now())));
             try {
               const response = await fetch(url, { signal: controller.signal });
-              clearTimeout(timer);
               if (!response.ok) throw new Error("HTTP " + response.status);
               res = await response.json();
+              clearTimeout(timer);
               break;
             } catch (e) {
               clearTimeout(timer);
@@ -3274,7 +3280,10 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
               if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
             }
           }
-          if (!res) break;
+          if (!res || !Array.isArray(res.data) || res.stale) {
+            fbErrors.push("Chi phí Facebook chưa cập nhật đủ.");
+            if (!res) break;
+          }
           if (res.fb_error || res.error) {
             const errObj = res.fb_error || res.error;
             const errMsg = (errObj && errObj.message) ? String(errObj.message) : String(errObj);
@@ -12189,6 +12198,22 @@ let auto_retry_timer = null;
 const fb_range_cache = new Map();
 let _isFirstDashboardSync = true;
 let _isDashboardSyncRunning = false;
+let pendingOrderRefresh = false;
+let dashboardRetryTimer = null;
+let dashboardRetries = 0;
+let lastDashboardAttempt = 0;
+
+function scheduleDashboardRefresh(failed) {
+  clearTimeout(dashboardRetryTimer);
+  if (!failed) dashboardRetries = 0;
+  if (!pendingOrderRefresh && (!failed || dashboardRetries >= 2)) return;
+  const delay = pendingOrderRefresh ? 15000 : 30000 * ++dashboardRetries;
+  dashboardRetryTimer = setTimeout(() => {
+    if (!document.hidden && !thong_ke_is_full && !_isDashboardSyncRunning && !is_user_busy_for_silent_reload()) {
+      tai_va_cap_nhat_theo_ngay(true, false, pendingOrderRefresh, true);
+    }
+  }, delay);
+}
 
 function run_silent_dashboard_rerender() {
   const appContainerEl = document.getElementById("appContainer");
@@ -12225,6 +12250,11 @@ async function tai_va_cap_nhat_theo_ngay(
 ) {
   const isSilentBg = Boolean(silentBackground && Array.isArray(data_hien_tai) && data_hien_tai.length > 0);
   if (isSilentBg && _isDashboardSyncRunning) return;
+  clearTimeout(dashboardRetryTimer);
+  if (!skipSheetsIfLoaded) {
+    pendingOrderRefresh = false;
+    lastDashboardAttempt = Date.now();
+  }
   const mySyncId = ++_syncRequestId;
   const isStartupSync = _isFirstDashboardSync;
   _isFirstDashboardSync = false;
@@ -12275,13 +12305,11 @@ async function tai_va_cap_nhat_theo_ngay(
     if (isSilentBg) {
       if (mySyncId !== _syncRequestId) return;
       window._silentDashboardRerender = true;
-      ve_noi_dung_dashboard(
-        current_start_date,
-        current_end_date,
-        cached_fb_chi_tiet,
-        cached_fb_tong
-      );
-      window._silentDashboardRerender = false;
+      try {
+        ve_noi_dung_dashboard(current_start_date, current_end_date, cached_fb_chi_tiet, cached_fb_tong);
+      } finally {
+        window._silentDashboardRerender = false;
+      }
       return;
     }
     await ensure_min_skeleton_ms();
@@ -12383,7 +12411,8 @@ async function tai_va_cap_nhat_theo_ngay(
     }
     softMode = Boolean((isStartupSync || tkRangeCovered) && Array.isArray(data_hien_tai) && data_hien_tai.length > 0);
   }
-  let sheetRefreshOk = true;
+  let sheetRefreshOk = false;
+  let fbRefreshOk = false;
 
   let gsSuccess = false;
   try {
@@ -12394,10 +12423,6 @@ async function tai_va_cap_nhat_theo_ngay(
           ? "Đang đồng bộ chi phí Facebook Ads theo khoảng ngày..."
           : "Đang tải ĐƠN TỔNG HỢP & Facebook Ads...";
       }
-    }
-
-    if (bypassServerCache || !skipSheetsIfLoaded) {
-      clear_all_local_fb_caches(false);
     }
 
     const tbCoversReqRange = Boolean(
@@ -12431,90 +12456,50 @@ async function tai_va_cap_nhat_theo_ngay(
       : Promise.resolve(data_tong_don_upyo);
     void tbPromise;
 
-    const buildFbPromise = () =>
-      canReuseFb
-        ? Promise.resolve(cachedFbEntry.result)
-        : quet_chi_phi_facebook_helper(
-            current_start_date,
-            current_end_date,
-            bypassServerCache
-          ).then(async (res) => {
-            if (!res.local_fb_errors || res.local_fb_errors.length === 0) {
-              fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result: res });
-              luu_cache_fb_last(current_start_date, current_end_date, res);
-              return res;
-            }
-            const totalSpend = Object.values(res.local_tong || {}).reduce((s, v) => s + (Number(v) || 0), 0);
-            if (totalSpend <= 0) {
-              const staleFb = await doc_cache_fb_range_async(current_start_date, current_end_date, 0);
-              if (staleFb && staleFb.local_tong && Object.values(staleFb.local_tong).some((v) => (Number(v) || 0) > 0)) {
-                return {
-                  local_chi_tiet: staleFb.local_chi_tiet,
-                  local_tong: staleFb.local_tong,
-                  local_camps: staleFb.local_camps || {},
-                  local_fb_errors: res.local_fb_errors,
-                  _usedStaleFallback: true,
-                };
-              }
-            }
-            return res;
-          });
+    const start = current_start_date, end = current_end_date;
+    let previous = fb_range_cache.get(fbCacheKey)?.result || doc_cache_fb_last(start, end);
+    const applySpend = (result) => {
+      cached_fb_chi_tiet = result?.local_chi_tiet || {};
+      cached_fb_tong = result?.local_tong || {};
+      cached_fb_camps = result?.local_camps || {};
+    };
+    const sheetsPromise = canReuseSheets ? Promise.resolve(true)
+      : tai_du_lieu_google_sheets(!skipSheetsIfLoaded, "", "", false, bypassServerCache, mySyncId).catch(() => false);
+    const fbPromise = canReuseFb ? Promise.resolve(cachedFbEntry.result)
+      : quet_chi_phi_facebook_helper(start, end, bypassServerCache).catch(() => null);
 
-    let gsResult;
-    let fbResult;
-
-    if (softMode) {
-      const instantFb =
-        (cachedFbEntry && cachedFbEntry.result) ||
-        doc_cache_fb_last(current_start_date, current_end_date);
-      if (instantFb) {
-        cached_fb_chi_tiet = instantFb.local_chi_tiet;
-        cached_fb_tong = instantFb.local_tong;
-        cached_fb_camps = instantFb.local_camps || {};
+    // Chỉ dùng số liệu dự phòng của đúng khoảng ngày. Không lưu tổng thiếu.
+    let sheetsDone = false, spendDone = false;
+    const updateSpend = fbPromise.then(async result => {
+      if (!previous && (!result || result.local_fb_errors?.length)) {
+        previous = await doc_cache_fb_range_async(start, end, 0).catch(() => null);
       }
-      if (loadingOverlay) loadingOverlay.classList.add("hidden");
-      set_last_sync_status("Đang cập nhật...", true);
-
-      const sheetsPromise = tai_du_lieu_google_sheets(
-        !skipSheetsIfLoaded,
-        "",
-        "",
-        false,
-        bypassServerCache
-      );
-      const fbPromise = buildFbPromise();
-
-      [fbResult, gsResult] = await Promise.all([fbPromise, sheetsPromise]);
       if (mySyncId !== _syncRequestId) return;
-      cached_fb_chi_tiet = fbResult.local_chi_tiet;
-      cached_fb_tong = fbResult.local_tong;
-      cached_fb_camps = fbResult.local_camps || {};
-      if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
-        show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
+      spendDone = true;
+      fbRefreshOk = Boolean(result && !result.local_fb_errors?.length);
+      if (fbRefreshOk && !canReuseFb) {
+        fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result });
+        luu_cache_fb_last(start, end, result);
       }
-      sheetRefreshOk = Boolean(gsResult);
-      gsSuccess = Boolean(data_hien_tai && data_hien_tai.length > 0);
-      await finishDashboardSkeletonAndRender();
-      if (mySyncId !== _syncRequestId) return;
-    } else {
-      const fbPromise = buildFbPromise();
-      [gsResult, fbResult] = await Promise.all([
-        canReuseSheets
-          ? Promise.resolve(true)
-          : tai_du_lieu_google_sheets(!skipSheetsIfLoaded, "", "", false, bypassServerCache),
-        fbPromise,
-      ]);
-      if (mySyncId !== _syncRequestId) return;
-      gsSuccess = Boolean(gsResult && data_hien_tai && data_hien_tai.length > 0);
-      cached_fb_chi_tiet = fbResult.local_chi_tiet;
-      cached_fb_tong = fbResult.local_tong;
-      cached_fb_camps = fbResult.local_camps || {};
-      if (Array.isArray(fbResult.local_fb_errors) && fbResult.local_fb_errors.length > 0) {
-        show_update_toast_notification(`⚠️ Lỗi Facebook Ads: ${fbResult.local_fb_errors[0]}`);
+      applySpend(fbRefreshOk ? result : previous || result);
+      if (isSilentBg && tkRangeCovered && !sheetsDone && fbRefreshOk) {
+        return finishDashboardSkeletonAndRender();
       }
-      await finishDashboardSkeletonAndRender();
+    });
+    const updateOrders = sheetsPromise.then(ok => {
       if (mySyncId !== _syncRequestId) return;
-    }
+      sheetsDone = true;
+      sheetRefreshOk = Boolean(ok);
+      gsSuccess = Boolean((ok || tkRangeCovered || softMode) && data_hien_tai?.length);
+      if (isSilentBg && gsSuccess && !spendDone && previous) {
+        applySpend(previous);
+        return finishDashboardSkeletonAndRender();
+      }
+    });
+    await Promise.allSettled([updateSpend, updateOrders]);
+    if (mySyncId !== _syncRequestId) return;
+    if (gsSuccess) await finishDashboardSkeletonAndRender();
+    if (mySyncId !== _syncRequestId) return;
 
     if (!canReuseSheets && sheetRefreshOk) {
       const now = new Date();
@@ -12524,7 +12509,10 @@ async function tai_va_cap_nhat_theo_ngay(
       last_sync_time_str = `${hh}:${mm}:${ss}`;
     }
 
-    if (gsSuccess && !sheetRefreshOk) {
+    if (!fbRefreshOk && gsSuccess) {
+      set_last_sync_status((sheetRefreshOk ? "" : "Đơn chưa cập nhật. ") +
+        (previous ? "Chi phí Facebook đang dùng số liệu cũ" : "Chi phí Facebook chưa đầy đủ"), false);
+    } else if (gsSuccess && !sheetRefreshOk) {
       set_last_sync_status("Đang hiện dữ liệu cũ (chưa làm mới được, bấm Tải lại thử lại)", false);
     } else if (gsSuccess) {
       set_last_sync_status(`${t().lastSyncPrefix}${last_sync_time_str || ""}`, false);
@@ -12536,6 +12524,7 @@ async function tai_va_cap_nhat_theo_ngay(
   } finally {
     if (mySyncId === _syncRequestId) {
       _isDashboardSyncRunning = false;
+      if (gsSuccess || isSilentBg) scheduleDashboardRefresh(!sheetRefreshOk || !fbRefreshOk);
       if (gsSuccess) {
         initial_load_success = true;
         auto_retry_count = 0;
@@ -13408,7 +13397,9 @@ async function quet_don_dinh_ky() {
             }
             if (ev.newOrder) {
               try {
-                if (typeof tai_va_cap_nhat_theo_ngay === "function" && !_isDashboardSyncRunning) {
+                if (_isDashboardSyncRunning) {
+                  pendingOrderRefresh = true;
+                } else {
                   // Đồng bộ ngầm hoàn toàn khi có đơn mới (không bật Skeleton hay làm giật màn hình khi người dùng không bấm Tải lại)
                   tai_va_cap_nhat_theo_ngay(true, false, true, true);
                 }
@@ -13857,7 +13848,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.958";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.959";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -16184,6 +16175,15 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   await quet_don_dinh_ky();
   setInterval(quet_don_dinh_ky, 20000);
+  // Chi phí thay đổi cả khi không phát sinh đơn. Dùng cache chung khi tải định kỳ.
+  setInterval(() => {
+    const today = format_ymd_date(new Date());
+    if (!document.hidden && initial_load_success && !_isDashboardSyncRunning && !is_user_busy_for_silent_reload() &&
+        !thong_ke_is_full && current_start_date <= today && current_end_date >= today &&
+        Date.now() - lastDashboardAttempt >= 180000) {
+      tai_va_cap_nhat_theo_ngay(true, false, false, true);
+    }
+  }, 30000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) quet_don_dinh_ky();
   });
