@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.970";
+const APP_FRONTEND_VERSION = "8.6.971";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -2752,9 +2752,20 @@ const FB_CACHE_PAST_TTL_MS = 7 * 24 * 60 * 60 * 1000; // Ngày quá khứ: cache
 let _idbFbSaveTimer = null;
 let _idbFbCacheMem = null;
 
+function fbDayVN(ms) {
+  return new Date(ms + 7 * 3600000).toISOString().slice(0,10);
+}
+function fbSpendFresh(entry, end, ttl) {
+  const ts = Number(entry?.fetched_at);
+  const now = Date.now();
+  return Number.isFinite(ts) && ts > 0 && ts <= now + 60000 && now - ts < ttl &&
+    !entry.local_fb_errors?.length && !entry.mixedSpend &&
+    (end >= fbDayVN(now) || fbDayVN(ts) > end);
+}
 function get_fb_range_cache_ttl_ms(end_str) {
-  const todayStr = format_ymd_date(new Date());
-  return end_str && end_str < todayStr ? FB_CACHE_PAST_TTL_MS : FB_CACHE_TODAY_TTL_MS;
+  const now = Date.now();
+  if (!end_str || end_str >= fbDayVN(now)) return FB_CACHE_TODAY_TTL_MS;
+  return end_str === fbDayVN(now - 86400000) ? 30 * 60000 : FB_CACHE_PAST_TTL_MS;
 }
 
 function is_fb_cache_key_past(rangeKey) {
@@ -2791,7 +2802,7 @@ function schedule_save_fb_ranges_idb(entry) {
 
 function luu_cache_fb_last(start_str, end_str, fbRes) {
   try {
-    if (!fbRes || !fbRes.local_chi_tiet || !fbRes.local_tong) return;
+    if (!fbRes || !fbRes.local_chi_tiet || !fbRes.local_tong || !fbSpendFresh(fbRes, end_str, get_fb_range_cache_ttl_ms(end_str))) return;
     const nowMs = Date.now();
     const k = `${start_str}|${end_str}`;
     const entry = {
@@ -2871,7 +2882,7 @@ async function doc_cache_fb_range_async(start_str, end_str, maxAgeMs = 0) {
     if (!obj || obj.k !== k || !obj.local_chi_tiet || !obj.local_tong) return null;
     if (maxAgeMs > 0) {
       const ts = Number(obj.t || 0);
-      if (!ts || Date.now() - ts > maxAgeMs) return null;
+      if (!ts || !fbSpendFresh(obj, end_str, maxAgeMs)) return null;
     }
     return {
       t: Number(obj.t || 0),
@@ -2891,7 +2902,7 @@ function doc_cache_fb_last(start_str, end_str, maxAgeMs = 0) {
     if (!obj || obj.k !== k || !obj.local_chi_tiet || !obj.local_tong) return false;
     if (maxAgeMs > 0) {
       const ts = Number(obj.t || 0);
-      if (!ts || Date.now() - ts > maxAgeMs) return false;
+      if (!ts || !fbSpendFresh(obj, end_str, maxAgeMs)) return false;
     }
     return true;
   };
@@ -3280,12 +3291,18 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
           freshCount++;
         }
         const ts = Number(accRes.fetched_at);
+        if (!accRes.stale && (!Number.isFinite(ts) || ts <= 0 ||
+            (end_str < fbDayVN(Date.now()) && fbDayVN(ts) <= end_str))) {
+          if (!fbErrors.includes("CP chưa chốt ngày")) fbErrors.push("CP chưa chốt ngày");
+        }
         if (ts > 0 && (!spendTimestamp || ts < spendTimestamp)) spendTimestamp = ts;
         pushFbItems(actId, accRes.data);
       }
     }
   }
 
+  if (batchSucceeded && (!uniqueAccounts.length || freshCount !== uniqueAccounts.length) && !fbErrors.length)
+    fbErrors.push("Chưa tải đủ tài khoản Ads");
   // Không nhân số lượt gọi theo số tài khoản khi máy chủ đã quá tải.
   if (!batchSucceeded) fbErrors.push("Không nhận được phản hồi chi phí từ Apps Script");
 
@@ -3375,6 +3392,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
   if (!fbErrors.length && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
     setTimeout(() => {
       fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, {
+        fetched_at: spendTimestamp,
         local_chi_tiet,
         local_tong,
         local_camps,
@@ -11384,12 +11402,12 @@ async function load_and_render_top_posts_modal(forceReload = false) {
   let fbEntry = !forceReload ? fb_range_cache.get(fbKey) : null;
   if (!fbEntry && typeof doc_cache_fb_range_async === "function") {
     const stored = await doc_cache_fb_range_async(st, en, forceReload ? 0 : ttlMs);
-    if (stored && hasCamps(stored.local_camps)) {
+    if (!forceReload && stored && hasCamps(stored.local_camps)) {
       fbEntry = { timeMs: stored.t || Date.now(), result: stored };
       fb_range_cache.set(fbKey, fbEntry);
     }
   }
-  if (fbEntry && fbEntry.result && hasCamps(fbEntry.result.local_camps)) {
+  if (fbSpendFresh(fbEntry?.result, en, ttlMs) && hasCamps(fbEntry.result.local_camps)) {
     fbCampsToUse = fbEntry.result.local_camps;
   } else {
     if (listEl) listEl.innerHTML = build_skeleton_list_html(4, "default");
@@ -12192,6 +12210,18 @@ const fb_range_cache = new Map();
 let _isFirstDashboardSync = true;
 let _isDashboardSyncRunning = false;
 let pendingOrderRefresh = false;
+let spendRetryTimer = null;
+function watchMissingSpend(start, end) {
+  clearTimeout(spendRetryTimer);
+  spendRetryTimer = setTimeout(function retry() {
+    if (current_start_date !== start || current_end_date !== end || thong_ke_is_full) return;
+    if (document.hidden || !navigator.onLine || _isDashboardSyncRunning || is_user_busy_for_silent_reload()) {
+      spendRetryTimer = setTimeout(retry, 60000);
+      return;
+    }
+    tai_va_cap_nhat_theo_ngay(true, true, false, true);
+  }, 300000);
+}
 let dashboardRetryTimer = null;
 let dashboardRetries = 0;
 let lastDashboardAttempt = 0;
@@ -12355,7 +12385,7 @@ async function tai_va_cap_nhat_theo_ngay(
     }
   }
   const canReuseFb = Boolean(
-    canReuseSheets && !bypassServerCache && cachedFbEntry && Date.now() - cachedFbEntry.timeMs < fbCacheTtlMs
+    canReuseSheets && !bypassServerCache && fbSpendFresh(cachedFbEntry?.result, current_end_date, fbCacheTtlMs)
   );
   const instantCacheHit = Boolean(
     canReuseSheets && canReuseFb && !isAutoRetry && !bypassServerCache && !isSilentBg
@@ -12475,16 +12505,16 @@ async function tai_va_cap_nhat_theo_ngay(
         fb_range_cache.set(fbCacheKey, { timeMs: Date.now(), result });
         luu_cache_fb_last(start, end, result);
       }
-      const shown = fbRefreshOk || result?.mixedSpend ? result : previous || result;
+      const shown = fbRefreshOk ? result : previous || result;
       applySpend(shown);
       const stamp = Number(shown?.fetched_at);
-      if (stamp > 0) {
+      if (Number.isFinite(stamp) && stamp > 0) {
         spendStatus = "CP lúc " + new Date(stamp).toLocaleString("vi-VN", {hour:"2-digit", minute:"2-digit", day:"2-digit", month:"2-digit"});
       }
       if (!fbRefreshOk) {
         const detail = result?.local_fb_errors?.[0] || "Không tải được chi phí";
-        spendStatus = detail + " · " + (result?.mixedSpend ? "Một số tài khoản dùng CP cũ" : previous ? "Đang dùng CP cũ" : "CP chưa đủ") +
-          (spendStatus ? " · " + spendStatus : "");
+        const lastGood = previous?.fetched_at ? spendStatus.replace("CP lúc ", "CP cũ ") : "";
+        spendStatus = (lastGood || (previous ? "CP cũ chưa rõ giờ" : "CP chưa đủ")) + " · " + detail;
       }
       if (isSilentBg && tkRangeCovered && !sheetsDone && fbRefreshOk) {
         return finishDashboardSkeletonAndRender();
@@ -12495,8 +12525,9 @@ async function tai_va_cap_nhat_theo_ngay(
       sheetsDone = true;
       sheetRefreshOk = Boolean(ok);
       gsSuccess = Boolean((ok || tkRangeCovered || softMode) && data_hien_tai?.length);
-      if (isSilentBg && gsSuccess && !spendDone && previous) {
+      if (gsSuccess && !spendDone) {
         applySpend(previous);
+        set_last_sync_status(previous ? "Đang tải lại CP · Tạm hiển thị CP cũ" : "Đang tải CP · Chưa có số liệu Ads", true);
         return finishDashboardSkeletonAndRender();
       }
     });
@@ -12513,6 +12544,8 @@ async function tai_va_cap_nhat_theo_ngay(
       last_sync_time_str = `${hh}:${mm}:${ss}`;
     }
 
+    clearTimeout(spendRetryTimer);
+    if (!fbRefreshOk && gsSuccess) watchMissingSpend(start, end);
     if (!fbRefreshOk && gsSuccess) {
       set_last_sync_status((sheetRefreshOk ? "" : "Đơn chưa cập nhật. ") +
         spendStatus, false);
@@ -13234,6 +13267,9 @@ function showGoogleHealth() {
   const tr = usageLabel;
   const data = googleMonitor;
   const sh = data?.sheets;
+  const names = {ads:"Chi phí Ads", budget:"Ngân sách", engagement:"Bài viết", jntOpen:"J&T Open", jntWeb:"J&T Web", jntTrace:"J&T tra cứu", push:"Thông báo", vietmap:"Vietmap"};
+  panel.title = Object.entries(data?.byFeature || {}).filter(([k]) => names[k])
+    .sort((a,b)=>b[1]-a[1]).map(([k,n])=>names[k]+" · "+Number(n).toLocaleString("vi-VN")+" lượt").join("\n");
   const errors = {
     quota:tr("Giới hạn lượt gọi","Rate limited","请求受限"),
     access:tr("Kiểm tra quyền","Check access","检查权限"),
@@ -13260,7 +13296,7 @@ function showGoogleHealth() {
     !problem("read") && !problem("write") && (hitQuota("read") || hitQuota("write")) && tr("Sheets vừa chạm giới hạn","Recent Sheets limit","Sheets 刚达到限额"),
     googleGeminiIssue && tr("Kiểm tra Gemini","Check Gemini","检查 Gemini"),
     stale && tr("Doanh số chưa tải lại >15 phút","Sales not refreshed in 15 min","销售额超过15分钟未更新"),
-    data && !sh && tr("Cập nhật Apps Script 8.6.970","Update Apps Script 8.6.970","更新 Apps Script 8.6.970"),
+    data && !sh && tr("Cập nhật Apps Script 8.6.971","Update Apps Script 8.6.971","更新 Apps Script 8.6.971"),
     googlePing > 10000 && tr("Apps Script phản hồi chậm","Slow Apps Script","Apps Script 响应慢")
   ].filter(Boolean);
   const status = document.querySelector("#usageGoogle .usage-status");
@@ -14042,7 +14078,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.970";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.971";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -30100,7 +30136,7 @@ async function collect_export_data_sheets(selectedKeys, startYmd, endYmd, onProg
       fb_chi_tiet_map = cached_fb_chi_tiet || {};
       fb_tong_map = cached_fb_tong || {};
       fb_camps_map = cached_fb_camps || {};
-    } else if (cachedEntry && cachedEntry.result && Date.now() - cachedEntry.timeMs < 120000) {
+    } else if (fbSpendFresh(cachedEntry?.result, endYmd, 120000)) {
       fb_chi_tiet_map = cachedEntry.result.local_chi_tiet || cachedEntry.result.chi_tiet || {};
       fb_tong_map = cachedEntry.result.local_tong || cachedEntry.result.tong || {};
       fb_camps_map = cachedEntry.result.local_camps || cachedEntry.result.camps || {};
