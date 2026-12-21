@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.988";
+const APP_FRONTEND_VERSION = "8.6.989";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13748,6 +13748,16 @@ function triggerAvailability(data) {
   return [false, labels[tr.status] || "Lỗi chạy nền", tr.at];
 }
 function jntOrderAvailability(data) {
+  if (["127.0.0.1","localhost"].includes(location.hostname) && /Windows/i.test(navigator.userAgent)) {
+    const {state,at}=jntLocalSync;
+    if (window._jnt_logged_out_local || state==="login") return [false,"Đăng nhập J&T",at];
+    if (Date.now()-at<900000) {
+      if (state==="unconfirmed") return [false,"Cần đối soát đơn",at];
+      if (state==="created") return [true,"Cloudflare · Đã tạo đơn",at];
+      if (state==="network") return [null,"Kiểm tra kết nối J&T",at];
+    }
+    return [null,"Cloudflare · Chờ tạo đơn",0];
+  }
   data = data || {};
   const th = data?.teamHealth?.jnt_order;
   if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
@@ -14672,7 +14682,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.988";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.989";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -24382,7 +24392,7 @@ function refresh_export_ship_preview() {
         ? `Cần xử lý hết ${prep.warnings.length} đơn trong mục Cần kiểm tra trước khi đẩy đơn`
         : isHnvp
         ? "Điền cột B (Khách mua VP / Khách mua HN), cột R (Mã Sản Phẩm) và đổi trạng thái thành GIAO THÀNH CÔNG"
-        : "Đẩy trực tiếp các đơn tag LÊN APP JT lên J&T Express";
+        : "Đẩy đơn LÊN APP JT qua Cloudflare Workers trên Windows";
     const spanEl = pushVtpBtn.querySelector("span") || pushVtpBtn;
     if (spanEl) {
       if (hasWarnings && prep.rows.length > 0) {
@@ -26257,6 +26267,7 @@ async function refine_jnt_guess_wards(rows, btn) {
     const direct=jntDirectDesktop();
     const localReady=direct && await has_passive_jnt_token(true).catch(()=>false);
     async function tryOpenBeforeSend() {
+      if (direct) return false; // Windows only creates via Worker.
       if (!jntCloudPaused() && await check_jnt_open_api_ready()) {
         await refine_jnt_guess_wards(jtRows,btn);
         const result=await push_jt_rows_via_open_api(jtRows,btn,okList,createdMvdItems,failList);
@@ -26479,12 +26490,20 @@ async function refine_jnt_guess_wards(rows, btn) {
         ],
       };
 
+      if (btn) btn.textContent = "Đang tạo đơn J&T qua Cloudflare…";
       const cd = await fetch_jnt_proxy_with_relogin(
         { endpoint: "/api/order/add", method: "POST", payload },
         (msg) => {
           if (btn) btn.textContent = msg;
         }
       ).catch(()=>null);
+      if (cd?.duplicate || cd?.authExpired || Number(cd?.code) === 401) {
+        noteJntLocal(cd.duplicate ? "unconfirmed" : "login");
+        record_jt_fail_detail(failList,r,cd.duplicate
+          ? "[J&T] Đơn đã gửi hoặc đang xử lý. Kiểm tra J&T trước khi tiếp tục. Đã dừng lô."
+          : "[J&T] Phiên hết hạn. Đăng nhập lại trong Cài đặt. Đã dừng lô.");
+        break;
+      }
       const rawDataVal =
         cd && Number(cd.code) === 1 && cd.data
           ? typeof cd.data === "string"
@@ -28306,7 +28325,8 @@ function is_jnt_auth_error_obj(obj) {
 
 async function fetch_jnt_proxy_with_relogin(bodyObj, onStatusCb) {
   const doPost = async () => {
-    const resp = await fetch("/api/jnt-proxy", {
+    const route = bodyObj.endpoint === "/api/order/add" ? "/api/jnt-worker-order" : "/api/jnt-proxy";
+    const resp = await fetch(route, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(bodyObj),
