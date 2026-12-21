@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.983";
+const APP_FRONTEND_VERSION = "8.6.984";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -8188,6 +8188,156 @@ function set_od_table_reloading(on) {
   }
 }
 
+function aggregate_od_color_size_summary(ordersList) {
+  const rows = Array.isArray(ordersList) ? ordersList : [];
+  const normText = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  const keyOf = (v) => {
+    const clean = normText(v);
+    if (!clean) return "";
+    const noAcc = typeof bo_dau_tieng_viet === "function"
+      ? bo_dau_tieng_viet(clean)
+      : clean.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d");
+    return noAcc.toUpperCase().replace(/\s+/g, " ").trim();
+  };
+  const cmpSize = (a, b) => {
+    const na = parseFloat(String(a || "").replace(",", "."));
+    const nb = parseFloat(String(b || "").replace(",", "."));
+    const aNum = Number.isFinite(na) && /^\d+(?:[.,]\d+)?/.test(String(a || "").trim());
+    const bNum = Number.isFinite(nb) && /^\d+(?:[.,]\d+)?/.test(String(b || "").trim());
+    if (aNum && bNum && na !== nb) return na - nb;
+    return String(a || "").localeCompare(String(b || ""), "vi");
+  };
+
+  const comboMap = new Map();
+  const colorMap = new Map();
+  const sizeLabelMap = new Map();
+  let totalOrders = 0;
+  let totalQty = 0;
+  let totalRev = 0;
+
+  for (const o of rows) {
+    if (!o) continue;
+    const spDisp = normText(o.dong_sp).toUpperCase() || "(Chưa ghi SP)";
+    const mauDisp = normText(o.mau_sac).toUpperCase() || "(Chưa ghi màu)";
+    const sizeDisp = normText(o.size).toUpperCase() || "(Chưa ghi size)";
+    const spKey = keyOf(o.dong_sp) || "__EMPTY__";
+    const mauKey = keyOf(o.mau_sac) || "__EMPTY__";
+    const sizeKey = keyOf(o.size) || "__EMPTY__";
+    const qty = Math.max(1, Math.round(Number(o.so_luong_num) || 1));
+    const rev = Math.max(0, Math.round(Number(o.gia_ban) || 0));
+
+    totalOrders += 1;
+    totalQty += qty;
+    totalRev += rev;
+
+    if (!sizeLabelMap.has(sizeKey)) sizeLabelMap.set(sizeKey, sizeDisp);
+
+    const cKey = `${spKey}|${mauKey}|${sizeKey}`;
+    let cItem = comboMap.get(cKey);
+    if (!cItem) {
+      cItem = { spKey, mauKey, sizeKey, sp: spDisp, mau: mauDisp, size: sizeDisp, orders: 0, qty: 0, rev: 0 };
+      comboMap.set(cKey, cItem);
+    }
+    cItem.orders += 1;
+    cItem.qty += qty;
+    cItem.rev += rev;
+
+    const gKey = `${spKey}|${mauKey}`;
+    let gItem = colorMap.get(gKey);
+    if (!gItem) {
+      gItem = { spKey, mauKey, sp: spDisp, mau: mauDisp, orders: 0, qty: 0, rev: 0, bySize: new Map() };
+      colorMap.set(gKey, gItem);
+    }
+    gItem.orders += 1;
+    gItem.qty += qty;
+    gItem.rev += rev;
+    gItem.bySize.set(sizeKey, (gItem.bySize.get(sizeKey) || 0) + 1);
+  }
+
+  const comboRows = Array.from(comboMap.values()).sort((a, b) =>
+    a.sp.localeCompare(b.sp, "vi") ||
+    a.mau.localeCompare(b.mau, "vi") ||
+    cmpSize(a.size, b.size)
+  );
+  const colorRows = Array.from(colorMap.values()).sort((a, b) =>
+    a.sp.localeCompare(b.sp, "vi") ||
+    b.orders - a.orders ||
+    a.mau.localeCompare(b.mau, "vi")
+  );
+  const sizeEntries = Array.from(sizeLabelMap.entries()).sort((a, b) => cmpSize(a[1], b[1]));
+  const sizeCols = sizeEntries.map((e) => ({ key: e[0], label: e[1] }));
+
+  return { totalOrders, totalQty, totalRev, comboRows, colorRows, sizeCols };
+}
+
+function build_od_color_size_xlsx_blob(ordersList, metaLabel = "") {
+  const agg = aggregate_od_color_size_summary(ordersList);
+  const titleSuffix = metaLabel ? ` — ${metaLabel}` : "";
+  const pct = (n) => (agg.totalOrders > 0 ? n / agg.totalOrders : 0);
+
+  const sheet1 = {
+    name: "Mau & Size",
+    title: `THỐNG KÊ MÀU & SIZE (${agg.totalOrders} đơn • ${agg.totalQty} SP)${titleSuffix}`,
+    headers: ["STT", "Dòng SP", "Màu sắc", "Size", "Phân loại", "Số đơn", "Tổng SL", "Tỉ trọng", "Doanh số"],
+    colTypes: ["num", "text", "text", "center", "text", "num", "num", "pct", "num"],
+    colWidths: [7, 16, 18, 10, 32, 11, 11, 11, 15],
+    rows: agg.comboRows.map((r, i) => [
+      i + 1,
+      r.sp,
+      r.mau,
+      r.size,
+      `${r.sp} · ${r.mau} · Size ${r.size}`,
+      r.orders,
+      r.qty,
+      pct(r.orders),
+      r.rev,
+    ]),
+    totalRow: ["", `Tổng (${agg.comboRows.length} nhóm)`, "", "", "", agg.totalOrders, agg.totalQty, agg.totalOrders > 0 ? 1 : 0, agg.totalRev],
+  };
+
+  const sheet2 = {
+    name: "Gop theo Mau",
+    title: `TỔNG HỢP THEO DÒNG SP & MÀU SẮC (${agg.totalOrders} đơn)${titleSuffix}`,
+    headers: ["STT", "Dòng SP", "Màu sắc", "Số đơn", "Tổng SL", "Tỉ trọng", "Chi tiết Size (số đơn)"],
+    colTypes: ["num", "text", "text", "num", "num", "pct", "text"],
+    colWidths: [7, 16, 18, 11, 11, 11, 44],
+    rows: agg.colorRows.map((r, i) => {
+      const sizeDetail = agg.sizeCols
+        .filter((sc) => r.bySize.has(sc.key))
+        .map((sc) => `Size ${sc.label}: ${r.bySize.get(sc.key)} đơn`)
+        .join(" | ");
+      return [i + 1, r.sp, r.mau, r.orders, r.qty, pct(r.orders), sizeDetail];
+    }),
+    totalRow: ["", `Tổng (${agg.colorRows.length} màu)`, "", agg.totalOrders, agg.totalQty, agg.totalOrders > 0 ? 1 : 0, ""],
+  };
+
+  const sheets = [sheet1, sheet2];
+  if (agg.sizeCols.length >= 1 && agg.sizeCols.length <= 25) {
+    const colTotals = agg.sizeCols.map(() => 0);
+    const matrixRows = agg.colorRows.map((r) => {
+      const row = [r.sp, r.mau];
+      agg.sizeCols.forEach((sc, si) => {
+        const cnt = r.bySize.get(sc.key) || 0;
+        colTotals[si] += cnt;
+        row.push(cnt);
+      });
+      row.push(r.orders);
+      return row;
+    });
+    sheets.push({
+      name: "Ma tran Size",
+      title: `MA TRẬN SỐ ĐƠN THEO MÀU x SIZE (${agg.totalOrders} đơn)${titleSuffix}`,
+      headers: ["Dòng SP", "Màu sắc", ...agg.sizeCols.map((sc) => `Size ${sc.label}`), "Tổng đơn"],
+      colTypes: ["text", "text", ...agg.sizeCols.map(() => "num"), "num"],
+      colWidths: [16, 18, ...agg.sizeCols.map(() => 10), 12],
+      rows: matrixRows,
+      totalRow: ["Tổng cộng", "", ...colTotals, agg.totalOrders],
+    });
+  }
+
+  return build_multi_sheet_xlsx_blob(sheets);
+}
+
 function build_od_filtered_xlsx_blob(ordersList) {
   const rows = Array.isArray(ordersList) ? ordersList : [];
   const cleanXmlVal = (v) => String(v == null ? "" : v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
@@ -10324,11 +10474,13 @@ function render_order_detail_table(ordersToRender) {
   const btnLoadMore = document.getElementById("btnOdLoadMore");
   const btnLoadAll = document.getElementById("btnOdLoadAll");
   const btnExportXl = document.getElementById("btnOdExportExcel");
+  const btnExportColorSize = document.getElementById("btnOdExportColorSize");
   if (!tbody) return;
 
   const isAllTableMode = current_od_mode === "all_table";
   const totalMatched = Array.isArray(ordersToRender) ? ordersToRender.length : 0;
   if (btnExportXl) btnExportXl.disabled = totalMatched === 0;
+  if (btnExportColorSize) btnExportColorSize.disabled = totalMatched === 0;
   let tong_ds = 0;
   let tong_ship = 0;
   let tong_sl = 0;
@@ -14522,7 +14674,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.983";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.984";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -24883,6 +25035,51 @@ function init_export_ship_modal() {
   document.getElementById("btnOdReloadData")?.addEventListener("click", (e) => {
     e.stopPropagation();
     reload_orders_for_modals(e.currentTarget);
+  });
+
+  document.getElementById("btnOdExportColorSize")?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const btn = e.currentTarget;
+    const list = Array.isArray(current_od_filtered_list) ? current_od_filtered_list : [];
+    if (list.length === 0) return;
+    const origText = btn ? btn.textContent : "🎨 Xuất Excel Màu & Size";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang xuất...";
+    }
+    try {
+      const mktLbl = (document.getElementById("odMktBadge")?.textContent || "").trim();
+      const spLbl = (document.getElementById("odSpBadge")?.textContent || "").trim();
+      const dateLbl = (document.getElementById("odDateStartText")?.textContent || "").trim();
+      const metaParts = [current_od_mode === "all_table" ? "Lọc đơn" : mktLbl, spLbl, dateLbl].filter((x) => x && x !== "Tất cả ngày");
+      const blob = build_od_color_size_xlsx_blob(list, metaParts.join(" • "));
+      const now = new Date();
+      const dStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+      const tStr = `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
+      const fileName = `MauSize_${dStr}_${tStr}_${list.length}don.xlsx`;
+      const savedSilent = await save_blob_silently_to_downloads(blob, fileName);
+      if (!savedSilent) {
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 15000);
+      }
+      if (btn) btn.textContent = `✅ Đã lưu (${list.length} đơn)`;
+      setTimeout(() => {
+        if (btn) btn.textContent = origText || "🎨 Xuất Excel Màu & Size";
+      }, 2400);
+    } catch (err) {
+      if (btn) btn.textContent = "❌ Lỗi xuất Excel";
+      setTimeout(() => {
+        if (btn) btn.textContent = origText || "🎨 Xuất Excel Màu & Size";
+      }, 2400);
+    } finally {
+      if (btn) btn.disabled = (Array.isArray(current_od_filtered_list) ? current_od_filtered_list.length : 0) === 0;
+    }
   });
 
   document.getElementById("btnOdExportExcel")?.addEventListener("click", async (e) => {
