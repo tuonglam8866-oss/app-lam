@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1000";
+const APP_FRONTEND_VERSION = "8.6.1001";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14075,9 +14075,46 @@ function updateUsageOverallSummary(states, errNames = []) {
     } else if (allOk) title.textContent = `Tất cả ${total}/${total} tính năng đang hoạt động trơn tru`;
     else title.textContent = `${okCount}/${total} tính năng bình thường · ${warnCount} chưa có tín hiệu gần đây`;
   }
-  if (sub) {
+  // Cập nhật thẻ 2 cột Cố vấn nâng cấp (lấp khít hàng cuối cạnh Vietmap API)
+  const advBox = document.getElementById("usageScaleAdvisor");
+  if (advBox) {
     const adv = compute_usage_scale_advisor();
-    sub.textContent = adv.advice;
+    const avg = adv.avgPerDay || 0;
+    const isNeedDb = avg >= 1500;
+    const isWarnSheet = avg >= 1000 && avg < 1500;
+    const headroomPct = Math.max(5, Math.min(100, Math.round(100 - (avg * 100) / 1500)));
+    const badge = advBox.querySelector(".usage-status");
+    const infoEl = advBox.querySelector(".gemini-quota-text");
+    const resetEl = advBox.querySelector(".gemini-quota-reset");
+    const barTrack = advBox.querySelector(".gemini-quota-bar-track");
+    const barFill = advBox.querySelector(".gemini-quota-bar-fill");
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = isNeedDb ? "Nên lên Database" : isWarnSheet ? "Chú ý Sheet" : "Dư sức";
+      badge.className = "jnt-status-badge usage-status " + (isNeedDb ? "is-logged-out" : isWarnSheet ? "is-warning" : "is-logged-in");
+    }
+    if (infoEl) {
+      infoEl.textContent = avg > 0
+        ? (isNeedDb
+            ? `~${avg.toLocaleString("vi-VN")} đơn/ngày · Nên lên Database (D1) + API trả phí`
+            : isWarnSheet
+              ? `~${avg.toLocaleString("vi-VN")} đơn/ngày · Gợi ý chốt Sheet 15 ngày/lần`
+              : `~${avg.toLocaleString("vi-VN")} đơn/ngày · Hạ tầng hiện tại đang rất dư sức`)
+        : "Hạ tầng hiện tại đang dư sức vận hành";
+      infoEl.className = "gemini-quota-text" + (isNeedDb ? " is-exhausted" : isWarnSheet ? " is-low" : "");
+    }
+    if (resetEl) {
+      resetEl.hidden = false;
+      resetEl.textContent = `Dư ${headroomPct}% tới mốc 1.500/ngày`;
+    }
+    if (barTrack) {
+      barTrack.hidden = false;
+      barTrack.className = "gemini-quota-bar-track" + (isNeedDb ? " is-empty" : isWarnSheet ? " is-warn" : "");
+    }
+    if (barFill) {
+      barFill.style.width = `${headroomPct}%`;
+      barFill.className = "gemini-quota-bar-fill" + (isNeedDb ? " is-exhausted" : isWarnSheet ? " is-low" : "");
+    }
   }
   if (sub) {
     const gsVerTxt = googleMonitor?.gsVer ? ` • Apps Script v${googleMonitor.gsVer}` : "";
@@ -15053,7 +15090,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1000";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1001";
   let winSizeMb = "";
   let macSizeMb = "";
 

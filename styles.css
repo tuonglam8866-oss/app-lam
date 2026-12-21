@@ -16343,7 +16343,8 @@ html #settingsPopup.is-usage-view .settings-meters {
   grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px
 }
 #settingsPopup.is-usage-view .settings-meters > section[aria-label="Gemini AI"],
-#settingsPopup.is-usage-view .settings-meters > div:has(#vietmapQuotaRow) {
+#settingsPopup.is-usage-view .settings-meters > div:has(#vietmapQuotaRow),
+#settingsPopup.is-usage-view .settings-meters > #usageScaleAdvisor {
   grid-column:span 2;
 }
 #settingsPopup.is-usage-view .settings-card-block {padding:9px 11px; border-radius:12px}
