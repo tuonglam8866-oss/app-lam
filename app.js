@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.986";
+const APP_FRONTEND_VERSION = "8.6.987";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14672,7 +14672,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.986";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.987";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -22816,7 +22816,10 @@ function detect_vtp_district_info(addrRaw, vtpProvId, provInfo) {
     }
     const hit = geo_suffix_match(tail, list, d => d.keys, d => d.id);
     if (hit && hit.ambiguous) return { name: "", id: "", matchIdx: -1, matchKey: "", ambiguous: true };
-    if (hit) return { name: hit.item.full, id: hit.item.id, matchIdx: hit.matchIdx, matchKey: hit.matchKey };
+    // Không cho khớp mờ (score > 0) biến tên Phường/Xã thành tên Huyện (vd: "Phường Xuân Phương" -> "Huyện Đan Phượng")
+    const beforeHit = hit ? tail.slice(0, Math.max(0, hit.matchIdx)).trimEnd() : "";
+    const isWardPrefixBeforeFuzzy = Boolean(hit && hit.score > 0 && /(?:^|\s)(?:phuong|p|xa|x|thi tran|tt)$/.test(beforeHit));
+    if (hit && !isWardPrefixBeforeFuzzy) return { name: hit.item.full, id: hit.item.id, matchIdx: hit.matchIdx, matchKey: hit.matchKey };
   }
   const searchTargets = hasProvSlice ? [norm.slice(0, provInfo.matchIdx + 1), norm] : [norm];
   const provSkipStart = hasProvSlice ? provInfo.matchIdx : -1;
@@ -23505,6 +23508,28 @@ function prepare_ship_export_rows(orders, opts) {
     let provInfo = fullAddrOverride ? fullAddrOverride.provInfo : detect_vn_province_info(addr);
     let distInfo = fullAddrOverride ? fullAddrOverride.distInfo : detect_vtp_district_info(addr, provInfo.vtpId, provInfo);
     let detected = fullAddrOverride ? null : detect_vtp_2025_merged_address(addr, provInfo, distInfo);
+    // Nếu địa chỉ ghi rõ 1 Phường/Xã DUY NHẤT trong tỉnh (vd: "Phường Mai Động", "Phường Xuân Phương")
+    // nhưng lại dính tên Quận/Huyện cũ sai/lẫn tên đường (vd: "Đống Đa", "Đan Phượng"), tự nắn về đúng Huyện của Phường đó.
+    if (!fullAddrOverride && !detected && provInfo && provInfo.vtpId && distInfo && distInfo.id) {
+      const uChk = find_unique_old_ward_across_merged_provs(addr, provInfo);
+      if (uChk && uChk.exactUniqueOldWard && uChk.oldProv && uChk.oldDist &&
+          Number(uChk.oldProv.vtpId) === Number(provInfo.vtpId) &&
+          Number(uChk.oldDist.id) !== Number(distInfo.id)) {
+        const isGenericNum = /^(?:PHƯỜNG|XÃ|THỊ TRẤN|P\.?|X\.?|TT\.?)\s*\d+[A-Z]?$/i.test(String(uChk.exactUniqueOldWard.full || "").trim());
+        const dTestW = detect_vtp_ward_info(addr, distInfo.id, distInfo, provInfo);
+        const testWId = (dTestW && dTestW.id) || (pick_default_vtp_ward(distInfo.id) || {}).id || 0;
+        const geoTry = testWId ? validate_vtp_order_geo({ addr, vtpProvId: provInfo.vtpId, vtpDistId: distInfo.id, vtpWardId: testWId, district: distInfo.name, ward: (dTestW && dTestW.name) || "" }) : { ok: false };
+        if (!isGenericNum && !geoTry.ok && /^Lệch địa bàn:/.test(String(geoTry.reason || ""))) {
+          fullAddrOverride = {
+            provInfo: { name: uChk.oldProv.name, vtpCode: uChk.oldProv.vtpCode, vtpId: uChk.oldProv.vtpId, ambiguous: false },
+            distInfo: { name: uChk.oldDist.name, id: uChk.oldDist.id, ambiguous: false },
+            wardInfo: { name: uChk.exactUniqueOldWard.full, id: uChk.exactUniqueOldWard.id, isDefault: false, isUniqueWardFix: true },
+          };
+          provInfo = fullAddrOverride.provInfo;
+          distInfo = fullAddrOverride.distInfo;
+        }
+      }
+    }
     const landmarkKey =
       detected && detected.newProvName && detected.newWardKey
         ? extract_addr_landmark_dict_key(addr, detected.newProvName, detected.newWardKey)
