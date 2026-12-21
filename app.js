@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.981";
+const APP_FRONTEND_VERSION = "8.6.982";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13509,8 +13509,8 @@ function jntAvailability(data) {
   const recent = t => t > 0 && data.at >= t && data.at - t < 21600000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
   if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
-  if (fail) {
-    const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",login:"Phiên J&T chung hết hạn",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
+  if (fail && data.jntReason !== "login") {
+    const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
     return [false, labels[data.jntReason] || "Chờ đồng bộ lại", data.jntErrorAt || 0];
   }
   if (thFresh && !thIsLocalLoginNoise && th.at >= Math.max(data.jntSyncAt || 0, data.jntErrorAt || 0)) {
@@ -13520,7 +13520,10 @@ function jntAvailability(data) {
   if (recent(data.jntSyncAt) && data.jntSyncAt > (data.jntErrorAt || 0)) return [true, "Đồng bộ OK", data.jntSyncAt];
   if (thFresh && th.status === "ok") return [true, th.label || "Đang hoạt động", th.at];
   if (data.hasJntWebToken === true) return [true, "Có token Cloud", data.at || 0];
-  if (data.hasJntWebToken === false) return [false, "Thiếu token J&T chung", data.at || 0];
+  // Chưa đăng nhập không phải lỗi hệ thống: chỉ báo đỏ khi J&T lỗi thực sự lúc đã đăng nhập/đang chạy
+  if (fail && data.jntReason === "login") return [true, "Chưa ĐN · Sẵn sàng", data.jntErrorAt || 0];
+  if (data.hasJntWebToken === false && data.hasJntOpenConfig !== false) return [true, "Chưa ĐN · Sẵn sàng", data.at || 0];
+  if (data.hasJntOpenConfig === false) return [false, "Thiếu cấu hình J&T", data.at || 0];
   return [null, "Chưa xác minh", 0];
 }
 function salesAvailability(data,now=Date.now()) {
@@ -14519,7 +14522,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.981";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.982";
   let winSizeMb = "";
   let macSizeMb = "";
 
