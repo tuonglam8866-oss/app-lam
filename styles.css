@@ -16320,8 +16320,9 @@ html #settingsPopup.settings-popup {
   max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px);
   padding:16px !important; display:flex; flex-direction:column; overflow:hidden !important;
 }
-html #settingsPopup.settings-popup.is-usage-view {width:min(870px,calc(100vw - 32px)) !important}
+html #settingsPopup.settings-popup.is-usage-view {width:min(1240px,calc(100vw - 28px)) !important}
 #settingsPopup .settings-header-bar {flex:none; gap:10px; margin:0 0 12px; padding:0 0 11px}
+#settingsPopup.is-usage-view .settings-header-bar {margin:0 0 9px; padding:0 0 8px}
 #settingsPopup .settings-title {flex:1; min-width:0; line-height:1.25; font-size:15px}
 #settingsPopup .settings-nav {
   display:inline-flex; align-items:center; justify-content:center; gap:7px;
@@ -16337,6 +16338,17 @@ html #settingsPopup .settings-columns [hidden] {display:none!important}
 html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters {
   grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:none; align-items:stretch; gap:10px
 }
+html #settingsPopup.is-usage-view .settings-meters {
+  grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px
+}
+#settingsPopup.is-usage-view .settings-meters > section[aria-label="Gemini AI"],
+#settingsPopup.is-usage-view .settings-meters > div:has(#vietmapQuotaRow) {
+  grid-column:span 2;
+}
+#settingsPopup.is-usage-view .settings-card-block {padding:9px 11px; border-radius:12px}
+#settingsPopup.is-usage-view .settings-meters .settings-label {font-size:12px}
+#settingsPopup.is-usage-view .settings-meters .settings-gemini-quota-wrap {margin-top:6px; padding-top:6px}
+#settingsPopup.is-usage-view .settings-meters .gemini-quota-text {font-size:11.5px}
 #settingsPopup .settings-meters > * {grid-column:auto;min-width:0}
 #settingsPopup .settings-meters > .usage-summary-card {
   grid-column:1 / -1;
@@ -16378,6 +16390,8 @@ html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters {
 #settingsPopup .usage-card .gemini-quota-text.is-low { color:#a65806; }
 [data-theme="dark"] #settingsPopup .usage-card .gemini-quota-text.is-low { color:#ffca74; }
 #settingsPopup .usage-card .gemini-quota-bar-track.is-warn { background:rgba(245,158,11,.2); }
+#settingsPopup .usage-card .gemini-quota-text.is-pending { color:#a65806; }
+[data-theme="dark"] #settingsPopup .usage-card .gemini-quota-text.is-pending { color:#fcd34d; }
 #settingsPopup .settings-body-list > .settings-card-block {justify-content:space-between;min-width:0}
 #settingsPopup .settings-card-block {padding:11px 12px;border-radius:13px}
 #settingsPopup .settings-jnt-head {flex-wrap:wrap;row-gap:4px}
@@ -16387,12 +16401,18 @@ html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters {
 #settingsPopup .settings-meters .gemini-quota-text {font-size:12px}
 #settingsPopup .settings-dual-grid {align-items:stretch}
 #settingsPopup .settings-popup-close {position:static;transform:none;flex:none}
+@media(max-width:1019px) {
+  html #settingsPopup.settings-popup.is-usage-view {width:min(920px,calc(100vw - 24px)) !important}
+  html #settingsPopup.is-usage-view .settings-meters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #settingsPopup.is-usage-view .settings-meters > section[aria-label="Gemini AI"],
+  #settingsPopup.is-usage-view .settings-meters > div:has(#vietmapQuotaRow) {grid-column:auto}
+}
 @media(max-width:720px) {
   html #settingsPopup.settings-popup,html #settingsPopup.settings-popup.is-usage-view {
     width:calc(100vw - 20px)!important; padding:11px!important;
     max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important
   }
-  html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters,html #settingsPopup .settings-dual-grid {grid-template-columns:minmax(0,1fr)!important;gap:8px}
+  html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters,html #settingsPopup.is-usage-view .settings-meters,html #settingsPopup .settings-dual-grid {grid-template-columns:minmax(0,1fr)!important;gap:8px}
   #settingsPopup .settings-title {font-size:13px}
   #settingsPopup .settings-header-bar {gap:6px}
   #settingsPopup .settings-nav {font-size:12px;padding:0 9px;gap:4px}

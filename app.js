@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.977";
+const APP_FRONTEND_VERSION = "8.6.978";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13553,7 +13553,7 @@ function renderUsageMeters(data) {
     badge.hidden = !message || (up == null && message === "Chưa xác minh");
     badge.textContent = message;
     badge.className = "jnt-status-badge usage-status " + (failed ? "is-logged-out" : up ? "is-logged-in" : "is-warning");
-    info.className = "gemini-quota-text" + (failed ? " is-exhausted" : "");
+    info.className = "gemini-quota-text" + (failed ? " is-exhausted" : up == null ? " is-pending" : "");
     info.textContent = up == null ? tr("Chưa xác minh","Not verified","未验证") :
       (up ? "100" : "0") + tr("% khả dụng","% available","% 可用");
     box.querySelector(".gemini-quota-reset").hidden = true;
@@ -13585,7 +13585,12 @@ function renderUsageMeters(data) {
     time.hidden=!at || up==null;
     time.textContent=at ? new Date(at).toLocaleTimeString("vi-VN",{hour12:false}):"";
     if(up==null) {
-      box.querySelector(".usage-status").hidden=true;
+      const b = box.querySelector(".usage-status");
+      if (b) {
+        b.hidden = false;
+        b.className = "jnt-status-badge usage-status is-warning";
+        b.textContent = tr("Chờ","Pending","待检测");
+      }
       box.querySelector(".gemini-quota-text").textContent=label;
     }
     return up === true ? "ok" : up === false ? "err" : "warn";
@@ -14344,7 +14349,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.977";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.978";
   let winSizeMb = "";
   let macSizeMb = "";
 
