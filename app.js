@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.993";
+const APP_FRONTEND_VERSION = "8.6.994";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14753,7 +14753,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.993";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.994";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -21816,6 +21816,11 @@ async function call_gemini_generate_json(promptText, timeoutMs = 20000, opts = {
       _geminiSearchKeyBlocked = true;
     }
   }
+  if (opts && opts.skipPlainFallback) {
+    const allLimited = are_all_gemini_models_rate_limited();
+    if (allLimited) mark_gemini_all_exhausted_today();
+    return { ok: false, data: null, allRateLimited: allLimited, searchBlocked: Boolean(_geminiSearchKeyBlocked) };
+  }
   const plainHit = await runModelPass(GEMINI_ADDR_MODELS, false);
   if (plainHit) return plainHit;
 
@@ -21840,12 +21845,13 @@ function has_specific_addr_landmark(rawAddr) {
   return /\b(duong|pho|ngo|ngach|hem|ql|quoc\s+lo|tl|tinh\s+lo|dt|kdt|khu\s+do\s+thi|chung\s+cu|cc|toa\s+nha|kcn|khu\s+cong\s+nghiep|cong\s+ty|cho|truong|benh\s+vien|bv|tram|ubnd|chua|dinh|cau|cong|ngan\s+hang|khach\s+san|ks|nha\s+nghi|cua\s+hang|shop|quan|thon|lang|xom|ap|ban|buon|to\s+dan\s+pho|tdp|khu\s+pho|kp|doi|cum|mb|mat\s+bang|vinhome|ecopark|sun|flc|khu\s+dan\s+cu|kdc|so\s+nha|sn|ct\d*|hh\d*|vp|lo\s+\w+|thua\s+\d+)\b/i.test(norm);
 }
 
-async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
+async function resolve_vtp_addrs_batch_via_gemini(batchItems, opts = {}) {
   const resultsMap = new Map();
   if (!Array.isArray(batchItems) || batchItems.length === 0) {
     return { resultsMap, missingItems: [], lowConfidenceItems: [], allRateLimited: false };
   }
 
+  const onProgress = opts && typeof opts.onProgress === "function" ? opts.onProgress : null;
   const missingItems = [];
   const lowConfidenceItems = [];
 
@@ -21878,9 +21884,13 @@ async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
       `- CHỈ đặt "confidence": "high" khi CHẮC CHẮN 100% đúng tỉnh/huyện/phường/xã CŨ trước 07/2025 (có chứng cứ rõ ràng về số nhà/tên đường/tòa nhà/thôn). Nếu còn phân vân giữa >= 2 phường/xã cũ, BẮT BUỘC đặt "confidence": "low" hoặc "medium" — TUYỆT ĐỐI KHÔNG ĐOÁN MÒ.\n` +
       `- CHỈ trả về ĐÚNG 1 JSON array thuần túy (không giải thích thêm) chứa đủ từng phần tử với đúng "id" đầu vào: [{"id":"...","choiceIndex":1,"province":"...","district":"...","ward":"...","confidence":"high"|"medium"|"low"}].`;
 
-    const res = await call_gemini_generate_json(promptText, useGoogleSearch ? 32000 : 24000, { useGoogleSearch });
+    const res = await call_gemini_generate_json(
+      promptText,
+      useGoogleSearch ? 22000 : 18000,
+      { useGoogleSearch, skipPlainFallback: Boolean(useGoogleSearch) }
+    );
     if (!res.ok) {
-      return { ok: false, allRateLimited: Boolean(res.allRateLimited), noKey: Boolean(res.noKey), chunkMissing: items.slice(), chunkNeedSearch: [], chunkLow: [] };
+      return { ok: false, allRateLimited: Boolean(res.allRateLimited), noKey: Boolean(res.noKey), searchBlocked: Boolean(res.searchBlocked), chunkMissing: items.slice(), chunkNeedSearch: [], chunkLow: [] };
     }
 
     const arr = Array.isArray(res.data) ? res.data : (res.data && Array.isArray(res.data.results) ? res.data.results : null);
@@ -21957,32 +21967,91 @@ async function resolve_vtp_addrs_batch_via_gemini(batchItems) {
     return { ok: true, allRateLimited: false, noKey: false, chunkMissing, chunkNeedSearch, chunkLow };
   };
 
-  // Pass 3A: Batch nhanh (không Search, GEMINI_BATCH_SIZE = 18) dùng trắc nghiệm choiceIndex 1..N
-  const needSearchQueue = [];
+  // Pass 3A: Batch nhanh (không Search, GEMINI_BATCH_SIZE = 18) chạy song song 3 luồng + báo tiến độ
+  const chunks3A = [];
   for (let i = 0; i < batchItems.length; i += GEMINI_BATCH_SIZE) {
-    const slice = batchItems.slice(i, i + GEMINI_BATCH_SIZE);
-    const st = await runChunk(slice, false);
-    if (st.allRateLimited || st.noKey) {
-      for (const m of st.chunkMissing) missingItems.push(m);
-      for (let j = i + GEMINI_BATCH_SIZE; j < batchItems.length; j++) missingItems.push(batchItems[j]);
-      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: Boolean(st.allRateLimited), noKey: Boolean(st.noKey) };
+    chunks3A.push(batchItems.slice(i, i + GEMINI_BATCH_SIZE));
+  }
+  const needSearchQueue = [];
+  let fastDoneCount = 0;
+  let stop3AReason = null;
+  let next3AIdx = 0;
+  const results3A = new Array(chunks3A.length);
+  if (onProgress) onProgress({ phase: "fast", done: 0, total: batchItems.length });
+  const worker3A = async () => {
+    while (true) {
+      if (stop3AReason) return;
+      const idx = next3AIdx++;
+      if (idx >= chunks3A.length) return;
+      const slice = chunks3A[idx];
+      const st = await runChunk(slice, false);
+      results3A[idx] = st;
+      fastDoneCount += slice.length;
+      if (onProgress) onProgress({ phase: "fast", done: Math.min(fastDoneCount, batchItems.length), total: batchItems.length });
+      if (st.allRateLimited || st.noKey) {
+        stop3AReason = { allRateLimited: Boolean(st.allRateLimited), noKey: Boolean(st.noKey) };
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, chunks3A.length) }, worker3A));
+  for (let idx = 0; idx < chunks3A.length; idx++) {
+    const st = results3A[idx];
+    if (!st) {
+      for (const m of chunks3A[idx]) missingItems.push(m);
+      continue;
     }
     for (const m of st.chunkMissing) missingItems.push(m);
     for (const s of st.chunkNeedSearch) needSearchQueue.push(s);
     for (const l of st.chunkLow) lowConfidenceItems.push(l);
   }
+  if (stop3AReason) {
+    return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: stop3AReason.allRateLimited, noKey: stop3AReason.noKey };
+  }
 
-  // Pass 3B: Google Search Grounding (GEMINI_SEARCH_BATCH_SIZE = 2) CHỈ cho đơn Pass 3A trả medium/low và có địa danh riêng
-  for (let i = 0; i < needSearchQueue.length; i += GEMINI_SEARCH_BATCH_SIZE) {
-    const slice = needSearchQueue.slice(i, i + GEMINI_SEARCH_BATCH_SIZE);
-    const st = await runChunk(slice, true);
-    if (st.allRateLimited || st.noKey) {
-      for (const m of st.chunkMissing) lowConfidenceItems.push(m);
-      for (let j = i + GEMINI_SEARCH_BATCH_SIZE; j < needSearchQueue.length; j++) lowConfidenceItems.push(needSearchQueue[j]);
-      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: Boolean(st.allRateLimited), noKey: Boolean(st.noKey) };
+  // Pass 3B: Google Search Grounding (GEMINI_SEARCH_BATCH_SIZE = 2) chạy song song 3 luồng, tự dừng ngay nếu Search bị khóa
+  if (needSearchQueue.length > 0 && !_geminiSearchKeyBlocked) {
+    const chunks3B = [];
+    for (let i = 0; i < needSearchQueue.length; i += GEMINI_SEARCH_BATCH_SIZE) {
+      chunks3B.push(needSearchQueue.slice(i, i + GEMINI_SEARCH_BATCH_SIZE));
     }
-    for (const m of st.chunkMissing) lowConfidenceItems.push(m);
-    for (const l of st.chunkLow) lowConfidenceItems.push(l);
+    let searchDoneCount = 0;
+    let stop3BReason = null;
+    let next3BIdx = 0;
+    const results3B = new Array(chunks3B.length);
+    if (onProgress) onProgress({ phase: "search", done: 0, total: needSearchQueue.length });
+    const worker3B = async () => {
+      while (true) {
+        if (stop3BReason || _geminiSearchKeyBlocked) return;
+        const idx = next3BIdx++;
+        if (idx >= chunks3B.length) return;
+        const slice = chunks3B[idx];
+        const st = await runChunk(slice, true);
+        results3B[idx] = st;
+        searchDoneCount += slice.length;
+        if (onProgress) onProgress({ phase: "search", done: Math.min(searchDoneCount, needSearchQueue.length), total: needSearchQueue.length });
+        if (st.allRateLimited || st.noKey) {
+          stop3BReason = { allRateLimited: Boolean(st.allRateLimited), noKey: Boolean(st.noKey) };
+          return;
+        }
+        if (st.searchBlocked || _geminiSearchKeyBlocked) return;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, chunks3B.length) }, worker3B));
+    for (let idx = 0; idx < chunks3B.length; idx++) {
+      const st = results3B[idx];
+      if (!st) {
+        for (const m of chunks3B[idx]) lowConfidenceItems.push(m);
+        continue;
+      }
+      for (const m of st.chunkMissing) lowConfidenceItems.push(m);
+      for (const l of st.chunkLow) lowConfidenceItems.push(l);
+    }
+    if (stop3BReason) {
+      return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: stop3BReason.allRateLimited, noKey: stop3BReason.noKey };
+    }
+  } else if (needSearchQueue.length > 0) {
+    for (const m of needSearchQueue) lowConfidenceItems.push(m);
   }
 
   return { resultsMap, missingItems, lowConfidenceItems, allRateLimited: false, noKey: false };
@@ -25858,11 +25927,25 @@ const prep = _exp_ship_last_prepared;
     return s.trim();
   }
 
+  const JNT_WARD_ALIAS_MAP = {
+    "dat quoc": ["dat cuoc"],
+    "dat cuoc": ["dat quoc"],
+    "an hai nam": ["an hai dong", "an hai tay"],
+    "truong dinh": ["thinh liet", "giap bat", "tuong mai"],
+  };
+
   function match_jnt_region_item(list, targetRaw, kind) {
     if (!Array.isArray(list) || list.length === 0) return null;
     const t = norm_jnt_geo_name(targetRaw, kind);
     if (!t) return null;
     let hit = list.find((it) => norm_jnt_geo_name(it.label, kind) === t);
+    if (!hit) {
+      const tNoSp = t.replace(/\s+/g, "");
+      hit = list.find((it) => {
+        const c = norm_jnt_geo_name(it.label, kind);
+        return c && c.replace(/\s+/g, "") === tNoSp;
+      });
+    }
     if (!hit) {
       hit = list.find((it) => {
         const c = norm_jnt_geo_name(it.label, kind);
@@ -25872,7 +25955,7 @@ const prep = _exp_ship_last_prepared;
     return hit || null;
   }
 
-  async function resolve_jnt_region_ids(provName, distName, wardName) {
+  async function resolve_jnt_region_ids(provName, distName, wardName, rawAddr = "") {
     const provs = await fetch_jnt_region_list(1, 0);
     const pHit = match_jnt_region_item(provs, provName, "prov");
     if (!pHit) return null;
@@ -25880,10 +25963,32 @@ const prep = _exp_ship_last_prepared;
     const dHit = match_jnt_region_item(dists, distName, "dist");
     if (!dHit) return null;
     const wards = await fetch_jnt_region_list(3, dHit.value);
+    if (!Array.isArray(wards) || wards.length === 0) return null;
     let wHit = match_jnt_region_item(wards, wardName, "ward");
-    // Do not substitute an unrelated ward when lookup fails.
-    if (!wHit) return null;
-    return { prov: pHit, dist: dHit, ward: wHit };
+    let wardFallback = false;
+    if (!wHit) {
+      const tWard = norm_jnt_geo_name(wardName, "ward");
+      const aliases = JNT_WARD_ALIAS_MAP[tWard] || [];
+      for (const alias of aliases) {
+        wHit = match_jnt_region_item(wards, alias, "ward");
+        if (wHit) break;
+      }
+    }
+    if (!wHit && rawAddr) {
+      const addrNorm = ` ${norm_vn_geo_fuzzy(rawAddr)} `;
+      const sortedWards = wards
+        .map((w) => ({ w, key: norm_jnt_geo_name(w.label, "ward") }))
+        .filter((x) => x.key && x.key.length >= 4)
+        .sort((a, b) => b.key.length - a.key.length);
+      const byAddr = sortedWards.find((x) => addrNorm.includes(` ${x.key} `));
+      if (byAddr) wHit = byAddr.w;
+    }
+    if (!wHit) {
+      // Đã khớp chính xác Tỉnh + Huyện nhưng bảng xã J&T cũ chưa có tên xã mới -> dùng xã cùng huyện và gắn cảnh báo
+      wHit = wards[0];
+      wardFallback = true;
+    }
+    return { prov: pHit, dist: dHit, ward: wHit, wardFallback };
   }
 
   async function ensure_jnt_token_interactive() {
@@ -26244,11 +26349,18 @@ async function refine_jnt_guess_wards(rows, btn) {
     await Promise.all(Array.from({length: Math.min(3, jobs.length)}, worker));
     const pending = jobs.filter(j => j.candObjects && j.rows[0].wardGuess);
     if (!pending.length) return;
-    if (btn) btn.textContent = "Gemini đang đối chiếu " + pending.length + " địa chỉ";
+    if (btn) btn.textContent = `⏳ Gemini đối chiếu 0/${pending.length} địa chỉ...`;
     let resultsMap = new Map();
     try {
       if (!are_all_gemini_models_rate_limited()) {
-        ({ resultsMap } = await resolve_vtp_addrs_batch_via_gemini(pending));
+        ({ resultsMap } = await resolve_vtp_addrs_batch_via_gemini(pending, {
+          onProgress: ({ phase, done, total }) => {
+            if (!btn) return;
+            btn.textContent = phase === "search"
+              ? `⏳ Gemini tra sâu ${done}/${total} địa chỉ...`
+              : `⏳ Gemini đối chiếu ${done}/${total} địa chỉ...`;
+          },
+        }));
       }
     } catch (err) { /* Giữ trạng thái xã tạm nếu dịch vụ không phản hồi. */ }
     for (const job of pending) {
@@ -26397,7 +26509,7 @@ async function refine_jnt_guess_wards(rows, btn) {
         record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${jtGeoCheck.reason}`);
         continue;
       }
-      const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward);
+      const reg = await resolve_jnt_region_ids(r.province, r.district, r.ward, r.addr);
       if (!reg) {
         record_jt_fail_detail(failList, r, `[J&T] ${r.name}: Không map được khu vực (${r.province} / ${r.district} / ${r.ward})`);
         continue;
@@ -26601,7 +26713,13 @@ async function refine_jnt_guess_wards(rows, btn) {
         else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDate = String(r.orderDateYmd).slice(0, 10);
 
         if (is_jnt_mvd(rawDataVal)) {
-          okList.push(`[J&T] ${r.name}: ${rawDataVal}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}${r.wardGuess ? " • xã tạm: " + r.ward + " — cần kiểm tra" : ""}`);
+          const usedAreaLabel = String(reg.ward && reg.ward.label ? reg.ward.label : r.ward || "").replace(/-[A-Z0-9]{4,}$/i, "").trim();
+          const wardNote = reg.wardFallback
+            ? ` • J&T nhận xã thay thế (${usedAreaLabel || "xã cùng huyện"}) — cần kiểm tra`
+            : r.wardGuess
+              ? ` • xã tạm: ${r.ward} — cần kiểm tra`
+              : "";
+          okList.push(`[J&T] ${r.name}: ${rawDataVal}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}${wardNote}`);
           createdMvdItems.push({
             mvd: rawDataVal,
             sdt: r.phone,
@@ -26620,6 +26738,8 @@ async function refine_jnt_guess_wards(rows, btn) {
             r,
             ymdDate,
             shipFeeVal,
+            wardFallback: Boolean(reg.wardFallback),
+            usedAreaLabel: String(reg.ward && reg.ward.label ? reg.ward.label : r.ward || "").replace(/-[A-Z0-9]{4,}$/i, "").trim(),
           });
         }
       } else {
@@ -26634,40 +26754,64 @@ async function refine_jnt_guess_wards(rows, btn) {
     }
 
     if (pendingByOrderId.length > 0) {
-      if (btn) btn.textContent = "⏳ Đang lấy mã vận đơn J&T...";
+      if (btn) btn.textContent = `⏳ Đang lấy MVĐ J&T (0/${pendingByOrderId.length})...`;
       const resolvedMap = new Map();
-      for (let attempt = 0; attempt < 2; attempt++) {
-        await new Promise((res) => setTimeout(res, attempt === 0 ? 350 : 600));
-        try {
-          const pResp = await fetch("/api/jnt-proxy", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              endpoint: "/api/order/v2/page",
-              method: "POST",
-              payload: {
-                searchType: "waybillIds",
-                current: 1,
-                size: Math.min(200, Math.max(20, pendingByOrderId.length + 15)),
-                waybillIds: [],
-              },
-            }),
-          });
-          const pJson = await pResp.json().catch(() => null);
-          const recs = pJson && pJson.code === 1 && pJson.data && Array.isArray(pJson.data.records) ? pJson.data.records : [];
-          for (const rec of recs) {
-            const rid = String(rec && rec.id ? rec.id : "").trim();
-            const wb = String(rec && rec.waybillNoInfo && rec.waybillNoInfo.waybillNo ? rec.waybillNoInfo.waybillNo : "").trim();
-            if (rid && wb) resolvedMap.set(rid, wb);
+      const pageSize = 200;
+      const maxPages = Math.min(10, Math.max(1, Math.ceil((pendingByOrderId.length + 40) / 100)));
+      const allPendingResolved = () => pendingByOrderId.every((p) => resolvedMap.has(p.orderId));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await new Promise((res) => setTimeout(res, attempt === 0 ? 450 : attempt === 1 ? 900 : 1500));
+        for (let page = 1; page <= maxPages; page++) {
+          if (allPendingResolved()) break;
+          if (btn) {
+            const got = pendingByOrderId.filter((p) => resolvedMap.has(p.orderId)).length;
+            btn.textContent = `⏳ Đang lấy MVĐ J&T (${got}/${pendingByOrderId.length}, trang ${page})...`;
           }
-        } catch (eLookup) {}
-        if (pendingByOrderId.every((p) => resolvedMap.has(p.orderId))) break;
+          try {
+            const pResp = await fetch("/api/jnt-proxy", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                endpoint: "/api/order/v2/page",
+                method: "POST",
+                payload: {
+                  searchType: "waybillIds",
+                  current: page,
+                  size: pageSize,
+                  waybillIds: [],
+                },
+              }),
+            });
+            const pJson = await pResp.json().catch(() => null);
+            const recs = pJson && pJson.code === 1 && pJson.data && Array.isArray(pJson.data.records) ? pJson.data.records : [];
+            for (const rec of recs) {
+              const rid = String((rec && (rec.id || rec.orderId)) || "").trim();
+              const wb = String(
+                (rec && rec.waybillNoInfo && rec.waybillNoInfo.waybillNo) ||
+                (rec && (rec.waybillNo || rec.waybillId || rec.billCode)) ||
+                ""
+              ).trim();
+              if (rid && wb) resolvedMap.set(rid, wb);
+            }
+            if (recs.length === 0) break;
+            const totalRecs = Number(pJson && pJson.data && pJson.data.total) || 0;
+            if (totalRecs > 0 && page * recs.length >= totalRecs) break;
+          } catch (eLookup) {
+            break;
+          }
+        }
+        if (allPendingResolved()) break;
       }
 
       for (const p of pendingByOrderId) {
         const wbNo = resolvedMap.get(p.orderId) || "";
         if (wbNo) {
-          okList.push(`[J&T] ${p.r.name}: ${wbNo}${p.shipFeeVal > 0 ? ` (cước ${format_tien_vnd(p.shipFeeVal)})` : ""}${p.r.wardGuess ? " • xã tạm: " + p.r.ward + " — cần kiểm tra" : ""}`);
+          const wardNote = p.wardFallback
+            ? ` • J&T nhận xã thay thế (${p.usedAreaLabel || "xã cùng huyện"}) — cần kiểm tra`
+            : p.r.wardGuess
+              ? ` • xã tạm: ${p.r.ward} — cần kiểm tra`
+              : "";
+          okList.push(`[J&T] ${p.r.name}: ${wbNo}${p.shipFeeVal > 0 ? ` (cước ${format_tien_vnd(p.shipFeeVal)})` : ""}${wardNote}`);
           createdMvdItems.push({
             mvd: wbNo,
             sdt: p.r.phone,
