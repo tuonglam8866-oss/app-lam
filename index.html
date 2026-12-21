@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.973" />
+  <link rel="stylesheet" href="styles.css?v=8.6.975" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -490,7 +490,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.973</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.975</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -511,10 +511,26 @@
             <span class="gemini-quota-reset"></span>
           </div>
           <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
-          <div class="google-outbound-note" style="font-size:12px;margin-top:5px;color:inherit;opacity:.85" hidden></div>
+        </div>
+      </section>
+
+      <section id="usageWrite" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Google Sheets · Ghi dữ liệu">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Google Sheets · Ghi dữ liệu</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+          <div class="sheet-sync-note" aria-live="polite" style="font-size:12px;margin-top:5px;color:inherit;opacity:.85" hidden></div>
         </div>
       <!-- Hàng 4 (Full 2 cột): Gemini AI Key (Đồng bộ Cloud) -->
-      <div class="google-gemini">
+      </section>
+      <section class="settings-section settings-card-block settings-footer-span" aria-label="Gemini AI">
+      <div>
         <div class="settings-jnt-head">
           <label class="settings-label" for="geminiApiKeyInput">Gemini AI (Sửa địa chỉ &amp; Lấy mã vận đơn):</label>
           <span class="jnt-status-badge" id="geminiKeyStatusBadge">Chưa có key</span>
@@ -551,6 +567,34 @@
           </div>
         </div>
       </div>
+
+      <section id="usageExternal" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Google Apps Script">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Google · Gọi dịch vụ ngoài</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="usageCloudflare" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Cloudflare Workers">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Cloudflare Workers</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
 
       <section id="usageFacebook" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Facebook">
         <div class="settings-jnt-head">
@@ -1643,7 +1687,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.973</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.975</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1856,6 +1900,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.973" defer></script>
+  <script src="app.js?v=8.6.975" defer></script>
 </body>
 </html>

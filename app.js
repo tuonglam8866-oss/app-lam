@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.973";
+const APP_FRONTEND_VERSION = "8.6.975";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3153,30 +3153,67 @@ async function tai_du_lieu_google_sheets(
 // ==============================================================
 // Spend is served by the APPLAM Worker. Never send the Apps Script key or Meta credentials.
 const SPEND_ENDPOINT = "https://applam-ads.nguyen27004.workers.dev/spend";
+let workerHealth = {at:0,state:""}, workerSeq=0;
+function recordWorkerHealth(seq,state) {
+  if(seq!==workerSeq) return;
+  workerHealth={at:Date.now(),state};
+  if (document.getElementById("settingsPopup")?.classList.contains("hidden")===false) renderUsageMeters(googleMonitor);
+}
+async function checkWorkerConnection() {
+  if (Date.now()-workerHealth.at<55000 || (workerHealth.state==="access" && Date.now()-workerHealth.at<900000)) return;
+  const seq=workerSeq;
+  try {
+    const r=await fetch(SPEND_ENDPOINT,{method:"OPTIONS",redirect:"error",cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(9000)});
+    recordWorkerHealth(seq,r.status===204?"online":r.status===429?"rate":"failed");
+  } catch {recordWorkerHealth(seq,"failed");}
+}
+function workerAvailability() {
+  const {at,state}=workerHealth;
+  if (!at || Date.now()-at>900000) return [null,"Chưa xác minh"];
+  if (state==="ok" || state==="online") return [true,state==="ok"?"Đã phản hồi":"Kết nối được"];
+  return [false,({access:"Kiểm tra đăng nhập",rate:"Đang giới hạn",failed:"Mất kết nối"})[state]||"Lỗi Worker"];
+}
+function sheetWriteAvailability(data) {
+  const w=data?.sheets?.write;
+  const local=sheetSyncNote;
+  if(local && Date.now()-local.at<900000 && local.at>(w?.at||0) && local.level==="error")
+    return [false,"Ghi thất bại",local.at];
+  if(!w?.at || !w.status || w.status==="unknown" || Math.max(Date.now(),data.at||0)-w.at>900000)
+    return [null,"Chưa có lần ghi gần đây",0];
+  return [w.status==="ok",({ok:"Ghi thành công",quota:"Bị giới hạn",access:"Kiểm tra quyền ghi",timeout:"Quá thời gian"})[w.status]||"Ghi thất bại",w.at];
+}
 let workerSpendState = { at:0, state:"" }, spendRequestSeq=0;
 function spendWorkerStatus() {
   const {at,state}=workerSpendState;
   if (!at || Date.now()-at>900000) return [null,"Chưa xác minh"];
-  if (state==="ok") return [true,"Cloudflare"];
+  if (state==="ok") return [true,"Đã tải chi phí"];
   if (state==="partial") return [null,"Chưa đủ tài khoản"];
-  return [false, ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Lỗi kết nối Worker"})[state] || "Không tải được Ads"];
+  return [false, ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads",worker:"Chờ Worker"})[state] || "Không tải được Ads"];
 }
 async function fetchSpend(acts, range, signal, main=false, force=false) {
   const key=get_apps_script_api_key();
   const seq=main ? ++spendRequestSeq : 0;
-  let state="transport";
+  let state="worker",health="failed";
+  const requestSeq=++workerSeq;
   try {
-    if (!key) { state="access"; throw Error("access"); }
+    if (!key) { state="access"; health="access"; throw Error("access"); }
     const auth=await compute_sha256("applam-spend-v1:"+key);
     const response=await fetch(SPEND_ENDPOINT,{method:"POST",signal,redirect:"error",cache:"no-store",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},
       body:JSON.stringify({acts,...JSON.parse(range),budgets:main,force})});
-    if(!response.ok){if(response.status===401)state="access"; throw Error("worker");}
+    if(!response.ok){
+      health=response.status===429?"rate":response.status===401?"access":"error";
+      if(response.status===401)state="access";
+      throw Error("worker");
+    }
     const json=await response.json();
+    if(!json?.accounts || typeof json.accounts!=="object")throw Error("worker");
+    health="ok";
     const failed=acts.filter(id=>{const r=json?.accounts?.[id];return !r?.fetched_at||r.stale||r.fb_error||!Array.isArray(r.data);});
     state=!failed.length?"ok":failed.length<acts.length?"partial":json?.accounts?.[failed[0]]?.reason||"transport";
     return json;
   } finally {
+    recordWorkerHealth(requestSeq,health);
     if(main && seq===spendRequestSeq) {
       workerSpendState={at:Date.now(),state};
       if(document.getElementById("settingsPopup")?.classList.contains("hidden")===false)renderUsageMeters(googleMonitor);
@@ -13252,6 +13289,26 @@ function apply_cal_preset_choice(preset) {
 }
 
 let usageLoading = false, usageTimer = null;
+let sheetSyncNote = null;
+function classifyJntWrite(sd, requested) {
+  if (!sd) return ["unknown","Chưa nhận được phản hồi"];
+  if (!sd.ok) {
+    const reason = sd.reason || (/đang bận/i.test(sd.error || "") ? "busy" : sd.error==="Unauthorized" ? "access" : "");
+    const messages = {busy:"Sheet đang bận",access:"Kiểm tra quyền ghi",read:"Không đọc được Sheet",write:"Ghi thất bại",refresh:"Đã ghi, cần tải lại"};
+    return [reason==="write"?"error":"unknown", messages[reason] || "Chưa xác nhận được kết quả"];
+  }
+  const changed = Number(sd.updatedRows)||0;
+  if (sd.foundMvds == null && Number(sd.matchedMvds||0)<requested)
+    return ["unknown",changed ? "Đã ghi "+changed+" dòng · Chưa xác minh đủ mã" : "Không có dòng thay đổi · Chưa rõ số mã khớp"];
+  const found = Number(sd.foundMvds ?? sd.matchedMvds);
+  if (!Number.isFinite(found) || found<requested) return ["missing","Khớp "+(found||0)+"/"+requested+" mã · Cần kiểm tra"];
+  if (sd.heldMvds>0) return ["held","Giữ trạng thái của "+sd.heldMvds+" mã theo quy tắc"];
+  return ["ok",changed ? "Đã cập nhật "+changed+" dòng" : "Khớp đủ mã · Không cần sửa"];
+}
+function noteSheetSync(result) {
+  sheetSyncNote={at:Date.now(),level:result[0],text:result[1]};
+  if(!document.getElementById("settingsPopup")?.classList.contains("hidden"))renderUsageMeters(googleMonitor);
+}
 let jntLocalSync = {state:"", at:0};
 function noteJntLocal(state) {
   jntLocalSync = {state, at:Date.now()};
@@ -13268,8 +13325,8 @@ function jntAvailability(data) {
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
   if (local === "unconfirmed") return [false, "Cần đối soát J&T"];
   if (local === "ok" || local === "created") return [true,"Qua EXE"];
-  if (local === "write") return [false,"Chưa ghi được Sheet"];
-  if (local === "partial") return [null,"Đồng bộ một phần"];
+  if (local === "partial") return [true,"Tra được một phần"];
+  if (local === "lookup") return [true,"Đã tra vận đơn"];
   if (local === "ready" || local === "idle") return [true,"Phiên EXE hợp lệ"];
   if (data.jntOrderDown) return [false,"Cần đối soát J&T"];
   if (data.daily || data.googleRate) {
@@ -13333,12 +13390,12 @@ function showGoogleHealth() {
   bar.style.width=ok?"100%":"0%";
   bar.parentElement.hidden=up==null;
   bar.parentElement.className="gemini-quota-bar-track"+(failed?" is-empty":"");
-  const alert=panel.querySelector(".google-outbound-note");
-  if (alert) {
-    alert.textContent=data?.daily?tr("Google hết lượt gọi dịch vụ ngoài","Google outbound quota exhausted","Google 外部请求额度已用完"):
-      data?.googleRate?tr("Google tạm giới hạn gọi ra ngoài","Google outbound requests throttled","Google 外部请求暂时受限"):
-      googlePingError?tr("Chưa kiểm tra được Apps Script","Apps Script check unavailable","Apps Script 检查失败"):"";
-    alert.hidden=!alert.textContent;
+  const note=document.querySelector("#usageWrite .sheet-sync-note");
+  if(note) {
+    const recent=sheetSyncNote && Date.now()-sheetSyncNote.at<900000;
+    note.hidden=!recent;
+    note.textContent=recent ? "Ghi trạng thái J&T · "+sheetSyncNote.text : "";
+    note.style.color=recent && sheetSyncNote.level==="error" ? "#df4444" : "inherit";
   }
   const issues=["sales","read","write","trigger"].filter(k=>sh?.[k]?.at && data.at-sh[k].at<300000 && errors[sh[k].status]);
   badge.title=issues.map(k=>k+" · "+errors[sh[k].status]).join(" • ");
@@ -13369,6 +13426,29 @@ function renderUsageMeters(data) {
     bar.parentElement.hidden = up == null;
     bar.parentElement.className = "gemini-quota-bar-track" + (failed ? " is-empty" : "");
   }
+  const external=document.getElementById("usageExternal");
+  const blocked=Boolean(data?.daily || data?.googleRate);
+  const measured=data?.quotaAware && data.fetchVerified && data.limit>0 && Number.isFinite(data.google);
+  const pct=blocked ? 0 : measured ? Math.max(0,Math.min(100,100-data.google*100/data.limit)) : null;
+  availability("usageExternal",pct==null ? null : pct>0,blocked ? (data.daily?"Hết hạn mức":"Tạm giới hạn") : measured ? "Ước tính" : "Chưa xác minh");
+  if (pct!=null && !blocked) {
+    external.querySelector(".gemini-quota-bar-fill").style.width=pct+"%";
+    external.querySelector(".gemini-quota-text").textContent="≈ "+(pct>0 && pct<0.1?"<0,1":pct.toLocaleString("vi-VN",{maximumFractionDigits:1}))+"% khả dụng";
+  }
+  external.title="Áp dụng cho các yêu cầu từ Apps Script đến dịch vụ bên ngoài.";
+  function timed(id,up,label,at) {
+    availability(id,up,label);
+    const box=document.getElementById(id);
+    const time=box.querySelector(".gemini-quota-reset");
+    time.hidden=!at || up==null;
+    time.textContent=at ? new Date(at).toLocaleTimeString("vi-VN",{hour12:false}):"";
+    if(up==null) {
+      box.querySelector(".usage-status").hidden=true;
+      box.querySelector(".gemini-quota-text").textContent=label;
+    }
+  }
+  timed("usageWrite",...sheetWriteAvailability(data));
+  timed("usageCloudflare",...workerAvailability(),workerHealth.at);
   availability("usageJnt", ...jntAvailability(data));
   showGoogleHealth();
   availability("usageFacebook", ...spendWorkerStatus());
@@ -13379,6 +13459,7 @@ async function refreshUsageMeters() {
   if (!panel || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
   usageLoading = true;
+  checkWorkerConnection().catch(()=>{});
   if (typeof window.refresh_jnt_settings_status === "function") window.refresh_jnt_settings_status().catch(()=>{});
   const pingStart = Date.now();
   const ctrl = new AbortController();
@@ -14057,7 +14138,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.973";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.975";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15372,7 +15453,7 @@ window.addEventListener("DOMContentLoaded", async () => {
           const d = await r.json().catch(() => null);
           loggedIn = Boolean(d && d.ok && d.valid);
           if (!loggedIn) noteJntLocal(!d || d.networkError ? "network" : "login");
-          else if(!["unconfirmed","partial","write","created","ok"].includes(jntLocalSync.state) || Date.now()-jntLocalSync.at>=240000) noteJntLocal("ready");
+          else if(!["unconfirmed","partial","lookup","created","ok"].includes(jntLocalSync.state) || Date.now()-jntLocalSync.at>=240000) noteJntLocal("ready");
         }
         if (!r.ok) noteJntLocal("network");
       } catch (e) { noteJntLocal("network"); }
@@ -27177,7 +27258,7 @@ async function has_passive_jnt_token(report = false) {
     if (r.ok) {
       const d = await r.json().catch(() => null);
       if (d && d.ok && d.valid) {
-        if(report && (!["unconfirmed","partial","write","created","ok"].includes(jntLocalSync.state) || Date.now()-jntLocalSync.at>=240000)) noteJntLocal("ready");
+        if(report && (!["unconfirmed","partial","lookup","created","ok"].includes(jntLocalSync.state) || Date.now()-jntLocalSync.at>=240000)) noteJntLocal("ready");
         return true;
       }
       if (d && !d.networkError) { if (report) noteJntLocal("login"); return false; }
@@ -28873,6 +28954,7 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
     };
     if (changedItems.length === 0) { finishLocal(); return; }
 
+    noteJntLocal(confirmed.size === mvds.length ? "lookup" : "partial");
     const sr = await fetch(syncUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -28880,8 +28962,10 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
       redirect: "follow", signal: globalThis.AbortSignal?.timeout?.(45000),
     }).catch(() => null);
     const sd = sr && sr.ok ? await sr.json().catch(() => null) : null;
-    if (!sd?.ok || Number(sd.matchedMvds || 0) < changedItems.length) { noteJntLocal("write"); return; }
-    finishLocal();
+    const outcome = classifyJntWrite(sd,new Set(changedItems.map(x=>String(x.mvd).trim().toUpperCase())).size);
+    noteSheetSync(outcome);
+    if (!sd?.ok) return;
+    if (outcome[0]==="ok") finishLocal();
     if (Number(sd.updatedRows || 0) > 0 && typeof tai_du_lieu_google_sheets === "function") {
       tai_du_lieu_google_sheets(true, "", "", false, false)
         .then((okRe) => {
