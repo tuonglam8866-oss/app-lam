@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.976";
+const APP_FRONTEND_VERSION = "8.6.977";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -669,6 +669,14 @@ function extract_confirmed_pancake_orders(conv, msgs, pageCfg, msgJson = null) {
 
 const PANCAKE_CACHE_TTL_MS = 600000; // Cache Pancake 10 phút và chỉ tải khi bấm Lỗi vào đơn / Đơn trùng MKT
 
+let pancakeHealth = { at: 0, state: "", msg: "" };
+function notePancakeHealth(state, msg) {
+  pancakeHealth = { at: Date.now(), state, msg: String(msg || "") };
+  if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) {
+    renderUsageMeters(googleMonitor);
+  }
+}
+
 async function tai_du_lieu_pancake(force = false) {
   const now = Date.now();
   if (!force && data_pancake_orders.length > 0 && now - pancake_last_fetch_ms < PANCAKE_CACHE_TTL_MS) {
@@ -695,6 +703,7 @@ async function tai_du_lieu_pancake(force = false) {
 
     await ensure_pancake_pages_cfg();
     if (!PANCAKE_PAGES || PANCAKE_PAGES.length === 0) {
+      notePancakeHealth("empty", "Thiếu cấu hình Page");
       return data_pancake_orders;
     }
 
@@ -766,6 +775,7 @@ async function tai_du_lieu_pancake(force = false) {
 
     data_pancake_orders = allOrders;
     pancake_last_fetch_ms = Date.now();
+    notePancakeHealth("ok", allOrders.length ? `Đã tải ${allOrders.length} đơn` : "Kết nối OK (0 đơn mới)");
     try {
       const odModal = document.getElementById("orderDetailModal");
       if (odModal && !odModal.classList.contains("hidden") && current_od_mode === "all_table") {
@@ -777,6 +787,9 @@ async function tai_du_lieu_pancake(force = false) {
 
   try {
     return await pancake_fetch_promise;
+  } catch (e) {
+    notePancakeHealth("error", "Lỗi tải Pancake");
+    throw e;
   } finally {
     pancake_fetch_promise = null;
   }
@@ -3160,13 +3173,33 @@ function recordWorkerHealth(seq,state) {
   workerHealth={at:Date.now(),state};
   if (document.getElementById("settingsPopup")?.classList.contains("hidden")===false) renderUsageMeters(googleMonitor);
 }
-async function checkWorkerConnection() {
-  if (Date.now()-workerHealth.at<55000 || (workerHealth.state==="access" && Date.now()-workerHealth.at<900000)) return;
+async function checkWorkerConnection(force = false) {
+  if (!force && (Date.now()-workerHealth.at<55000 || (workerHealth.state==="access" && Date.now()-workerHealth.at<900000))) return;
   const seq=workerSeq;
   try {
     const r=await fetch(SPEND_ENDPOINT,{method:"OPTIONS",redirect:"error",cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(9000)});
     recordWorkerHealth(seq,r.status===204?"online":r.status===429?"rate":"failed");
   } catch {recordWorkerHealth(seq,"failed");}
+}
+let pushWorkerHealth = { at: 0, state: "" }, pushWorkerSeq = 0;
+async function checkPushWorkerConnection(force = false) {
+  if (!force && Date.now() - pushWorkerHealth.at < 55000) return;
+  const base = typeof get_saved_push_worker_url === "function" ? String(get_saved_push_worker_url() || "").trim() : DEFAULT_PUSH_WORKER_URL;
+  if (!base) {
+    pushWorkerHealth = { at: Date.now(), state: "missing" };
+    return;
+  }
+  const seq = ++pushWorkerSeq;
+  try {
+    const probeUrl = base.replace(/\/+$/, "") + "/jnt-webhook";
+    const r = await fetch(probeUrl, { method: "GET", cache: "no-store", signal: globalThis.AbortSignal?.timeout?.(8000) });
+    if (seq !== pushWorkerSeq) return;
+    pushWorkerHealth = { at: Date.now(), state: r.ok ? "online" : "failed" };
+  } catch {
+    if (seq !== pushWorkerSeq) return;
+    pushWorkerHealth = { at: Date.now(), state: "failed" };
+  }
+  if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) renderUsageMeters(googleMonitor);
 }
 function workerAvailability() {
   const {at,state}=workerHealth;
@@ -13406,11 +13439,113 @@ function usageLabel(vi, en, zh) {
   return current_lang === "en" ? en : current_lang === "zh" ? zh : vi;
 }
 
+function triggerAvailability(data) {
+  const tr = data?.sheets?.trigger;
+  if (!tr?.at || !tr.status || tr.status === "unknown") return [null, "Chưa chạy gần đây", 0];
+  const age = Math.max(Date.now(), data.at || 0) - tr.at;
+  if (age > 1800000) return [null, "Lần chạy đã cũ", tr.at];
+  if (tr.status === "ok") return [true, "Đang chạy nền", tr.at];
+  const labels = { quota: "Giới hạn lượt gọi", access: "Kiểm tra quyền", timeout: "Quá thời gian", error: "Lỗi chạy nền" };
+  return [false, labels[tr.status] || "Lỗi chạy nền", tr.at];
+}
+function jntOrderAvailability(data) {
+  data = data || {};
+  const recentLocal = Date.now() - jntLocalSync.at < 900000 ? jntLocalSync.state : "";
+  if (recentLocal === "unconfirmed") return [false, "Cần đối soát đơn", jntLocalSync.at];
+  if (recentLocal === "created") return [true, "Lên đơn OK", jntLocalSync.at];
+  if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
+  if (data.daily || data.googleRate) return [false, data.daily ? "Google hết hạn mức" : "Google tạm giới hạn", data.at || 0];
+  if (data.hasJntOpenConfig === false) return [false, "Thiếu cấu hình Open API", data.at || 0];
+  if (data.hasJntOpenConfig === true && data.fetchVerified) return [true, "Sẵn sàng lên đơn", data.at || 0];
+  if (data.hasJntOpenConfig === true) return [null, "Đã cấu hình · Chờ xác minh", data.at || 0];
+  return [null, "Chưa xác minh", 0];
+}
+function vtpAvailability(data) {
+  const now = Date.now();
+  const checkedAt = Number(window._vtpLastCheckedAt || 0);
+  if (checkedAt && now - checkedAt < 900000) {
+    if (window._vtpLastLoggedIn === true) return [true, "Đã đăng nhập VTP", checkedAt];
+    if (data?.hasVtpToken === true) return [true, "Có token Cloud", data.at || checkedAt];
+    if (window._vtpLastLoggedIn === false) return [false, "Chưa đăng nhập VTP", checkedAt];
+  }
+  if (data?.hasVtpToken === true) return [true, "Có token Cloud", data.at || 0];
+  if (data?.hasVtpToken === false) return [false, "Thiếu token VTP", data.at || 0];
+  return [null, "Chưa xác minh", 0];
+}
+function pancakeAvailability() {
+  if (!pancakeHealth.at || Date.now() - pancakeHealth.at > 1800000) return [null, "Chưa tải gần đây", 0];
+  if (pancakeHealth.state === "ok") return [true, pancakeHealth.msg || "Kết nối OK", pancakeHealth.at];
+  return [false, pancakeHealth.msg || "Lỗi Pancake", pancakeHealth.at];
+}
+function pushAvailability(data) {
+  const ph = pushWorkerHealth;
+  const fresh = ph.at && Date.now() - ph.at < 900000;
+  if (fresh && ph.state === "failed") return [false, "Mất kết nối Worker", ph.at];
+  if (fresh && ph.state === "missing") return [false, "Chưa gắn Push Worker", ph.at];
+  if (data?.hasPushWorker === false) return [false, "Chưa gắn Push Worker", data.at || 0];
+  if (fresh && ph.state === "online") {
+    const cnt = Number(data?.pushSubCount);
+    const label = Number.isFinite(cnt) && data?.pushSubCount != null ? `Worker OK · ${cnt} máy` : "Worker hoạt động";
+    return [true, label, ph.at];
+  }
+  if (data?.hasPushWorker === true) return [null, "Chưa kiểm tra Worker", 0];
+  return [null, "Chưa xác minh", 0];
+}
+function acctOcrAvailability() {
+  const hasKey = typeof get_applam_gemini_api_key === "function" && Boolean(get_applam_gemini_api_key());
+  const hasBarcode = typeof globalThis.BarcodeDetector === "function";
+  if (!hasKey) {
+    return [false, hasBarcode ? "Thiếu Gemini Key (chỉ barcode)" : "Thiếu Gemini Key", 0, 0];
+  }
+  const qInfo = typeof get_gemini_quota_summary === "function" ? get_gemini_quota_summary() : { pct: 100, exhausted: false };
+  if (qInfo.exhausted) return [false, "Hết lượt Gemini", qInfo.lastCheckedAt || 0, 0];
+  if (qInfo.lastLiveStatus === "error") return [false, "Lỗi Gemini Key", qInfo.lastCheckedAt || 0, 0];
+  const pct = Math.max(0, Math.min(100, Number(qInfo.pct ?? 100)));
+  return [pct > 0, hasBarcode ? "AI + Barcode sẵn sàng" : "AI OCR sẵn sàng", qInfo.lastCheckedAt || 0, pct];
+}
+function updateUsageOverallSummary(states) {
+  const card = document.getElementById("usageOverallSummary");
+  if (!card) return;
+  const okCount = states.filter((s) => s === "ok").length;
+  const errCount = states.filter((s) => s === "err").length;
+  const warnCount = states.filter((s) => s === "warn").length;
+  const total = states.length;
+  const dot = document.getElementById("usageSummaryDot");
+  const title = document.getElementById("usageSummaryText");
+  const sub = document.getElementById("usageSummarySub");
+  const pOk = document.getElementById("usageSumOk");
+  const pErr = document.getElementById("usageSumErr");
+  const pWarn = document.getElementById("usageSumWarn");
+  if (pOk) pOk.textContent = `${okCount} OK`;
+  if (pErr) pErr.textContent = `${errCount} lỗi`;
+  if (pWarn) pWarn.textContent = `${warnCount} chờ`;
+  const allOk = total > 0 && errCount === 0 && warnCount === 0;
+  const hasErr = errCount > 0;
+  card.classList.toggle("is-all-ok", allOk);
+  card.classList.toggle("is-has-err", hasErr);
+  if (dot) {
+    dot.classList.toggle("is-ok", !hasErr && okCount > 0 && warnCount === 0);
+    dot.classList.toggle("is-err", hasErr);
+  }
+  if (title) {
+    if (hasErr) title.textContent = `Cảnh báo: ${errCount}/${total} tính năng đang lỗi hoặc hết hạn mức`;
+    else if (allOk) title.textContent = `Tất cả ${total}/${total} tính năng đang hoạt động bình thường`;
+    else title.textContent = `${okCount}/${total} tính năng bình thường · ${warnCount} chưa có tín hiệu gần đây`;
+  }
+  if (sub) {
+    const gsVerTxt = googleMonitor?.gsVer ? ` • Apps Script v${googleMonitor.gsVer}` : "";
+    const pingTxt = googlePing > 0 ? ` • Phản hồi ${googlePing}ms` : "";
+    sub.textContent = `100% = bình thường · 1–99% = còn hạn mức · 0% = đang lỗi${gsVerTxt}${pingTxt}`;
+  }
+}
+
 function renderUsageMeters(data) {
   const tr = usageLabel;
   googleMonitor = data;
+  const statuses = [];
   function availability(id, up, message) {
     const box = document.getElementById(id);
+    if (!box) return;
     const badge = box.querySelector(".usage-status");
     const info = box.querySelector(".gemini-quota-text");
     const bar = box.querySelector(".gemini-quota-bar-fill");
@@ -13432,14 +13567,20 @@ function renderUsageMeters(data) {
   const measured=data?.quotaAware && data.fetchVerified && data.limit>0 && Number.isFinite(data.google);
   const pct=blocked ? 0 : measured ? Math.max(0,Math.min(100,100-data.google*100/data.limit)) : null;
   availability("usageExternal",pct==null ? null : pct>0,blocked ? (data.daily?"Hết hạn mức":"Tạm giới hạn") : measured ? "Ước tính" : "Chưa xác minh");
-  if (pct!=null && !blocked) {
-    external.querySelector(".gemini-quota-bar-fill").style.width=pct+"%";
-    external.querySelector(".gemini-quota-text").textContent="≈ "+(pct>0 && pct<0.1?"<0,1":pct.toLocaleString("vi-VN",{maximumFractionDigits:1}))+"% khả dụng";
+  if (pct!=null && !blocked && external) {
+    const barFill = external.querySelector(".gemini-quota-bar-fill");
+    barFill.style.width=pct+"%";
+    barFill.classList.toggle("is-low", pct > 0 && pct < 50);
+    const infoEl = external.querySelector(".gemini-quota-text");
+    infoEl.textContent="≈ "+(pct>0 && pct<0.1?"<0,1":pct.toLocaleString("vi-VN",{maximumFractionDigits:1}))+"% khả dụng";
+    infoEl.classList.toggle("is-low", pct > 0 && pct < 50);
   }
-  external.title="Áp dụng cho các yêu cầu từ Apps Script đến dịch vụ bên ngoài.";
+  if (external) external.title="Áp dụng cho các yêu cầu từ Apps Script đến dịch vụ bên ngoài.";
+  statuses.push(blocked ? "err" : pct == null ? "warn" : pct > 0 ? "ok" : "err");
   function timed(id,up,label,at) {
     availability(id,up,label);
     const box=document.getElementById(id);
+    if (!box) return up === true ? "ok" : up === false ? "err" : "warn";
     const time=box.querySelector(".gemini-quota-reset");
     time.hidden=!at || up==null;
     time.textContent=at ? new Date(at).toLocaleTimeString("vi-VN",{hour12:false}):"";
@@ -13447,21 +13588,76 @@ function renderUsageMeters(data) {
       box.querySelector(".usage-status").hidden=true;
       box.querySelector(".gemini-quota-text").textContent=label;
     }
+    return up === true ? "ok" : up === false ? "err" : "warn";
   }
-  timed("usageWrite",...sheetWriteAvailability(data));
-  timed("usageCloudflare",...workerAvailability(),workerHealth.at);
-  availability("usageJnt", ...jntAvailability(data));
+  const [salesUp] = salesAvailability(data);
+  statuses.push(salesUp === true ? "ok" : salesUp === false ? "err" : "warn");
+  statuses.push(timed("usageWrite",...sheetWriteAvailability(data)));
+  statuses.push(timed("usageTrigger",...triggerAvailability(data)));
+  statuses.push(timed("usageCloudflare",...workerAvailability(),workerHealth.at));
+  const spendSt = spendWorkerStatus();
+  availability("usageFacebook", ...spendSt);
+  statuses.push(spendSt[0] === true ? "ok" : spendSt[0] === false ? "err" : "warn");
+  statuses.push(timed("usageJntOrder",...jntOrderAvailability(data)));
+  const jntSt = jntAvailability(data);
+  availability("usageJnt", ...jntSt);
+  statuses.push(jntSt[0] === true ? "ok" : jntSt[0] === false ? "err" : "warn");
+  statuses.push(timed("usageVtp",...vtpAvailability(data)));
+  statuses.push(timed("usagePancake",...pancakeAvailability()));
+  statuses.push(timed("usagePush",...pushAvailability(data)));
+  const [ocrUp, ocrLabel, ocrAt, ocrPct] = acctOcrAvailability();
+  statuses.push(timed("usageAcctOcr", ocrUp, ocrLabel, ocrAt));
+  if (ocrUp === true && Number.isFinite(ocrPct) && ocrPct < 100) {
+    const ocrBox = document.getElementById("usageAcctOcr");
+    if (ocrBox) {
+      const f = ocrBox.querySelector(".gemini-quota-bar-fill");
+      const tEl = ocrBox.querySelector(".gemini-quota-text");
+      if (f) {
+        f.style.width = `${ocrPct}%`;
+        f.classList.toggle("is-low", ocrPct > 0 && ocrPct < 50);
+      }
+      if (tEl) {
+        tEl.textContent = `${ocrPct}% khả dụng`;
+        tEl.classList.toggle("is-low", ocrPct > 0 && ocrPct < 50);
+      }
+      ocrBox.querySelector(".gemini-quota-bar-track")?.classList.toggle("is-warn", ocrPct > 0 && ocrPct < 50);
+    }
+  }
+  // Gemini AI card status
+  const gKey = typeof get_applam_gemini_api_key === "function" ? get_applam_gemini_api_key() : "";
+  const gInfo = typeof get_gemini_quota_summary === "function" ? get_gemini_quota_summary() : { pct: 0, exhausted: false };
+  const gErr = !gKey || gInfo.exhausted || gInfo.lastLiveStatus === "error" || gInfo.pct === 0;
+  statuses.push(gErr ? "err" : "ok");
+  // Vietmap API card status
+  const vmSt = typeof _vietmap_quota_state !== "undefined" ? (_vietmap_quota_state || {}) : {};
+  if (!vmSt.synced && !vmSt.hasKey) statuses.push("warn");
+  else {
+    const vmReset = typeof get_vietmap_reset_countdown_info === "function" ? get_vietmap_reset_countdown_info() : { vnDay: "" };
+    const vmSame = !vmSt.vnDay || vmSt.vnDay === vmReset.vnDay;
+    const vmEx = Boolean(vmSame && vmSt.exhaustedVnDay && vmSt.exhaustedVnDay === vmReset.vnDay);
+    statuses.push(!vmSt.hasKey || vmEx ? "err" : "ok");
+  }
   showGoogleHealth();
-  availability("usageFacebook", ...spendWorkerStatus());
+  updateUsageOverallSummary(statuses);
 }
 
-async function refreshUsageMeters() {
+async function refreshUsageMeters(force = false) {
+  const isForced = force === true;
   const panel = document.getElementById("settingsPopup");
   if (!panel || !panel.classList.contains("is-usage-view") || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
   usageLoading = true;
-  checkWorkerConnection().catch(()=>{});
+  const refreshBtn = document.getElementById("btnRefreshUsageNow");
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "Đang kiểm tra…";
+  }
+  checkWorkerConnection(isForced).catch(()=>{});
+  checkPushWorkerConnection(isForced).catch(()=>{});
   if (typeof window.refresh_jnt_settings_status === "function") window.refresh_jnt_settings_status().catch(()=>{});
+  if (typeof window.refresh_vtp_settings_status === "function") window.refresh_vtp_settings_status().catch(()=>{});
+  if (typeof sync_gemini_quota_with_cloud === "function") sync_gemini_quota_with_cloud().catch(()=>{});
+  if (typeof sync_vietmap_quota_with_cloud === "function") sync_vietmap_quota_with_cloud().catch(()=>{});
   const pingStart = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
@@ -13481,11 +13677,19 @@ async function refreshUsageMeters() {
   } finally {
     clearTimeout(timer);
     usageLoading = false;
+    if (refreshBtn) {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = "↻ Kiểm tra lại";
+    }
     if (!panel.classList.contains("hidden") && panel.classList.contains("is-usage-view") && !document.hidden) {
-      usageTimer = setTimeout(refreshUsageMeters, 60000);
+      usageTimer = setTimeout(() => refreshUsageMeters(false), 60000);
     }
   }
 }
+
+document.getElementById("btnRefreshUsageNow")?.addEventListener("click", () => {
+  refreshUsageMeters(true);
+});
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clearTimeout(usageTimer);
@@ -14140,7 +14344,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.976";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.977";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15397,6 +15601,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (btnLogout) {
       btnLogout.classList.toggle("hidden", !loggedIn);
     }
+    window._vtpLastLoggedIn = loggedIn;
+    window._vtpLastCheckedAt = Date.now();
+    if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) renderUsageMeters(googleMonitor);
     return loggedIn;
   }
   window.refresh_vtp_settings_status = refresh_vtp_settings_status;
@@ -21437,6 +21644,10 @@ function update_gemini_key_settings_ui() {
       qText.textContent = `${pctShow}% hạn mức khả dụng • Đã dùng: ${qInfo.displayUsed} lượt ${scopeLabel}`;
     }
   }
+  const _spG = document.getElementById("settingsPopup");
+  if (_spG && !_spG.classList.contains("hidden") && _spG.classList.contains("is-usage-view") && typeof renderUsageMeters === "function") {
+    try { renderUsageMeters(googleMonitor); } catch (_) {}
+  }
 }
 
 // ==============================================================
@@ -21504,6 +21715,10 @@ function update_vietmap_quota_settings_ui() {
     } else {
       qText.textContent = `${pct}% hạn mức khả dụng • Đã dùng: ${used} lượt cả team`;
     }
+  }
+  const _spV = document.getElementById("settingsPopup");
+  if (_spV && !_spV.classList.contains("hidden") && _spV.classList.contains("is-usage-view") && typeof renderUsageMeters === "function") {
+    try { renderUsageMeters(googleMonitor); } catch (_) {}
   }
 }
 

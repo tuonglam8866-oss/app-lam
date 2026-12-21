@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.976" />
+  <link rel="stylesheet" href="styles.css?v=8.6.977" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -494,7 +494,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.976</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.977</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -504,6 +504,24 @@
       </div>
     </div>
     <div class="settings-meters" id="settingsUsagePage" hidden>
+      <div id="usageOverallSummary" class="settings-section settings-card-block usage-summary-card" role="status" aria-live="polite">
+        <div class="usage-summary-left">
+          <div class="usage-summary-title-row">
+            <span class="usage-summary-dot" id="usageSummaryDot" aria-hidden="true"></span>
+            <strong class="usage-summary-title" id="usageSummaryText">Đang kiểm tra sức khỏe hệ thống…</strong>
+          </div>
+          <div class="usage-summary-sub" id="usageSummarySub">Quy ước: 100% = bình thường · 1–99% = còn hạn mức · 0% = đang lỗi</div>
+        </div>
+        <div class="usage-summary-right">
+          <div class="usage-summary-pills" aria-hidden="true">
+            <span class="usage-sum-pill is-ok" id="usageSumOk">0 OK</span>
+            <span class="usage-sum-pill is-err" id="usageSumErr">0 lỗi</span>
+            <span class="usage-sum-pill is-warn" id="usageSumWarn">0 chờ</span>
+          </div>
+          <button type="button" id="btnRefreshUsageNow" class="rounded-btn btn-default usage-refresh-btn" title="Kiểm tra lại toàn bộ tính năng">↻ Kiểm tra lại</button>
+        </div>
+      </div>
+
       <section id="usageGoogle" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Google">
         <div class="settings-jnt-head">
           <strong class="settings-label">Google Sheets · Doanh số</strong>
@@ -531,46 +549,7 @@
           <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
           <div class="sheet-sync-note" aria-live="polite" style="font-size:12px;margin-top:5px;color:inherit;opacity:.85" hidden></div>
         </div>
-      <!-- Hàng 4 (Full 2 cột): Gemini AI Key (Đồng bộ Cloud) -->
       </section>
-      <section class="settings-section settings-card-block settings-footer-span" aria-label="Gemini AI">
-      <div>
-        <div class="settings-jnt-head">
-          <label class="settings-label" for="geminiApiKeyInput">Gemini AI</label>
-          <span class="jnt-status-badge" id="geminiKeyStatusBadge">Chưa có key</span>
-        </div>
-        <div class="settings-push-worker-row">
-          <input type="password" id="geminiApiKeyInput" class="od-search-input settings-push-worker-input" placeholder="Dán Gemini API Key (lưu bảo mật trên máy &amp; Cloud)" autocomplete="off" />
-          <button type="button" id="btnSaveGeminiKey" class="rounded-btn btn-default settings-push-save-btn">Lưu</button>
-        </div>
-        <div class="settings-gemini-quota-wrap" id="geminiQuotaRow">
-          <div class="gemini-quota-top">
-            <span class="gemini-quota-text" id="geminiQuotaText">100% hạn mức khả dụng • Đã dùng: 0 lượt</span>
-            <span class="gemini-quota-reset" id="geminiQuotaResetText">Reset sau --g --p</span>
-          </div>
-          <div class="gemini-quota-bar-track" aria-hidden="true">
-            <div class="gemini-quota-bar-fill" id="geminiQuotaBarFill" style="width: 100%;"></div>
-          </div>
-        </div>
-      </div>
-      </section>
-
-      <!-- Hàng 4b (Full 2 cột): Vietmap API (Có sẵn trên Cloud cho toàn team) -->
-      <div class="settings-section settings-card-block settings-footer-span">
-        <div class="settings-jnt-head">
-          <label class="settings-label">Vietmap API</label>
-          <span class="jnt-status-badge" id="vietmapKeyStatusBadge">○ Chưa kích hoạt</span>
-        </div>
-        <div class="settings-gemini-quota-wrap" id="vietmapQuotaRow">
-          <div class="gemini-quota-top">
-            <span class="gemini-quota-text" id="vietmapQuotaText">100% hạn mức khả dụng • Đã dùng: 0 lượt cả team</span>
-            <span class="gemini-quota-reset" id="vietmapQuotaResetText">Reset sau --g --p</span>
-          </div>
-          <div class="gemini-quota-bar-track" aria-hidden="true">
-            <div class="gemini-quota-bar-fill" id="vietmapQuotaBarFill" style="width: 100%;"></div>
-          </div>
-        </div>
-      </div>
 
       <section id="usageExternal" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Google Apps Script">
         <div class="settings-jnt-head">
@@ -578,6 +557,20 @@
           <span class="jnt-status-badge usage-status">…</span>
         </div>
         <div class="settings-gemini-quota-wrap">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="usageTrigger" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Trigger tự động">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Trigger tự động (Báo đơn &amp; J&amp;T)</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" title="Trạng thái lần chạy nền tự động gần nhất trên Apps Script">
           <div class="gemini-quota-top" aria-live="polite">
             <span class="gemini-quota-text">…</span>
             <span class="gemini-quota-reset"></span>
@@ -614,9 +607,23 @@
         </div>
       </section>
 
+      <section id="usageJntOrder" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="J&amp;T Lên đơn">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">J&amp;T · Lên đơn (Open API)</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" title="Trạng thái cấu hình và khả năng đẩy đơn lên J&amp;T Open API">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
       <section id="usageJnt" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="J&amp;T">
         <div class="settings-jnt-head">
-          <strong class="settings-label">J&amp;T · Kết nối</strong>
+          <strong class="settings-label">J&amp;T · Kết nối &amp; COD</strong>
           <span class="jnt-status-badge usage-status">…</span>
         </div>
         <div class="settings-gemini-quota-wrap">
@@ -627,6 +634,101 @@
           <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
         </div>
       </section>
+
+      <section id="usageVtp" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="VTP Cập nhật trạng thái">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">VTP · Cập nhật trạng thái</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" title="Trạng thái phiên đăng nhập/token Viettel Post để đồng bộ trạng thái đơn">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="usagePancake" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Pancake">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Pancake · Đối chiếu MKT/Sale</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" title="Trạng thái tải hội thoại Pancake (dùng cho Lỗi vào đơn &amp; Đơn trùng MKT)">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="usagePush" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Thông báo đơn mới">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Thông báo đơn mới (Web Push)</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" title="Kết nối tới Cloudflare Push Worker gửi thông báo đơn mới">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <section id="usageAcctOcr" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Kế toán Đọc MVĐ từ ảnh">
+        <div class="settings-jnt-head">
+          <strong class="settings-label">Kế toán · Đọc MVĐ từ ảnh</strong>
+          <span class="jnt-status-badge usage-status">…</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" title="Sẵn sàng nhận diện mã vận đơn từ ảnh (phụ thuộc Gemini AI Key &amp; hạn mức)">
+          <div class="gemini-quota-top" aria-live="polite">
+            <span class="gemini-quota-text">…</span>
+            <span class="gemini-quota-reset"></span>
+          </div>
+          <div class="gemini-quota-bar-track" hidden aria-hidden="true"><div class="gemini-quota-bar-fill" style="width:0%"></div></div>
+        </div>
+      </section>
+
+      <!-- Hàng cuối: Gemini AI Key & Vietmap API (Đồng bộ Cloud) -->
+      <section class="settings-section settings-card-block settings-footer-span" aria-label="Gemini AI">
+      <div>
+        <div class="settings-jnt-head">
+          <label class="settings-label" for="geminiApiKeyInput">Gemini AI</label>
+          <span class="jnt-status-badge" id="geminiKeyStatusBadge">Chưa có key</span>
+        </div>
+        <div class="settings-push-worker-row">
+          <input type="password" id="geminiApiKeyInput" class="od-search-input settings-push-worker-input" placeholder="Dán Gemini API Key (lưu bảo mật trên máy &amp; Cloud)" autocomplete="off" />
+          <button type="button" id="btnSaveGeminiKey" class="rounded-btn btn-default settings-push-save-btn">Lưu</button>
+        </div>
+        <div class="settings-gemini-quota-wrap" id="geminiQuotaRow">
+          <div class="gemini-quota-top">
+            <span class="gemini-quota-text" id="geminiQuotaText">100% hạn mức khả dụng • Đã dùng: 0 lượt</span>
+            <span class="gemini-quota-reset" id="geminiQuotaResetText">Reset sau --g --p</span>
+          </div>
+          <div class="gemini-quota-bar-track" aria-hidden="true">
+            <div class="gemini-quota-bar-fill" id="geminiQuotaBarFill" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+      </section>
+
+      <div class="settings-section settings-card-block settings-footer-span">
+        <div class="settings-jnt-head">
+          <label class="settings-label">Vietmap API</label>
+          <span class="jnt-status-badge" id="vietmapKeyStatusBadge">○ Chưa kích hoạt</span>
+        </div>
+        <div class="settings-gemini-quota-wrap" id="vietmapQuotaRow">
+          <div class="gemini-quota-top">
+            <span class="gemini-quota-text" id="vietmapQuotaText">100% hạn mức khả dụng • Đã dùng: 0 lượt cả team</span>
+            <span class="gemini-quota-reset" id="vietmapQuotaResetText">Reset sau --g --p</span>
+          </div>
+          <div class="gemini-quota-bar-track" aria-hidden="true">
+            <div class="gemini-quota-bar-fill" id="vietmapQuotaBarFill" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
     </div>
     </div>
   </div>
@@ -1691,7 +1793,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.976</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.977</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1904,6 +2006,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.976" defer></script>
+  <script src="app.js?v=8.6.977" defer></script>
 </body>
 </html>
