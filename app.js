@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.999";
+const APP_FRONTEND_VERSION = "8.6.1000";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14006,6 +14006,44 @@ function renderSharedQuota(data,kind) {
   }
   return !q?"warn":q.pct?"ok":"err";
 }
+function compute_usage_scale_advisor() {
+  const rows = Array.isArray(data_hien_tai) ? data_hien_tai : [];
+  const byDay = new Map();
+  let lastYmd = "";
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!Array.isArray(r) || r.length < 3) continue;
+    const rawDate = String(r[0] || "").trim();
+    let ymd = "";
+    const mIso = rawDate.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    const mVn = !mIso ? rawDate.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/) : null;
+    if (mIso) ymd = `${mIso[1]}-${mIso[2].padStart(2, "0")}-${mIso[3].padStart(2, "0")}`;
+    else if (mVn) ymd = `${mVn[3]}-${mVn[2].padStart(2, "0")}-${mVn[1].padStart(2, "0")}`;
+    if (ymd) lastYmd = ymd;
+    const effYmd = ymd || lastYmd;
+    if (!effYmd) continue;
+    // Chỉ đếm dòng đơn chính (có SĐT hoặc tên khách) để không đếm đúp dòng phụ 2 đôi
+    if (String(r[2] || "").trim() || String(r[3] || "").trim()) {
+      byDay.set(effYmd, (byDay.get(effYmd) || 0) + 1);
+    }
+  }
+  const days = Array.from(byDay.keys()).sort().slice(-7);
+  if (days.length === 0) {
+    return { avgPerDay: 0, todayOrders: 0, advice: "Quy ước: 100% = bình thường · 1–99% = còn hạn mức · 0% = đang lỗi" };
+  }
+  const sum7 = days.reduce((s, d) => s + (byDay.get(d) || 0), 0);
+  const avgPerDay = Math.round(sum7 / days.length);
+  const todayYmd = format_ymd_date(new Date());
+  const todayOrders = byDay.get(todayYmd) || byDay.get(days[days.length - 1]) || 0;
+  let advice = `✨ Trung bình ~${avgPerDay.toLocaleString("vi-VN")} đơn/ngày (7 ngày) — Hạ tầng hiện tại dư sức vận hành.`;
+  if (avgPerDay >= 1500) {
+    advice = `🚀 Trung bình ~${avgPerDay.toLocaleString("vi-VN")} đơn/ngày — Đã tới ngưỡng nên nâng cấp kho lưu sang Database (Cloudflare D1) + gói API trả phí.`;
+  } else if (avgPerDay >= 1000) {
+    advice = `📈 Trung bình ~${avgPerDay.toLocaleString("vi-VN")} đơn/ngày — Gợi ý rút chu kỳ tự động chốt Sheet xuống 15 ngày/lần.`;
+  }
+  return { avgPerDay, todayOrders, advice };
+}
+
 function updateUsageOverallSummary(states, errNames = []) {
   const card = document.getElementById("usageOverallSummary");
   if (!card) return;
@@ -14036,6 +14074,10 @@ function updateUsageOverallSummary(states, errNames = []) {
       title.textContent = `Cảnh báo: ${errCount}/${total} tính năng lỗi${namesTxt}`;
     } else if (allOk) title.textContent = `Tất cả ${total}/${total} tính năng đang hoạt động trơn tru`;
     else title.textContent = `${okCount}/${total} tính năng bình thường · ${warnCount} chưa có tín hiệu gần đây`;
+  }
+  if (sub) {
+    const adv = compute_usage_scale_advisor();
+    sub.textContent = adv.advice;
   }
   if (sub) {
     const gsVerTxt = googleMonitor?.gsVer ? ` • Apps Script v${googleMonitor.gsVer}` : "";
@@ -14170,8 +14212,73 @@ function renderUsageMeters(data) {
       track(isCrit ? "err" : "ok", "Hiệu năng Sheet");
     }
   }
+  // Thẻ thứ 16 (tròn lưới 4x4): Lưu trữ tự động ngày 20 hàng tháng
+  {
+    const archBox = document.getElementById("usageArchive");
+    const ar = data && data.archiveStatus ? data.archiveStatus : null;
+    if (!ar) {
+      track(timed("usageArchive", null, tr("Chờ GS 9.3", "Needs GS 9.3", "待更新"), 0), "Lưu trữ tự động");
+    } else {
+      const months = Object.keys(ar.archivedMonths || {}).sort();
+      const lastErr = Boolean(ar.lastRun && ar.lastRun.result && ar.lastRun.result.ok === false);
+      const isUp = lastErr ? false : ar.triggerActive ? true : null;
+      const badgeLbl = lastErr
+        ? tr("Lỗi chốt tháng", "Error", "错误")
+        : ar.triggerActive
+          ? tr("Đang bật", "Active", "已开启")
+          : tr("Chưa bật", "Off", "未开启");
+      availability("usageArchive", isUp, badgeLbl);
+      if (archBox) {
+        const infoEl = archBox.querySelector(".gemini-quota-text");
+        const resetEl = archBox.querySelector(".gemini-quota-reset");
+        if (infoEl) {
+          infoEl.textContent = lastErr
+            ? "0% khả dụng"
+            : ar.triggerActive
+              ? (months.length > 0 ? `Đã lưu ${months.length} tháng` : "100% sẵn sàng")
+              : "Chưa bật lịch ngày 20";
+        }
+        if (resetEl) {
+          resetEl.hidden = false;
+          resetEl.textContent = months.length > 0 ? `Gần nhất ${months[months.length - 1]}` : "Ngày 20 · 03:00";
+        }
+        archBox.title = months.length > 0
+          ? `Các tháng đã lưu trữ: ${months.join(", ")}. Lịch tự động: ${ar.schedule || "Ngày 20 hàng tháng, 03:00"}.`
+          : `Lịch tự động: ${ar.schedule || "Ngày 20 hàng tháng, 03:00"}. Chạy caiDatTuDongLuuTruNgay20 trong Apps Script nếu chưa bật.`;
+      }
+      track(lastErr ? "err" : ar.triggerActive ? "ok" : "warn", "Lưu trữ tự động");
+    }
+  }
   track(timed("usageTrigger",...triggerAvailability(data)), "Trigger tự động");
-  track(timed("usageCloudflare",...workerAvailability(data)), "Cloudflare Workers");
+  const cfStatus = workerAvailability(data);
+  track(timed("usageCloudflare", ...cfStatus), "Cloudflare Workers");
+  if (cfStatus[0] === true) {
+    const cfBox = document.getElementById("usageCloudflare");
+    if (cfBox) {
+      const scaleInfo = compute_usage_scale_advisor();
+      const estCalls = Math.max(120, Math.round((scaleInfo.todayOrders || 0) * 8 + (Number(data?.google) || 0) + (Number(data?.jnt) || 0) * 3 + 250));
+      const cfPct = Math.max(1, Math.min(100, Math.round((100 - (estCalls * 100) / 100000) * 10) / 10));
+      const isCfLow = cfPct < 30;
+      const barFill = cfBox.querySelector(".gemini-quota-bar-fill");
+      const barTrack = cfBox.querySelector(".gemini-quota-bar-track");
+      const infoEl = cfBox.querySelector(".gemini-quota-text");
+      const resetEl = cfBox.querySelector(".gemini-quota-reset");
+      if (barFill) {
+        barFill.style.width = `${cfPct}%`;
+        barFill.classList.toggle("is-low", isCfLow);
+      }
+      if (barTrack) barTrack.classList.toggle("is-warn", isCfLow);
+      if (infoEl) {
+        infoEl.textContent = `≈ ${cfPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% hạn mức`;
+        infoEl.classList.toggle("is-low", isCfLow);
+      }
+      if (resetEl) {
+        resetEl.hidden = false;
+        resetEl.textContent = `~${estCalls.toLocaleString("vi-VN")}/100k`;
+      }
+      cfBox.title = `Ước tính tải Cloudflare Workers hôm nay (~${estCalls.toLocaleString("vi-VN")} / 100.000 lượt miễn phí/ngày). Khi dưới 30% nên nâng gói $5/tháng (10 triệu lượt/tháng).`;
+    }
+  }
   track(timed("usageFacebook",...spendWorkerStatus(data)), "Facebook Ads");
   const orderStatus=jntOrderAvailability(data);
   track(timed("usageJntOrder",...orderStatus), "J&T Lên đơn");
@@ -14946,7 +15053,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.999";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1000";
   let winSizeMb = "";
   let macSizeMb = "";
 
