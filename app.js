@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.971";
+const APP_FRONTEND_VERSION = "8.6.972";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3150,6 +3150,39 @@ async function tai_du_lieu_google_sheets(
 // ==============================================================
 // QUÉT CHI PHÍ FACEBOOK ADS (CÓ PHÂN TRANG & GIỚI HẠN 100 CHIẾN DỊCH)
 // ==============================================================
+// Spend is served by the APPLAM Worker. Never send the Apps Script key or Meta credentials.
+const SPEND_ENDPOINT = "https://applam-ads.nguyen27004.workers.dev/spend";
+let workerSpendState = { at:0, state:"" }, spendRequestSeq=0;
+function spendWorkerStatus() {
+  const {at,state}=workerSpendState;
+  if (!at || Date.now()-at>900000) return [null,"Chưa xác minh"];
+  if (state==="ok") return [true,"Cloudflare"];
+  if (state==="partial") return [null,"Chưa đủ tài khoản"];
+  return [false, ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Lỗi kết nối Worker"})[state] || "Không tải được Ads"];
+}
+async function fetchSpend(acts, range, signal, main=false, force=false) {
+  const key=get_apps_script_api_key();
+  const seq=main ? ++spendRequestSeq : 0;
+  let state="transport";
+  try {
+    if (!key) { state="access"; throw Error("access"); }
+    const auth=await compute_sha256("applam-spend-v1:"+key);
+    const response=await fetch(SPEND_ENDPOINT,{method:"POST",signal,redirect:"error",cache:"no-store",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},
+      body:JSON.stringify({acts,...JSON.parse(range),budgets:main,force})});
+    if(!response.ok){if(response.status===401)state="access"; throw Error("worker");}
+    const json=await response.json();
+    const failed=acts.filter(id=>{const r=json?.accounts?.[id];return !r?.fetched_at||r.stale||r.fb_error||!Array.isArray(r.data);});
+    state=!failed.length?"ok":failed.length<acts.length?"partial":json?.accounts?.[failed[0]]?.reason||"transport";
+    return json;
+  } finally {
+    if(main && seq===spendRequestSeq) {
+      workerSpendState={at:Date.now(),state};
+      if(document.getElementById("settingsPopup")?.classList.contains("hidden")===false)renderUsageMeters(googleMonitor);
+    }
+  }
+}
+
 async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
   const local_chi_tiet = {};
   const local_tong = {};
@@ -3249,29 +3282,15 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   };
 
-  // 1. Ưu tiên gọi gộp 1 request duy nhất (?fb_acts=...&fast_bud=1) để lấy ngay spend & tương tác, không bị chặn bởi query lồng budget/creative
+  // Cloudflare trả chi phí trước. Ngân sách chỉ tải bổ sung khi Google khả dụng.
   let batchSucceeded = false;
   let missingBudCids = null;
-  const batchUrl = build_apps_script_url(
-    `fb_acts=${encodeURIComponent(uniqueAccounts.join(","))}&time_range=${encodeURIComponent(time_range)}${force ? "&nocache=1" : ""}&fast_bud=1`
-  );
-  if (batchUrl) {
-    let batchRes = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 35000);
-      try {
-        const response = await fetch(batchUrl, { signal: controller.signal });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        batchRes = await response.json();
-        clearTimeout(timer);
-        break;
-      } catch (e) {
-        clearTimeout(timer);
-        batchRes = null;
-        if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
-      }
-    }
+  {
+    let batchRes=null;
+    const controller = new AbortController();
+    const timer = setTimeout(()=>controller.abort(),45000);
+    try { batchRes=await fetchSpend(uniqueAccounts,time_range,controller.signal,true,force); }
+    catch (_) {} finally { clearTimeout(timer); }
     if (batchRes && batchRes.accounts && typeof batchRes.accounts === "object") {
       batchSucceeded = true;
       window._lastFbGsVer = String(batchRes.gs_ver || "").trim();
@@ -3304,7 +3323,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
   if (batchSucceeded && (!uniqueAccounts.length || freshCount !== uniqueAccounts.length) && !fbErrors.length)
     fbErrors.push("Chưa tải đủ tài khoản Ads");
   // Không nhân số lượt gọi theo số tài khoản khi máy chủ đã quá tải.
-  if (!batchSucceeded) fbErrors.push("Không nhận được phản hồi chi phí từ Apps Script");
+  if (!batchSucceeded) fbErrors.push("Không nhận được chi phí từ Cloudflare");
 
   for (const item of rawFbSpends) {
     const {
@@ -3389,7 +3408,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   }
 
-  if (!fbErrors.length && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
+  if (!jntCloudPaused() && !fbErrors.length && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
     setTimeout(() => {
       fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, {
         fetched_at: spendTimestamp,
@@ -13245,11 +13264,13 @@ function jntAvailability(data) {
   const local = Date.now() - jntLocalSync.at < 240000 ? jntLocalSync.state : "";
   const recent = t => t > 0 && data.at >= t && data.at - t < 900000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
-  if (data.daily || data.googleRate) return [false, local === "ok" ? "Google chặn API · Đã quét qua máy" : local === "login" ? "Chờ Google · Đăng nhập J&T" : "Chờ Google"];
+  if (local === "unconfirmed") return [false, "Cần đối soát J&T"];
+  if (local === "ok" || local === "created") return [true,"Qua EXE"];
+  if (local === "ready" || local === "idle") return [null,"EXE đã đăng nhập"];
+  if (data.daily || data.googleRate) return [false, local === "login" ? "Đăng nhập J&T trên EXE" : "Kiểm tra phiên J&T"];
   if (data.jntOrderDown) return [false, "Chưa xác nhận tạo đơn"];
   if (local === "write") return [false, "Chưa ghi được Sheet"];
   if (local === "partial") return [null, "Đồng bộ một phần"];
-  if (local === "ok") return [true, "Đã đồng bộ qua máy"];
   if (fail) {
     const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",login:"Đăng nhập lại J&T",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
     return [false, labels[data.jntReason] || "Chờ đồng bộ lại"];
@@ -13296,7 +13317,7 @@ function showGoogleHealth() {
     !problem("read") && !problem("write") && (hitQuota("read") || hitQuota("write")) && tr("Sheets vừa chạm giới hạn","Recent Sheets limit","Sheets 刚达到限额"),
     googleGeminiIssue && tr("Kiểm tra Gemini","Check Gemini","检查 Gemini"),
     stale && tr("Doanh số chưa tải lại >15 phút","Sales not refreshed in 15 min","销售额超过15分钟未更新"),
-    data && !sh && tr("Cập nhật Apps Script 8.6.971","Update Apps Script 8.6.971","更新 Apps Script 8.6.971"),
+    data && !sh && tr("Cập nhật Apps Script 8.6.972","Update Apps Script 8.6.972","更新 Apps Script 8.6.972"),
     googlePing > 10000 && tr("Apps Script phản hồi chậm","Slow Apps Script","Apps Script 响应慢")
   ].filter(Boolean);
   const status = document.querySelector("#usageGoogle .usage-status");
@@ -13354,7 +13375,8 @@ function renderUsageMeters(data) {
   googleMonitor = data;
   const na = tr("Chưa có dữ liệu", "No data", "暂无数据");
   if (!data) {
-    for (const id of ["usageGoogle", "usageFacebook", "usageJnt"]) {
+    availability("usageFacebook", ...spendWorkerStatus());
+    for (const id of ["usageGoogle", "usageJnt"]) {
       const offline = googlePingError === "offline" && id !== "usageGoogle";
       paint(id, offline ? 100 : null, offline ? "Mất mạng" : na, tr("Kiểm tra Apps Script","Check Apps Script","检查 Apps Script"), offline);
     }
@@ -13385,12 +13407,7 @@ function renderUsageMeters(data) {
     info.textContent = "≈ " + info.textContent;
   }
   showGoogleHealth();
-  const throttled = data.fbUntil > data.at || data.fbRate || (data.metaAt && data.at - data.metaAt < 900000 && data.peak >= 100);
-  if (googleBlocked) availability("usageFacebook", false, tr("Chờ Google","Waiting for Google","等待 Google"));
-  else if (throttled) availability("usageFacebook", false, blocked);
-  else if (data.fbAds === "error") availability("usageFacebook", false, "Không tải được Ads");
-  else if (data.fbAds === "partial") availability("usageFacebook", null, "Chỉ tải được một phần");
-  else availability("usageFacebook", data.fbAds === "ok" ? true : null, "");
+  availability("usageFacebook", ...spendWorkerStatus());
 }
 
 async function refreshUsageMeters() {
@@ -14078,7 +14095,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.971";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.972";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15381,7 +15398,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
     const isDesktopLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
     let syncRes = null;
-    if (!window._jnt_logged_out_local && typeof sync_jnt_token_with_cloud === "function") {
+    if (!isDesktopLocal && !window._jnt_logged_out_local && typeof sync_jnt_token_with_cloud === "function") {
       syncRes = await sync_jnt_token_with_cloud(false).catch(() => null);
     }
     let loggedIn = false;
@@ -15393,6 +15410,7 @@ window.addEventListener("DOMContentLoaded", async () => {
           const d = await r.json().catch(() => null);
           loggedIn = Boolean(d && d.ok && d.valid);
           if (!loggedIn) noteJntLocal(!d || d.networkError ? "network" : "login");
+          else if(!jntLocalSync.at || jntLocalSync.state==="login" || Date.now()-jntLocalSync.at>240000) noteJntLocal("ready");
         }
         if (!r.ok) noteJntLocal("network");
       } catch (e) {}
@@ -16545,18 +16563,10 @@ async function refresh_exp_cp_spent_chips_for_range() {
 
   const reqSeq = ++_exp_cp_spent_req_seq;
   const tr = JSON.stringify({ since: st <= en ? st : en, until: st <= en ? en : st });
-  const url = build_apps_script_url(
-    `fb_acts=${encodeURIComponent(targetActs.join(","))}&time_range=${encodeURIComponent(tr)}`
-  );
-  if (!url) return;
-
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 25000);
-    const resp = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!resp.ok) return;
-    const json = await resp.json();
+    const timer = setTimeout(() => ctrl.abort(),45000);
+    const json = await fetchSpend(targetActs,tr,ctrl.signal).finally(()=>clearTimeout(timer));
     if (!json || !json.accounts || typeof json.accounts !== "object") return;
 
     const spent = new Map();
@@ -16943,19 +16953,13 @@ async function fetch_daily_cp_report_data(mktName, startYmd, endYmd, onProgress)
   const fetchOneDayFb = async (d) => {
     if (targetActs.length === 0) return;
     const tr = JSON.stringify({ since: d.ymd, until: d.ymd });
-    const url = build_apps_script_url(
-      `fb_acts=${encodeURIComponent(targetActs.join(","))}&time_range=${encodeURIComponent(tr)}`
-    );
-    if (!url) return;
     let json = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 30000);
       try {
-        const resp = await fetch(url, { signal: ctrl.signal });
+        json = await fetchSpend(targetActs,tr,ctrl.signal);
         clearTimeout(timer);
-        if (!resp.ok) throw new Error("HTTP " + resp.status);
-        json = await resp.json();
         break;
       } catch (err) {
         clearTimeout(timer);
@@ -24919,7 +24923,8 @@ const prep = _exp_ship_last_prepared;
       const failList = [];
 
       if (jtRows.length > 0) {
-        await push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList);
+        try { await push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList); }
+        catch { record_jt_fail_detail(failList,null,"J&T gián đoạn. Kiểm tra vận đơn trước khi gửi tiếp."); }
       }
 
       // Tự động ghi Mã vận đơn + Phí Ship lên Google Sheet (giữ nguyên tag)
@@ -24952,9 +24957,9 @@ const prep = _exp_ship_last_prepared;
         const fullFailReport =
           (Array.isArray(failList._detailLines) && failList._detailLines.length ? failList._detailLines : failList).join("\n");
         setStatus(
-          `❌ Không đẩy được đơn nào: ${previewFail}`,
+          `❌ Chưa xác nhận được vận đơn: ${previewFail}`,
           "error",
-          `Không đẩy được đơn nào (${failList.length} lỗi):\n${fullFailReport}`
+          `Chưa xác nhận được vận đơn (${failList.length} lỗi):\n${fullFailReport}`
         );
       }
     } catch (err) {
@@ -25081,7 +25086,7 @@ const prep = _exp_ship_last_prepared;
       endpoint: `/api/region/list?level=${encodeURIComponent(String(level))}&id=${encodeURIComponent(String(parentId))}&dataType=2`,
       method: "GET",
     });
-    const list = json && json.code === 1 && Array.isArray(json.data) ? json.data : [];
+    const list = json && Number(json.code) === 1 && Array.isArray(json.data) ? json.data : [];
     if (list.length > 0) _jnt_region_cache.set(key, list);
     return list;
   }
@@ -25121,7 +25126,7 @@ const prep = _exp_ship_last_prepared;
     if (!dHit) return null;
     const wards = await fetch_jnt_region_list(3, dHit.value);
     let wHit = match_jnt_region_item(wards, wardName, "ward");
-    if (!wHit && wards.length > 0) wHit = wards[0];
+    // Do not substitute an unrelated ward when lookup fails.
     if (!wHit) return null;
     return { prov: pHit, dist: dHit, ward: wHit };
   }
@@ -25279,6 +25284,7 @@ const prep = _exp_ship_last_prepared;
 
   function schedule_jnt_open_preview_fees(rows) {
     if (!Array.isArray(rows) || rows.length === 0) return;
+    if (jntDirectDesktop() || jntCloudPaused()) return;
     const seq = ++_jnt_open_preview_seq;
     (async () => {
       const ready = await check_jnt_open_api_ready();
@@ -25554,19 +25560,27 @@ async function refine_jnt_guess_wards(rows, btn) {
     return { handled: true };
   }
 
+  function jntDirectDesktop() {
+    return ["127.0.0.1","localhost"].includes(location.hostname) && /Windows/i.test(navigator.userAgent);
+  }
   async function push_jt_rows_batch(jtRows, btn, okList, createdMvdItems, failList) {
     if (!Array.isArray(jtRows) || jtRows.length === 0) return;
-    const openReady = await check_jnt_open_api_ready();
-    await refine_jnt_guess_wards(jtRows, btn);
-    if (openReady) {
-      const openRes = await push_jt_rows_via_open_api(jtRows, btn, okList, createdMvdItems, failList);
-      if (openRes && openRes.handled) return;
+    const direct=jntDirectDesktop();
+    const localReady=direct && await has_passive_jnt_token(true).catch(()=>false);
+    async function tryOpenBeforeSend() {
+      if (!jntCloudPaused() && await check_jnt_open_api_ready()) {
+        await refine_jnt_guess_wards(jtRows,btn);
+        const result=await push_jt_rows_via_open_api(jtRows,btn,okList,createdMvdItems,failList);
+        if(result?.handled)return true;
+      }
+      return false;
     }
-    const hasToken = await has_passive_jnt_token();
-    if (!hasToken) {
-      record_jt_fail_detail(failList, null, "J&T: Cần cập nhật Apps Script applam_v8.6.892.gs (Open API)");
+    if(!localReady) {
+      if(await tryOpenBeforeSend()) return;
+      record_jt_fail_detail(failList,null,"J&T chưa gửi đơn. Mở Cài đặt để đăng nhập J&T trên EXE.");
       return;
     }
+    await refine_jnt_guess_wards(jtRows,btn);
     if (btn) btn.textContent = "⏳ Đang lấy kho gửi J&T...";
     const mailData = await fetch_jnt_proxy_with_relogin(
       {
@@ -25577,9 +25591,14 @@ async function refine_jnt_guess_wards(rows, btn) {
       (msg) => {
         if (btn) btn.textContent = msg;
       }
-    );
+    ).catch(()=>null);
+    if (!mailData || Number(mailData.code)!==1) {
+      if(await tryOpenBeforeSend()) return;
+      record_jt_fail_detail(failList,null,"Không đọc được kho J&T. Chưa gửi đơn.");
+      return;
+    }
     const mailList =
-      mailData && mailData.code === 1 && mailData.data && Array.isArray(mailData.data.records)
+      mailData && Number(mailData.code) === 1 && mailData.data && Array.isArray(mailData.data.records)
         ? mailData.data.records
         : [];
     const sender = await resolve_jnt_sender_warehouse(mailList);
@@ -25656,7 +25675,7 @@ async function refine_jnt_guess_wards(rows, btn) {
         return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
       };
       const feeJson = await feeResp.json().catch(() => null);
-      const feeData = feeJson && feeJson.code === 1 && feeJson.data ? feeJson.data : null;
+      const feeData = feeJson && Number(feeJson.code) === 1 && feeJson.data ? feeJson.data : null;
       const jtFeeVal = feeData
         ? (parse_jnt_fee_num(feeData.taxAfterFee) ||
            parse_jnt_fee_num(feeData.totalFreight) ||
@@ -25776,14 +25795,15 @@ async function refine_jnt_guess_wards(rows, btn) {
         (msg) => {
           if (btn) btn.textContent = msg;
         }
-      );
+      ).catch(()=>null);
       const rawDataVal =
-        cd && cd.code === 1 && cd.data
+        cd && Number(cd.code) === 1 && cd.data
           ? typeof cd.data === "string"
             ? cd.data.trim()
             : String(cd.data.waybillNo || cd.data.waybillId || cd.data.billCode || cd.data.logisticNo || cd.data.id || "").trim()
           : "";
       if (rawDataVal) {
+        noteJntLocal("created");
         const cdFeeVal =
           cd && cd.data && typeof cd.data === "object"
             ? (parse_jnt_fee_num(cd.data.amountAfterTax) ||
@@ -25821,7 +25841,13 @@ async function refine_jnt_guess_wards(rows, btn) {
           });
         }
       } else {
-        record_jt_fail_detail(failList, r, `[J&T] ${r.name}: ${(cd && (cd.msg || cd.message)) || "Lỗi tạo đơn J&T"}`);
+        if (!cd || cd.fail || !cd.code || Number(cd.code)===1 || Number(cd.code)>=500 && Number(cd.code)<600) {
+          mark_vtp_row_pushed(pushedKeyOf(r));
+          noteJntLocal("unconfirmed");
+          record_jt_fail_detail(failList,r,"[J&T] "+r.name+": Chưa xác nhận kết quả. Kiểm tra J&T trước khi gửi lại. Đã dừng lô.");
+          break;
+        }
+        record_jt_fail_detail(failList,r,"[J&T] "+r.name+": "+(cd.msg||cd.message||"Lỗi tạo đơn J&T"));
       }
     }
 
@@ -27458,6 +27484,7 @@ async function fetch_jnt_cloud_web_batch_status(mvds, onStatusCb, parentSignal =
 }
 
 async function sync_jnt_token_with_cloud(forceAcceptCloud = false) {
+  if (/Windows/i.test(navigator.userAgent) && ["localhost","127.0.0.1"].includes(location.hostname)) return {ok:await has_passive_jnt_token(),cloudValid:false,updatedFromCloud:false};
   let localHas = false;
   let localToken = "";
   const isDesktopLocal = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
@@ -27532,6 +27559,9 @@ async function relogin_jnt_and_sync_cloud(forceClear = false) {
         body: JSON.stringify({ force: Boolean(forceClear) }),
       });
       const data = await resp.json().catch(() => null);
+      if (data && data.ok && !data.token && /Windows/i.test(navigator.userAgent)) {
+        window._jnt_logged_out_local=false; noteJntLocal("ready"); return {ok:true,cloudSynced:false};
+      }
       if (data && data.ok && data.token) {
         window._jnt_logged_out_local = false;
         const pushed = await push_jnt_token_to_cloud(data.token).catch(() => false);
@@ -27593,7 +27623,7 @@ async function fetch_jnt_proxy_with_relogin(bodyObj, onStatusCb) {
   };
 
   let data = await doPost();
-  if (!is_jnt_auth_error_obj(data)) return data;
+  if (bodyObj.endpoint === "/api/order/add" || !is_jnt_auth_error_obj(data)) return data;
 
   if (typeof onStatusCb === "function") {
     try { onStatusCb("🔑 Phiên J&T trên máy này đã hết hạn — đang mở cửa sổ đăng nhập J&T..."); } catch (e) {}
@@ -28737,6 +28767,7 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
   try {
     const hasTk = await has_passive_jnt_token(true).catch(() => false);
     if (!hasTk) {
+      if (/Windows/i.test(navigator.userAgent)) return;
       if (window._jnt_logged_out_local || jntLocalSync.state !== "login") return;
       const sync = await sync_jnt_token_with_cloud(true);
       if (!sync.updatedFromCloud || !await has_passive_jnt_token(true)) return;
