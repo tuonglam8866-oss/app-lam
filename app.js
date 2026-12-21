@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.992";
+const APP_FRONTEND_VERSION = "8.6.993";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -669,6 +669,79 @@ function extract_confirmed_pancake_orders(conv, msgs, pageCfg, msgJson = null) {
 
 const PANCAKE_CACHE_TTL_MS = 600000; // Cache Pancake 10 phút và chỉ tải khi bấm Lỗi vào đơn / Đơn trùng MKT
 
+// Only explicitly mapped operations may use this transport. Never forward the GAS URL or key.
+async function teamWorkerPost(group,route,body,signal,timeout=7000){
+  const key=get_apps_script_api_key();
+  if(!key)throw Error("auth");
+  const [host,prefix]={
+    ads:["applam-ads","applam-spend-v1:"],
+    jnt:["applam-jnt","applam-jnt-status-v1:"],
+    utils:["applam-utils","applam-utils-v1:"]
+  }[group];
+  const headers={"Content-Type":"application/json",Authorization:"Bearer "+await compute_sha256(prefix+key)};
+  const ctrl=new AbortController(),abort=()=>ctrl.abort();
+  if(signal?.aborted)throw Error("cancelled");
+  signal?.addEventListener("abort",abort,{once:true});
+  const timer=setTimeout(abort,timeout);
+  try{
+    if(group==="jnt" && ["localhost","127.0.0.1"].includes(location.hostname) && !window._jnt_logged_out_local){
+      try{
+        const local=await fetch("/api/jnt-token?sync=1",{cache:"no-store",signal:ctrl.signal});
+        const session=local.ok?await local.json():null;
+        if(session?.token){
+          const exp=decode_jnt_jwt_exp(session.token);
+          if(!exp||exp>Date.now()/1000+60)headers["X-Jnt-Session"]=session.token;
+        }
+      }catch{}
+    }
+    if(group==="jnt" && !headers["X-Jnt-Session"]){
+      // Use the existing team session for read-only tracking when the local EXE has none.
+      try {
+        const session=await fetch(build_apps_script_url("mode=get_jnt_token"),{cache:"no-store",signal:ctrl.signal});
+        const shared=session.ok?await session.json():null;
+        if(shared?.token){
+          const exp=decode_jnt_jwt_exp(shared.token);
+          if(!exp||exp>Date.now()/1000+60)headers["X-Jnt-Session"]=shared.token;
+        }
+      }catch{}
+    }
+    const r=await fetch("https://"+host+".nguyen27004.workers.dev/"+route,{
+      method:"POST",redirect:"error",cache:"no-store",headers,body:JSON.stringify(body),signal:ctrl.signal});
+    if(!r.ok)throw Error("worker");
+    const d=await r.json();
+    if(d?.ok!==true && !(route==="geocode_addr"&&d?.exhausted))throw Error("invalid");
+    return d;
+  }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort)}
+}
+async function workerFirst(url,opts={}){
+  try{
+    const q=new URL(url).searchParams;
+    const input=opts.body?JSON.parse(opts.body):{};
+    let group="utils",route=input.mode||q.get("mode"),body={},timeout=5000;
+    if(q.has("fb_budgets")){
+      group="ads";route="budgets";timeout=15000;
+      body={cids_map:JSON.parse(q.get("cids_map")),nocache:q.get("nocache")==="1"};
+    }else if(q.has("fb_story_eng")){
+      group="ads";route="story-eng";timeout=40000;body={fb_story_eng:q.get("fb_story_eng")};
+    }else if(q.has("fb_camp_post")){
+      group="ads";route="camp-post";body={fb_camp_post:q.get("fb_camp_post")};
+    }else switch(route){
+      case "get_addr_dict":case "get_vietmap_quota":case "get_gemini_quota":break;
+      case "save_addr_dict":body={entries:input.entries.map(({key,p,d,w,label})=>({key,p,d,w,label}))};break;
+      case "geocode_addr":body={q:q.get("q")};break;
+      case "report_health":body={kind:input.kind,status:input.status,label:input.label};break;
+      case "hit_gemini_quota":body={delta:input.delta,exhausted:input.exhausted};break;
+      case "jnt_web_batch_status":group="jnt";route="jnt/web-batch-status";body={mvds:input.mvds};timeout=8500;break;
+      default:return fetch(url,opts);
+    }
+    const data=await teamWorkerPost(group,route,body,opts.signal,timeout);
+    return new Response(JSON.stringify(data),{headers:{"Content-Type":"application/json"}});
+  }catch(err){
+    if(opts.signal?.aborted)throw err;
+    return fetch(url,opts);
+  }
+}
+
 const _lastTeamHealthReportMap = {};
 function reportTeamHealth(kind, status, label) {
   try {
@@ -687,7 +760,7 @@ function reportTeamHealth(kind, status, label) {
     _lastTeamHealthReportMap[kind] = { status, label: safeLabel, at: now };
     const url = typeof build_apps_script_url === "function" ? build_apps_script_url("") : "";
     if (!url) return;
-    fetch(url, {
+    workerFirst(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ mode: "report_health", key: apiKey, kind, status, label: safeLabel }),
@@ -3234,7 +3307,7 @@ async function checkPushWorkerConnection(force = false) {
 }
 function workerAvailability(data) {
   const th = data?.teamHealth?.cf_worker;
-  if (th?.at && data?.at - th.at < 21600000) {
+  if (th?.at && (th.durable || data?.at-th.at<21600000)) {
     return [th.status === "ok", th.label || (th.status === "ok" ? "Kết nối được" : "Lỗi Worker"), th.at];
   }
   return [null, "Chưa xác minh", 0];
@@ -3242,7 +3315,7 @@ function workerAvailability(data) {
 function sheetWriteAvailability(data) {
   const w=data?.sheets?.write;
   const th=data?.teamHealth?.write;
-  if(th?.at && data?.at-th.at<21600000 && th.at>(w?.at||0))
+  if(th?.at && (th.durable || data?.at-th.at<21600000) && th.at>(w?.at||0))
     return [th.status==="ok", th.label || (th.status==="ok"?"Ghi thành công":"Ghi thất bại"), th.at];
   if(!w?.at || !w.status || w.status==="unknown" || data.at-w.at>21600000)
     return [null,"Chưa có lần ghi gần đây",0];
@@ -3251,7 +3324,7 @@ function sheetWriteAvailability(data) {
 let workerSpendState = { at:0, state:"" }, spendRequestSeq=0;
 function spendWorkerStatus(data) {
   const th = data?.teamHealth?.fb_spend;
-  if (th?.at && data?.at - th.at < 21600000) {
+  if (th?.at && (th.durable || data?.at-th.at<21600000)) {
     if (th.status === "ok") return [true, th.label || "Đã tải chi phí", th.at];
     if (th.status === "partial") return [null, th.label || "Chưa đủ tài khoản", th.at];
     return [false, th.label || "Không tải được Ads", th.at];
@@ -3391,7 +3464,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   };
 
-  // Cloudflare trả chi phí trước. Ngân sách chỉ tải bổ sung khi Google khả dụng.
+  // Cloudflare trả chi phí trước, sau đó bổ sung ngân sách theo lô.
   let batchSucceeded = false;
   let missingBudCids = null;
   {
@@ -3417,6 +3490,11 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
           staleCount++;
         } else {
           freshCount++;
+        }
+        // /spend may return only a subset of missing IDs. Include every campaign in this fresh response.
+        if (!accRes.stale && !accRes.error && !accRes.fb_error) {
+          missingBudCids ||= {};
+          missingBudCids[actId]=[...new Set([...(missingBudCids[actId]||[]),...accRes.data.map(row=>row?.campaign_id).filter(Boolean)])];
         }
         const ts = Number(accRes.fetched_at);
         if (!accRes.stale && (!Number.isFinite(ts) || ts <= 0 ||
@@ -3518,7 +3596,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   }
 
-  if (!jntCloudPaused() && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
+  if (missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
     setTimeout(() => {
       fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, {
         fetched_at: spendTimestamp,
@@ -3533,7 +3611,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     mixedSpend: freshCount > 0 && staleCount > 0 && freshCount + staleCount === uniqueAccounts.length };
 }
 
-function build_fb_budget_batches(missingBudCids, maxPerReq = 80, maxBatches = 6) {
+function build_fb_budget_batches(missingBudCids, maxPerReq = 80, maxBatches = Infinity) {
   const batches = [];
   let curBatch = {};
   let curCount = 0;
@@ -3562,7 +3640,7 @@ function build_fb_budget_batches(missingBudCids, maxPerReq = 80, maxBatches = 6)
 
 async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, fullResObj, force = false) {
   if (!missingBudCids || typeof missingBudCids !== "object") return;
-  const batches = build_fb_budget_batches(missingBudCids, 80, 6);
+  const batches = build_fb_budget_batches(missingBudCids, 80);
   if (batches.length === 0) return;
 
   let changedAny = false;
@@ -3578,7 +3656,7 @@ async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, l
     if (!budUrl) continue;
     let json = null;
     try {
-      const resp = await fetch(`${budUrl}&t=${Date.now()}`, { cache: "no-store" });
+      const resp = await workerFirst(`${budUrl}&t=${Date.now()}`, { cache: "no-store" });
       if (!resp.ok) continue;
       json = await resp.json().catch(() => null);
     } catch (_eB) {
@@ -3605,7 +3683,7 @@ async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, l
         if (!c.daily_budget && b.daily_budget) { c.daily_budget = b.daily_budget; changedAny = true; }
         if (!c.lifetime_budget && b.lifetime_budget) { c.lifetime_budget = b.lifetime_budget; changedAny = true; }
         if (!c.budget_type && b.budget_type) { c.budget_type = b.budget_type; changedAny = true; }
-        if (b.effective_status && c.effective_status !== b.effective_status) { c.effective_status = b.effective_status; changedAny = true; }
+        if (c.effective_status !== (b.effective_status||"")) { c.effective_status = b.effective_status||""; changedAny = true; }
         if (!c.post_url && b.post_url) { c.post_url = b.post_url; changedAny = true; }
       }
     }
@@ -3649,7 +3727,7 @@ async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, l
 const _mc_status_refresh_lock = new Map();
 function refresh_mkt_camp_statuses_bg(ten_mkt, start_str, end_str, campsMap) {
   try {
-    if (jntCloudPaused() || !campsMap || typeof campsMap !== "object") return;
+    if (!campsMap || typeof campsMap !== "object") return;
     const isAll = ten_mkt === "__ALL__";
     const targetList = isAll
       ? Object.values(campsMap).flat().filter(Boolean)
@@ -9736,7 +9814,7 @@ async function open_camp_post_link(campId, btnEl, ev) {
   try {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 15000) : null;
-    const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+    const resp = await workerFirst(url, { signal: ctrl ? ctrl.signal : undefined });
     if (timer) clearTimeout(timer);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const txt = await resp.text();
@@ -12232,9 +12310,9 @@ async function load_fb_story_engagements_bg(force = false) {
               : "";
             if (!url) return;
             const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-            const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 32000) : null;
+            const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 72000) : null;
             try {
-              const resp = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
+              const resp = await workerFirst(url, { signal: ctrl ? ctrl.signal : undefined });
               if (timer) clearTimeout(timer);
               if (!resp.ok) return;
               const json = await resp.json().catch(() => null);
@@ -13632,10 +13710,11 @@ function jntCloudPaused() {
     Date.now() - googleMonitor.at < (googleMonitor.daily ? 900000 : 45000));
 }
 function jntAvailability(data) {
+  if (data?.jntOrderDown) return [false,"Cần đối soát J&T",data.at||0];
 
   data = data || {};
   const th = data?.teamHealth?.jnt_sync;
-  const thFresh = Boolean(th?.at && data?.at - th.at < 21600000);
+  const thFresh = Boolean(th?.at && (th.durable || data?.at-th.at<21600000));
   const thIsLocalLoginNoise = Boolean(th && th.status === "error" && /đăng nhập/i.test(String(th.label || "")));
   const recent = t => t > 0 && data.at >= t && data.at - t < 21600000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
@@ -13740,7 +13819,7 @@ function jntOrderAvailability(data, worker=jntWorkerSnapshot) {
 }
 function vtpAvailability(data) {
   const th = data?.teamHealth?.vtp;
-  const thFresh = Boolean(th?.at && data?.at - th.at < 21600000);
+  const thFresh = Boolean(th?.at && (th.durable || data?.at-th.at<21600000));
   const thIsLocalNoise = Boolean(th && th.status === "error" && /chưa đăng nhập/i.test(String(th.label || "")));
   if (data?.hasVtpToken === true && (!thFresh || thIsLocalNoise)) return [true, "Có token Cloud", data.at || 0];
   if (thFresh && th.status === "ok") return [true, th.label || "Đang hoạt động", th.at];
@@ -13750,7 +13829,7 @@ function vtpAvailability(data) {
 }
 function pancakeAvailability(data) {
   const th = data?.teamHealth?.pancake;
-  if (th?.at && data?.at - th.at < 21600000) {
+  if (th?.at && (th.durable || data?.at-th.at<21600000)) {
     return [th.status === "ok", th.label || (th.status === "ok" ? "Kết nối OK" : "Lỗi Pancake"), th.at];
   }
   return [null, "Chưa tải gần đây", 0];
@@ -13761,7 +13840,7 @@ function pushAvailability(data) {
   if (data?.hasPushWorker === false) return [false, "Chưa gắn Push Worker", data.at || 0];
   const cnt = Number(data?.pushSubCount);
   const cntTxt = Number.isFinite(cnt) && data?.pushSubCount != null ? ` · ${cnt} máy` : "";
-  if (th?.at && data?.at - th.at < 21600000) {
+  if (th?.at && (th.durable || data?.at-th.at<21600000)) {
     return [th.status === "ok", th.status === "ok" ? `Worker OK${cntTxt}` : (th.label || "Mất kết nối Worker"), th.at];
   }
   if (data?.hasPushWorker === true) return [null, "Chưa kiểm tra Worker", 0];
@@ -13775,6 +13854,12 @@ function sharedQuota(data,kind) {
   const limit=g?GEMINI_DAILY_QUOTA_REF:VIETMAP_DAILY_QUOTA_REF;
   const pct=exhausted || q.used>=limit ? 0 : Math.max(1,Math.round(100*(1-q.used/limit)));
   return {pct,used:q.used,missing:!g&&!q.hasKey};
+}
+function acctOcrAvailability(data) {
+  const oq=sharedQuota(data,"gemini");
+  const ocrPct=oq?.pct,ocrUp=oq?ocrPct>0:null,ocrAt=data?.at||0;
+  const ocrLabel=!oq?"Chờ hạn mức Gemini":ocrUp?"Còn lượt Gemini":"Hết lượt Gemini";
+  return [ocrUp,ocrLabel,ocrAt,ocrPct];
 }
 function renderSharedQuota(data,kind) {
   const q=sharedQuota(data,kind);
@@ -13909,9 +13994,7 @@ function renderUsageMeters(data) {
   track(timed("usageVtp",...vtpAvailability(data)), "VTP");
   track(timed("usagePancake",...pancakeAvailability(data)), "Pancake");
   track(timed("usagePush",...pushAvailability(data)), "Web Push");
-  const oq=sharedQuota(data,"gemini");
-  const ocrPct=oq?.pct,ocrUp=oq?ocrPct>0:null,ocrAt=data?.at||0;
-  const ocrLabel=!oq?"Chờ hạn mức Gemini":ocrUp?"Còn lượt Gemini":"Hết lượt Gemini";
+  const [ocrUp,ocrLabel,ocrAt,ocrPct]=acctOcrAvailability(data);
   track(timed("usageAcctOcr", ocrUp, ocrLabel, ocrAt), "Đọc MVĐ ảnh");
   if (ocrUp === true && Number.isFinite(ocrPct) && ocrPct < 100) {
     const ocrBox = document.getElementById("usageAcctOcr");
@@ -13952,27 +14035,43 @@ async function refreshUsageMeters(force = false) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   const health=readJntWorkerHealth(ctrl.signal).catch(()=>null);
+  const shared=teamWorkerPost("utils","team_health",{},ctrl.signal,5000).catch(()=>null);
+  async function mergeShared(snapshot){
+    const team=(await shared)?.teamHealth;
+    if(!team)return snapshot;
+    const merged={...(snapshot?.teamHealth||{})};
+    for(const [kind,event] of Object.entries(team)){
+      if(event.at>=(merged[kind]?.at||0))merged[kind]={...event,durable:true};
+    }
+    return {...snapshot,teamHealth:merged};
+  }
   try {
     const url = build_apps_script_url("mode=usage_snapshot&t=" + Date.now());
     if (!url) throw Error();
     const read=async url=>{
-      const res=await fetch(url,{cache:"no-store",signal:ctrl.signal});
+      const res=await workerFirst(url,{cache:"no-store",signal:ctrl.signal});
       if(!res.ok)throw Error("error");
       return res.json();
     };
-    const [data,g,v]=await Promise.all([read(url),...["gemini","vietmap"].map(k=>
+    const [data,g,v]=await Promise.all([read(url).catch(()=>null),...["gemini","vietmap"].map(k=>
       read(build_apps_script_url("mode=get_"+k+"_quota")).catch(()=>null))]);
+    if(!data?.meter || !(data.limit>0)){
+      jntWorkerSnapshot=await health;
+      googlePingError="error";
+      renderUsageMeters(await mergeShared({...googleMonitor,gemini:g,vietmap:v}));
+      return;
+    }
     data.gemini=g;
     data.vietmap=v;
     if (data?.meter !== 1 || !(data.limit > 0)) throw Error();
     jntWorkerSnapshot=await health;
     googlePing = Date.now() - pingStart;
     googlePingError = "";
-    renderUsageMeters(data);
+    renderUsageMeters(await mergeShared(data));
   } catch (e) {
     jntWorkerSnapshot=await health;
     googlePingError = e.name === "AbortError" ? "timeout" : e.message === "access" ? "access" : navigator.onLine === false ? "offline" : "error";
-    renderUsageMeters(googleMonitor);
+    renderUsageMeters(await mergeShared(googleMonitor));
   } finally {
     clearTimeout(timer);
     usageLoading = false;
@@ -14654,7 +14753,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.992";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.993";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -21237,7 +21336,7 @@ async function report_gemini_quota_hit_cloud(delta = 1, exhausted = false) {
     const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
     const url = typeof build_apps_script_url === "function" ? build_apps_script_url("mode=hit_gemini_quota") : "";
     if (!apiKey || !url) return;
-    const resp = await fetch(url, {
+    const resp = await workerFirst(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ mode: "hit_gemini_quota", key: apiKey, delta, exhausted: Boolean(exhausted) }),
@@ -21260,7 +21359,7 @@ async function sync_gemini_quota_with_cloud() {
   try {
     const url = typeof build_apps_script_url === "function" ? build_apps_script_url("mode=get_gemini_quota") : "";
     if (!url) return false;
-    const resp = await fetch(url);
+    const resp = await workerFirst(url);
     const j = resp && resp.ok ? await resp.json().catch(() => null) : null;
     if (j && j.ok) {
       const st = read_gemini_quota_state();
@@ -22044,7 +22143,7 @@ async function sync_vietmap_quota_with_cloud() {
   }
   try {
     const url = build_apps_script_url("mode=get_vietmap_quota");
-    const resp = await fetch(url, { redirect: "follow" });
+    const resp = await workerFirst(url, { redirect: "follow" });
     if (resp && resp.ok) {
       const data = await resp.json().catch(() => null);
       if (data && data.ok) {
@@ -22135,7 +22234,7 @@ async function sync_cloud_addr_dict() {
   if (!apiKey) return _cloud_addr_dict_map;
   try {
     const url = build_apps_script_url("mode=get_addr_dict");
-    const resp = await fetch(url, { redirect: "follow" });
+    const resp = await workerFirst(url, { redirect: "follow" });
     if (resp && resp.ok) {
       const data = await resp.json().catch(() => null);
       if (data && data.ok && data.dict && typeof data.dict === "object") {
@@ -22170,7 +22269,7 @@ function save_cloud_addr_dict_entry(key, provId, distId, wardId, label, sample, 
   if (!apiKey) return;
   try {
     const url = build_apps_script_url("mode=save_addr_dict");
-    fetch(url, {
+    workerFirst(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
@@ -24797,7 +24896,7 @@ function init_export_ship_modal() {
               let vmJson;
               try {
                 const vmUrl = build_apps_script_url("mode=geocode_addr&q=" + encodeURIComponent(String(w.addr || "").trim()));
-                const vmResp = await fetch(vmUrl, { redirect: "follow", signal: ctrl.signal });
+                const vmResp = await workerFirst(vmUrl, { redirect: "follow", signal: ctrl.signal });
                 vmJson = vmResp.ok ? await vmResp.json() : null;
               } finally { clearTimeout(timer); }
             if (vmJson && (vmJson.configured === false || vmJson.exhausted === true)) {
@@ -25415,7 +25514,7 @@ function init_export_ship_modal() {
           const timer = setTimeout(() => ctrl.abort(),10000);
 
           try {
-            const resp = await fetch(url,{
+            const resp = await workerFirst(url,{
               signal:ctrl.signal,
               redirect:"follow"
             });
@@ -26128,7 +26227,7 @@ async function refine_jnt_guess_wards(rows, btn) {
           const ctrl = new AbortController();
           const timer = setTimeout(() => ctrl.abort(), 10000);
           try {
-            const resp = await fetch(url, { redirect: "follow", signal: ctrl.signal });
+            const resp = await workerFirst(url, { redirect: "follow", signal: ctrl.signal });
             const json = resp.ok ? await resp.json() : null;
             if (json?.configured === false || json?.exhausted) _vietmap_session_disabled = true;
             if (!json?.ok) continue;
@@ -28101,7 +28200,7 @@ async function fetch_json_with_timeout(url, opts = {}, timeoutMs = 15000, parent
     try { ctrl.abort(); } catch (e) {}
   }, timeoutMs);
   try {
-    const resp = await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
+    const resp = await (opts.workerBatch ? workerFirst : fetch)(url, Object.assign({}, opts, { signal: ctrl.signal }));
     return await resp.json().catch(() => null);
   } catch (err) {
     if (timedOut) {
@@ -28143,7 +28242,7 @@ async function fetch_jnt_cloud_web_batch_status(mvds, onStatusCb, parentSignal =
       const d = await fetch_json_with_timeout(
         gsUrl,
         {
-          method: "POST",
+          method: "POST", workerBatch:true,
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ mode: "jnt_web_batch_status", key: apiKey, mvds: chunk }),
           redirect: "follow",
@@ -28326,6 +28425,10 @@ async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb, parentSigna
   const list = Array.isArray(mvds) ? mvds.map((x) => String(x || "").trim()).filter(Boolean) : [];
   if (list.length === 0) return { ok: true, results: [] };
   const postChunk = async (chunk) => {
+    try {
+      const result=await teamWorkerPost("jnt","jnt/web-batch-status",{mvds:chunk},parentSignal,8500);
+      if(Array.isArray(result.results))return result;
+    }catch{}
     return await fetch_json_with_timeout(
       "/api/jnt-batch-status",
       {
@@ -29538,9 +29641,9 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
     const mvds = (smartSel && smartSel.targets ? smartSel.targets : []).slice(0, 180).map((e) => e.mvd);
     if (mvds.length === 0) return;
 
-    // Gọi trực tiếp /api/jnt-batch-status (KHÔNG tự bật cửa sổ đăng nhập), fallback sang Cloud JNT_AUTH_TOKEN nếu máy chưa đăng nhập J&T
-    let dJnt = null;
-    try {
+    // Background tracking must not open a login window.
+    let dJnt = await teamWorkerPost("jnt","jnt/web-batch-status",{mvds},null,8500).catch(()=>null);
+    if(!dJnt?.ok)try {
       const resp = await fetch("/api/jnt-batch-status", {
         signal: globalThis.AbortSignal?.timeout?.(60000),
         method: "POST",
@@ -29551,9 +29654,9 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
         dJnt = await resp.json().catch(() => null);
       }
     } catch (eLocJnt) {}
-    if (dJnt?.authExpired && jntCloudPaused()) { noteJntLocal("login"); return; }
+    
     if (!dJnt || !dJnt.ok || !Array.isArray(dJnt.results) || !dJnt.results.length) {
-      if (!jntCloudPaused()) dJnt = await fetch_jnt_cloud_web_batch_status(mvds).catch(() => null);
+      dJnt = await fetch_jnt_cloud_web_batch_status(mvds).catch(() => null);
     }
     if (!dJnt?.ok || !Array.isArray(dJnt.results) || !dJnt.results.length) { noteJntLocal("network"); return; }
     const confirmed = new Set();
