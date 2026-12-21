@@ -16302,20 +16302,6 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 .settings-meters .settings-jnt-head { flex-wrap:wrap; }
 .settings-meters .settings-jnt-head .settings-label { flex-shrink:1; white-space:normal; }
 .settings-meters .settings-footer-span { grid-column:1; }
-@media (min-width: 990px) {
-  html:not(.is-mobile-pwa) #settingsPopup {
-    width:min(1050px, calc(100vw - 40px));
-    max-height:calc(100vh - 40px);
-  }
-  html:not(.is-mobile-pwa) .settings-columns { grid-template-columns:minmax(500px,1.12fr) minmax(0,1fr); gap:14px; }
-  html:not(.is-mobile-pwa) .settings-columns .settings-body-list { min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(3,1fr) auto; }
-  html:not(.is-mobile-pwa) .settings-body-list > .settings-card-block { display:flex; flex-direction:column; justify-content:center; }
-  html:not(.is-mobile-pwa) .settings-body-list > .settings-push-card { display:none; }
-  html:not(.is-mobile-pwa) .settings-body-list > .settings-card-block > .settings-label { margin-bottom:10px; }
-}
-@media (max-width: 540px) {
-  .settings-columns .settings-body-list, .settings-columns .settings-dual-grid { grid-template-columns:minmax(0,1fr); }
-}
 .usage-card .usage-status.is-warning { color:#a65806; background:rgba(245,158,11,.15); }
 [data-theme="dark"] .usage-card .usage-status.is-warning { color:#ffca74; }
 .usage-card .gemini-quota-reset { margin-left:auto; }
@@ -16326,3 +16312,49 @@ html:not(.is-mobile-pwa) .mobile-push-autobar,
 
 .usage-card .usage-status[hidden], .usage-card .gemini-quota-reset[hidden] { display:none; }
 .usage-card .gemini-quota-bar-track.is-empty { background:rgba(220,38,38,.28); }
+
+/* Settings and usage share the header, only the active page scrolls. */
+html #settingsPopup.settings-popup {
+  position:fixed; inset:0 !important; margin:auto; box-sizing:border-box;
+  width:min(780px,calc(100vw - 32px)) !important; height:fit-content;
+  max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px);
+  padding:16px !important; display:flex; flex-direction:column; overflow:hidden !important;
+}
+html #settingsPopup.settings-popup.is-usage-view {width:min(870px,calc(100vw - 32px)) !important}
+#settingsPopup .settings-header-bar {flex:none; gap:10px; margin:0 0 12px; padding:0 0 11px}
+#settingsPopup .settings-title {flex:1; min-width:0; line-height:1.25; font-size:15px}
+#settingsPopup .settings-nav {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  border:1px solid #995115; background:linear-gradient(145deg,#ae5b16,#874011);
+  color:#fff; box-shadow:0 2px 5px #6b351620; font:inherit; font-size:13px;
+  font-weight:800; border-radius:10px; padding:0 14px; height:34px; cursor:pointer;
+}
+#settingsPopup .settings-nav:hover {filter:brightness(1.1)}
+#settingsPopup .settings-nav:focus-visible {outline:2px solid #df8a25; outline-offset:2px}
+#settingsPopup .settings-nav svg {width:17px;height:17px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#settingsPopup .settings-columns {display:block; min-height:0; overflow:auto; overscroll-behavior:contain; padding:1px 3px 2px 1px}
+html #settingsPopup .settings-columns [hidden] {display:none!important}
+html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters {
+  grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:none; align-items:stretch; gap:10px
+}
+#settingsPopup .settings-meters > * {grid-column:auto;min-width:0}
+#settingsPopup .settings-body-list > .settings-card-block {justify-content:space-between;min-width:0}
+#settingsPopup .settings-card-block {padding:11px 12px;border-radius:13px}
+#settingsPopup .settings-jnt-head {flex-wrap:wrap;row-gap:4px}
+#settingsPopup .settings-meters .settings-label {line-height:1.25;font-size:12.5px}
+#settingsPopup .settings-meters .gemini-quota-top {flex-wrap:wrap;gap:3px 7px}
+#settingsPopup .settings-meters .settings-gemini-quota-wrap {margin-top:7px;padding-top:7px}
+#settingsPopup .settings-meters .gemini-quota-text {font-size:12px}
+#settingsPopup .settings-dual-grid {align-items:stretch}
+#settingsPopup .settings-popup-close {position:static;transform:none;flex:none}
+@media(max-width:720px) {
+  html #settingsPopup.settings-popup,html #settingsPopup.settings-popup.is-usage-view {
+    width:calc(100vw - 20px)!important; padding:11px!important;
+    max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important
+  }
+  html #settingsPopup .settings-body-list,html #settingsPopup .settings-meters,html #settingsPopup .settings-dual-grid {grid-template-columns:minmax(0,1fr)!important;gap:8px}
+  #settingsPopup .settings-title {font-size:13px}
+  #settingsPopup .settings-header-bar {gap:6px}
+  #settingsPopup .settings-nav {font-size:12px;padding:0 9px;gap:4px}
+  #settingsPopup .settings-nav svg {display:none}
+}

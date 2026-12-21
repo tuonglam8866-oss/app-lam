@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.975" />
+  <link rel="stylesheet" href="styles.css?v=8.6.976" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -368,14 +368,18 @@
   </div>
 
   <!-- Settings Popup -->
-  <div id="settingsPopup" class="popup-panel settings-popup hidden" role="dialog" aria-label="Cài đặt hệ thống">
+  <div id="settingsPopup" class="popup-panel settings-popup hidden" role="dialog" aria-labelledby="settingsTitleText">
     <div class="settings-header-bar">
       <h2 class="settings-title" id="settingsTitleText">⚙ CÀI ĐẶT HỆ THỐNG</h2>
+      <button type="button" class="settings-nav" id="btnSettingsUsage" aria-controls="settingsUsagePage" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15v-4m6 4V5m6 10V8"/></svg>
+        <span id="settingsUsageLabel">Hạn mức</span>
+      </button>
       <button type="button" id="btnCloseSettings" class="ac-close settings-popup-close" aria-label="Đóng" title="Đóng">✕</button>
     </div>
 
     <div class="settings-columns">
-    <div class="settings-body-list settings-body-horizontal">
+    <div id="settingsMainPage" class="settings-body-list settings-body-horizontal">
       <!-- Hàng 1: Âm thanh | Popup góc màn hình -->
       <div class="settings-section settings-card-block settings-desktop-only">
         <label class="settings-label" id="lblSettingVoice">Âm thanh (Chuông nhẹ &amp; Giọng đọc):</label>
@@ -390,7 +394,7 @@
       </div>
 
       <div class="settings-section settings-card-block settings-desktop-only">
-        <label class="settings-label" id="lblSettingPopup">Popup Góc Màn Hình:</label>
+        <label class="settings-label" id="lblSettingPopup">Thông báo góc màn hình</label>
         <div class="settings-pair-row">
           <button type="button" id="btnTogglePopup" class="rounded-btn btn-green settings-toggle-btn">
             ĐANG BẬT
@@ -403,7 +407,7 @@
 
       <!-- Hàng 2: Ngôn ngữ | Giao diện Sáng/Tối -->
       <div class="settings-section settings-card-block">
-        <label class="settings-label" id="lblSettingLang">Ngôn ngữ (Language):</label>
+        <label class="settings-label" id="lblSettingLang">Ngôn ngữ</label>
         <div class="lang-switch-group" role="group" aria-label="Language selection">
           <button type="button" class="rounded-btn btn-default lang-btn active-lang" data-lang="vi">
             Tiếng Việt
@@ -418,7 +422,7 @@
       </div>
 
       <div class="settings-section settings-card-block">
-        <label class="settings-label" id="lblSettingTheme">Chế độ tối:</label>
+        <label class="settings-label" id="lblSettingTheme">Giao diện</label>
         <button type="button" id="btnToggleTheme" class="rounded-btn btn-default settings-toggle-btn settings-mini-action-btn">
           ☀️ Sáng (Kem Cozy)
         </button>
@@ -481,7 +485,7 @@
       <!-- Hàng 5 (Full 2 cột cân đối): Khởi động cùng Win | Phiên bản + Cập nhật -->
       <div class="settings-dual-grid settings-footer-span">
         <div class="settings-section settings-mini-card settings-inline-row">
-          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Win:</label>
+          <label class="settings-label" id="lblSettingAutoStart">Khởi động cùng Windows</label>
           <button type="button" id="btnToggleAutoStart" class="rounded-btn btn-green settings-toggle-btn settings-inline-toggle-btn">
             ĐANG BẬT
           </button>
@@ -490,7 +494,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.975</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.976</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -499,7 +503,7 @@
         </div>
       </div>
     </div>
-    <div class="settings-meters">
+    <div class="settings-meters" id="settingsUsagePage" hidden>
       <section id="usageGoogle" class="settings-section settings-card-block settings-footer-span usage-card" aria-label="Google">
         <div class="settings-jnt-head">
           <strong class="settings-label">Google Sheets · Doanh số</strong>
@@ -532,7 +536,7 @@
       <section class="settings-section settings-card-block settings-footer-span" aria-label="Gemini AI">
       <div>
         <div class="settings-jnt-head">
-          <label class="settings-label" for="geminiApiKeyInput">Gemini AI (Sửa địa chỉ &amp; Lấy mã vận đơn):</label>
+          <label class="settings-label" for="geminiApiKeyInput">Gemini AI</label>
           <span class="jnt-status-badge" id="geminiKeyStatusBadge">Chưa có key</span>
         </div>
         <div class="settings-push-worker-row">
@@ -554,7 +558,7 @@
       <!-- Hàng 4b (Full 2 cột): Vietmap API (Có sẵn trên Cloud cho toàn team) -->
       <div class="settings-section settings-card-block settings-footer-span">
         <div class="settings-jnt-head">
-          <label class="settings-label">Vietmap API (Đổi địa chỉ 2025):</label>
+          <label class="settings-label">Vietmap API</label>
           <span class="jnt-status-badge" id="vietmapKeyStatusBadge">○ Chưa kích hoạt</span>
         </div>
         <div class="settings-gemini-quota-wrap" id="vietmapQuotaRow">
@@ -1687,7 +1691,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.975</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.976</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -1900,6 +1904,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.975" defer></script>
+  <script src="app.js?v=8.6.976" defer></script>
 </body>
 </html>

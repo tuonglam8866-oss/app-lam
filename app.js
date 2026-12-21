@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.975";
+const APP_FRONTEND_VERSION = "8.6.976";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1471,13 +1471,13 @@ const I18N = {
     calMonthYearFmt: (m, y) => `Tháng ${m} / ${y}`,
     weekdays: ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
     settingsTitle: "⚙ CÀI ĐẶT HỆ THỐNG",
-    lblVoice: "Âm thanh (Chuông nhẹ & Giọng đọc):",
-    lblPopup: "Popup Góc Màn Hình:",
+    lblVoice: "Âm thanh thông báo",
+    lblPopup: "Thông báo góc màn hình",
     lblFontSize: "Cỡ chữ:",
     lblUiScale: "Kích thước giao diện:",
-    lblTheme: "Chế độ tối:",
-    lblLang: "Ngôn ngữ (Language):",
-    lblAutoStart: "Khởi động cùng Win:",
+    lblTheme: "Giao diện",
+    lblLang: "Ngôn ngữ",
+    lblAutoStart: "Khởi động cùng Windows",
     lblVersion: "Phiên bản:",
     lblUpdate: "Tự động cập nhật (GitHub):",
     btnSaveUpdateUrl: "💾 Lưu & Cập nhật",
@@ -1940,6 +1940,7 @@ function apply_language_ui(rerenderDashboard = false) {
   setText("headerSpText", dict.top5SpHeader);
 
   setText("settingsTitleText", dict.settingsTitle);
+  setText("settingsUsageLabel",usageLabel("Hạn mức","Usage","用量"));
   setText("lblSettingVoice", dict.lblVoice);
   setText("lblSettingPopup", dict.lblPopup);
   setText("lblSettingFontSize", dict.lblFontSize);
@@ -13456,7 +13457,7 @@ function renderUsageMeters(data) {
 
 async function refreshUsageMeters() {
   const panel = document.getElementById("settingsPopup");
-  if (!panel || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
+  if (!panel || !panel.classList.contains("is-usage-view") || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
   usageLoading = true;
   checkWorkerConnection().catch(()=>{});
@@ -13480,7 +13481,7 @@ async function refreshUsageMeters() {
   } finally {
     clearTimeout(timer);
     usageLoading = false;
-    if (!panel.classList.contains("hidden") && !document.hidden) {
+    if (!panel.classList.contains("hidden") && panel.classList.contains("is-usage-view") && !document.hidden) {
       usageTimer = setTimeout(refreshUsageMeters, 60000);
     }
   }
@@ -13492,6 +13493,25 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", refreshUsageMeters);
 
+function setSettingsPage(usage,focus=true) {
+  const panel=document.getElementById("settingsPopup");
+  const nav=document.getElementById("btnSettingsUsage");
+  const main=document.getElementById("settingsMainPage");
+  const meters=document.getElementById("settingsUsagePage");
+  panel.classList.toggle("is-usage-view",usage);
+  main.hidden=usage;
+  meters.hidden=!usage;
+  panel.querySelector(".settings-columns").scrollTop=0;
+  document.getElementById("settingsTitleText").textContent=usage?usageLabel("HẠN MỨC & KẾT NỐI","USAGE & CONNECTIONS","用量与连接"):t().settingsTitle;
+  document.getElementById("settingsUsageLabel").textContent=usage?usageLabel("Quay lại","Back","返回"):usageLabel("Hạn mức","Usage","用量");
+  nav.querySelector("path").setAttribute("d",usage?"M20 12H4m7-7-7 7 7 7":"M4 19h16M6 15v-4m6 4V5m6 10V8");
+  nav.setAttribute("aria-expanded",String(usage));
+  if(focus)nav.focus({preventScroll:true});
+  if(usage) {
+    renderUsageMeters(googleMonitor);
+    refreshUsageMeters();
+  } else clearTimeout(usageTimer);
+}
 function toggle_settings_popup(anchorBtn) {
   const calPopup = document.getElementById("calendarPopup");
   const settingsPopup = document.getElementById("settingsPopup");
@@ -13509,8 +13529,10 @@ function toggle_settings_popup(anchorBtn) {
     return;
   }
 
+  setSettingsPage(false,false);
   settingsPopup.classList.remove("hidden");
-  refreshUsageMeters();
+  document.getElementById("btnSettingsUsage").focus({preventScroll:true});
+  window.refresh_jnt_settings_status?.().catch(()=>{});
   if (typeof refresh_vtp_settings_status === "function") {
     refresh_vtp_settings_status();
   }
@@ -13526,27 +13548,7 @@ function toggle_settings_popup(anchorBtn) {
   if (typeof sync_gemini_key_with_cloud === "function") {
     sync_gemini_key_with_cloud(true).catch(() => {});
   }
-  const rect = anchorBtn.getBoundingClientRect();
-  const popupWidth = settingsPopup.offsetWidth || 356;
-  const popupHeight = settingsPopup.offsetHeight || 440;
 
-  // Căn mép phải của Popup thẳng hàng với mép phải của nút Cài đặt
-  let left = rect.right - popupWidth;
-
-  // Đảm bảo TUYỆT ĐỐI không dính sát viền mép phải hoặc mép trái màn hình (cách tối thiểu 20px)
-  const maxLeft = window.innerWidth - popupWidth - 20;
-  if (left > maxLeft) left = maxLeft;
-  if (left < 20) left = 20;
-
-  // Căn chiều cao: mặc định nằm dưới nút Cài đặt 7px, nhưng nếu chạm đáy màn hình thì kéo lên cách đáy tối thiểu 20px
-  let top = rect.bottom + 7;
-  const maxTop = window.innerHeight - popupHeight - 20;
-  if (top > maxTop) {
-    top = Math.max(20, maxTop);
-  }
-
-  settingsPopup.style.left = `${Math.round(left)}px`;
-  settingsPopup.style.top = `${Math.round(top)}px`;
 }
 
 function hide_all_popups() {
@@ -14138,7 +14140,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.975";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.976";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15171,9 +15173,21 @@ window.addEventListener("DOMContentLoaded", async () => {
     e.stopPropagation();
     document.getElementById("allCodesPopup")?.classList.add("hidden");
   });
+  document.getElementById("btnSettingsUsage")?.addEventListener("click",e=>{
+    e.stopPropagation();
+    setSettingsPage(document.getElementById("settingsUsagePage").hidden);
+  });
+  document.getElementById("settingsPopup")?.addEventListener("keydown",e=>{
+    if(e.key!=="Escape")return;
+    e.stopPropagation();
+    if(!document.getElementById("settingsUsagePage").hidden)setSettingsPage(false);
+    else document.getElementById("btnCloseSettings").click();
+  });
   document.getElementById("btnCloseSettings")?.addEventListener("click", (e) => {
     e.stopPropagation();
     document.getElementById("settingsPopup")?.classList.add("hidden");
+    clearTimeout(usageTimer);
+    document.getElementById("btnSettings")?.focus({preventScroll:true});
   });
   document.getElementById("btnCloseCalendar")?.addEventListener("click", (e) => {
     e.stopPropagation();
