@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.991";
+const APP_FRONTEND_VERSION = "8.6.992";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13718,13 +13718,25 @@ function triggerAvailability(data) {
   const labels = { quota: "Giới hạn lượt gọi", access: "Kiểm tra quyền", timeout: "Quá thời gian", error: "Lỗi chạy nền" };
   return [false, labels[tr.status] || "Lỗi chạy nền", tr.at];
 }
-function jntOrderAvailability(data) {
-  const event=data?.teamHealth?.jnt_order;
-  if (event?.at && data.at-event.at<21600000 && !/đăng nhập/i.test(event.label||"")) {
-    if(event.status==="error") return [false,"Cần đối soát đơn",event.at];
-    if(event.status==="ok") return [true,"Đã tạo đơn",event.at];
-  }
-  return [null,"Chưa có lần tạo đơn gần đây",0];
+let jntWorkerSnapshot=null;
+async function readJntWorkerHealth(signal) {
+  const key=get_apps_script_api_key();
+  if(!key)return null;
+  const auth=await compute_sha256("applam-jnt-status-v1:"+key);
+  const r=await fetch("https://applam-jnt.nguyen27004.workers.dev/status",{
+    headers:{Authorization:"Bearer "+auth},signal,cache:"no-store",redirect:"error"});
+  if(!r.ok)return r.status>=500?{down:true}:null;
+  const d=await r.json();
+  return d?.service==="applam-jnt" && [d.at,d.lastSuccess,d.lastFailure].every(Number.isFinite)?d:null;
+}
+function jntOrderAvailability(data, worker=jntWorkerSnapshot) {
+  const e=data?.teamHealth?.jnt_order;
+  const success=Math.max(worker?.lastSuccess||0,e?.status==="ok"?Number(e.at)||0:0);
+  if(worker?.down)return [false,"Worker gián đoạn",success];
+  if(!worker)return [null,"Chưa kết nối được Worker",success];
+  if(worker.lastFailure>success)return [false,"Lần gửi gần nhất lỗi",success];
+  if(success)return [true,"Đã tạo đơn",success];
+  return [true,"Worker phản hồi",0];
 }
 function vtpAvailability(data) {
   const th = data?.teamHealth?.vtp;
@@ -13883,7 +13895,16 @@ function renderUsageMeters(data) {
   track(timed("usageTrigger",...triggerAvailability(data)), "Trigger tự động");
   track(timed("usageCloudflare",...workerAvailability(data)), "Cloudflare Workers");
   track(timed("usageFacebook",...spendWorkerStatus(data)), "Facebook Ads");
-  track(timed("usageJntOrder",...jntOrderAvailability(data)), "J&T Lên đơn");
+  const orderStatus=jntOrderAvailability(data);
+  track(timed("usageJntOrder",...orderStatus), "J&T Lên đơn");
+  const orderBox=document.getElementById("usageJntOrder");
+  if(orderBox){
+    const last=orderStatus[2],stamp=orderBox.querySelector(".gemini-quota-reset");
+    stamp.hidden=!last;
+    if(last)stamp.textContent="Đơn OK "+new Date(last).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit",hour12:false});
+    else if(orderStatus[0]===true)orderBox.querySelector(".gemini-quota-text").textContent="Chưa có đơn xác nhận";
+    orderBox.title=last?"Lần tạo đơn thành công gần nhất của nhóm (giờ Việt Nam)":"Worker được kiểm tra riêng, chưa xác minh tạo đơn.";
+  }
   track(timed("usageJnt",...jntAvailability(data)), "J&T Kết nối");
   track(timed("usageVtp",...vtpAvailability(data)), "VTP");
   track(timed("usagePancake",...pancakeAvailability(data)), "Pancake");
@@ -13930,6 +13951,7 @@ async function refreshUsageMeters(force = false) {
   const pingStart = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
+  const health=readJntWorkerHealth(ctrl.signal).catch(()=>null);
   try {
     const url = build_apps_script_url("mode=usage_snapshot&t=" + Date.now());
     if (!url) throw Error();
@@ -13943,10 +13965,12 @@ async function refreshUsageMeters(force = false) {
     data.gemini=g;
     data.vietmap=v;
     if (data?.meter !== 1 || !(data.limit > 0)) throw Error();
+    jntWorkerSnapshot=await health;
     googlePing = Date.now() - pingStart;
     googlePingError = "";
     renderUsageMeters(data);
   } catch (e) {
+    jntWorkerSnapshot=await health;
     googlePingError = e.name === "AbortError" ? "timeout" : e.message === "access" ? "access" : navigator.onLine === false ? "offline" : "error";
     renderUsageMeters(googleMonitor);
   } finally {
@@ -14630,7 +14654,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.991";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.992";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26185,6 +26209,7 @@ async function refine_jnt_guess_wards(rows, btn) {
         const dm = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
         if (dm) ymdDate = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
         else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDate = String(r.orderDateYmd).slice(0, 10);
+        noteJntLocal("created");
         okList.push(`[J&T] ${r.name}: ${res.billCode}${shipFeeVal > 0 ? ` (cước ${format_tien_vnd(shipFeeVal)})` : ""}${res.areaFallback ? ` • J&T nhận xã thay thế (${res.usedArea || "xã lân cận"}) — cần kiểm tra` : r.wardGuess ? ` • xã tạm: ${res.usedArea || r.ward} — cần kiểm tra` : r.wardSource ? ` • ${r.wardSource}: ${r.ward}` : ""}`);
         createdMvdItems.push({
           mvd: String(res.billCode).trim(),
