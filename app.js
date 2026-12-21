@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.995";
+const APP_FRONTEND_VERSION = "8.6.997";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -7306,6 +7306,99 @@ function lay_danh_sach_don_sai_mau_size() {
   return results;
 }
 
+function ymd_days_diff_abs(ymdA, ymdB) {
+  if (!ymdA || !ymdB) return 9999;
+  const tA = Date.parse(String(ymdA).slice(0, 10) + "T00:00:00Z");
+  const tB = Date.parse(String(ymdB).slice(0, 10) + "T00:00:00Z");
+  if (!Number.isFinite(tA) || !Number.isFinite(tB)) return 9999;
+  return Math.abs(Math.round((tA - tB) / 86400000));
+}
+
+function is_real_carrier_mvd_for_dup_check(rawMvd) {
+  const s = String(rawMvd || "").trim();
+  if (!s || s === "-" || s === "—") return false;
+  if (typeof la_mvd_ghi_chu_don_khach === "function" && la_mvd_ghi_chu_don_khach(s)) return false;
+  return /[A-Z0-9]{6,}/i.test(s) && /\d{5,}/.test(s);
+}
+
+function build_order_prod_size_sig(row) {
+  if (!row) return "";
+  const sp = bo_dau_tieng_viet(String(row.dong_sp || "")).toUpperCase().replace(/\s+/g, " ").trim();
+  const sz = bo_dau_tieng_viet(String(row.size || "")).toUpperCase().replace(/\s+/g, "").trim();
+  if (!sp) return "";
+  return `${sp}|${sz}`;
+}
+
+function format_prod_size_sig_label(sig) {
+  const parts = String(sig || "").split("|");
+  return parts[1] ? `${parts[0]} size ${parts[1]}` : (parts[0] || "");
+}
+
+function lay_danh_sach_don_trung_mvd(sourceRows) {
+  const rows = Array.isArray(sourceRows) ? sourceRows : (Array.isArray(current_od_raw_list) ? current_od_raw_list : []);
+  if (!rows.length) return [];
+  const byPhone = new Map();
+  for (const row of rows) {
+    if (!row) continue;
+    const st = bo_dau_tieng_viet(String(row.trang_thai || "")).toUpperCase();
+    if (/\b(HUY|HOAN)\b/.test(st)) continue;
+    const mvd = String(row.ma_van_don || row.parent_ma_van_don || "").trim();
+    if (!is_real_carrier_mvd_for_dup_check(mvd)) continue;
+    const phone9 = String(row.sdt || row.parent_sdt || "").replace(/\D/g, "").slice(-9);
+    if (phone9.length < 9) continue;
+    const sig = build_order_prod_size_sig(row);
+    if (!sig) continue;
+    const ymd = (typeof parse_order_ymd === "function" ? parse_order_ymd(row) : "") || String(row.ngay_only || "").slice(0, 10);
+    const key = `${phone9}|${sig}`;
+    if (!byPhone.has(key)) byPhone.set(key, { sig, list: [] });
+    byPhone.get(key).list.push({ row, mvd: mvd.toUpperCase(), ymd });
+  }
+  const results = [];
+  for (const [, bucket] of byPhone) {
+    const mvdMap = new Map();
+    for (const it of bucket.list) {
+      if (!mvdMap.has(it.mvd)) mvdMap.set(it.mvd, { mvd: it.mvd, ymd: it.ymd, items: [] });
+      mvdMap.get(it.mvd).items.push(it.row);
+    }
+    if (mvdMap.size < 2) continue;
+    const mvdEntries = Array.from(mvdMap.values());
+    // Chỉ gắn cờ các cặp MVĐ khác nhau của cùng 1 SĐT + cùng SP + cùng Size nằm trong vòng <= 3 ngày
+    const dupMvdSet = new Set();
+    for (let i = 0; i < mvdEntries.length; i++) {
+      for (let j = i + 1; j < mvdEntries.length; j++) {
+        if (ymd_days_diff_abs(mvdEntries[i].ymd, mvdEntries[j].ymd) <= 3) {
+          dupMvdSet.add(mvdEntries[i].mvd);
+          dupMvdSet.add(mvdEntries[j].mvd);
+        }
+      }
+    }
+    if (dupMvdSet.size < 2) continue;
+    const dupMvds = Array.from(dupMvdSet);
+    const badge = `TRÙNG ${dupMvds.length} MVĐ`;
+    const spLabel = format_prod_size_sig_label(bucket.sig);
+    const reason = `Khách có ${dupMvds.length} mã vận đơn cùng ${spLabel} trong 3 ngày (${dupMvds.join(", ")}) — kiểm tra hủy đơn trùng`;
+    for (const mvdKey of dupMvds) {
+      const entry = mvdMap.get(mvdKey);
+      if (!entry) continue;
+      for (const row of entry.items) {
+        const nextTrangThai = row.trang_thai && !row.trang_thai.includes(badge)
+          ? `${row.trang_thai} • ${badge}`
+          : (row.trang_thai || badge);
+        const nextGhiChu = [row.ghi_chu, reason].filter(Boolean).join(" • ");
+        results.push({
+          ...row,
+          _is_dup_mvd: true,
+          _dup_mvd_badge: badge,
+          _dup_mvd_reason: reason,
+          trang_thai: nextTrangThai,
+          ghi_chu: nextGhiChu,
+        });
+      }
+    }
+  }
+  return results;
+}
+
 function lay_danh_sach_don_loi_vao_don() {
   const m = _odReconcileMemo.loi;
   const fbCampsRef = typeof cached_fb_camps !== "undefined" ? cached_fb_camps : null;
@@ -7370,8 +7463,28 @@ function lay_danh_sach_don_loi_vao_don() {
     }
   }
 
+  // 6. Khách bị đẩy trùng >= 2 mã vận đơn khác nhau trong vòng 3 ngày
+  for (const row of lay_danh_sach_don_trung_mvd()) {
+    const existing = byRowNum.get(row.row_num);
+    if (existing) {
+      const badge = row._dup_mvd_badge || "TRÙNG 2 MVĐ";
+      const nextTrangThai = existing.trang_thai && !existing.trang_thai.includes(badge)
+        ? `${existing.trang_thai} • ${badge}`
+        : (existing.trang_thai || badge);
+      const nextGhiChu = [existing.ghi_chu, row._dup_mvd_reason].filter(Boolean).join(" • ");
+      byRowNum.set(row.row_num, {
+        ...existing,
+        _is_dup_mvd: true,
+        trang_thai: nextTrangThai,
+        ghi_chu: nextGhiChu,
+      });
+    } else {
+      byRowNum.set(row.row_num, row);
+    }
+  }
+
   const loiRes = Array.from(byRowNum.values())
-    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
+    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || row._is_dup_mvd || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
     .sort((a, b) => {
       const ya = parse_order_ymd(a) || "";
       const yb = parse_order_ymd(b) || "";
@@ -14753,7 +14866,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.995";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.997";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -23635,6 +23748,48 @@ function prepare_ship_export_rows(orders, opts) {
     grp.items.push(row);
   }
 
+  // Quét trước các đơn ĐÃ CÓ MVĐ đang hoạt động trên Sheet (trong 3 ngày) theo SĐT + cùng SP + cùng Size
+  const existingMvdByPhoneSig = new Map();
+  try {
+    const fullSheetOrders =
+      typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function" &&
+      typeof data_hien_tai !== "undefined" &&
+      Array.isArray(data_hien_tai) &&
+      data_hien_tai.length > 0
+        ? lay_tat_ca_don_hang_tu_bang_a_den_p(false)
+        : source;
+    for (const sRow of fullSheetOrders) {
+      if (!sRow) continue;
+      const stNorm = bo_dau_tieng_viet(String(sRow.trang_thai || "")).toUpperCase();
+      if (/\b(HUY|HOAN)\b/.test(stNorm)) continue;
+      const mvdVal = String(sRow.ma_van_don || sRow.parent_ma_van_don || "").trim();
+      if (!is_real_carrier_mvd_for_dup_check(mvdVal)) continue;
+      const p9 = String(sRow.sdt || sRow.parent_sdt || "").replace(/\D/g, "").slice(-9);
+      if (p9.length < 9) continue;
+      const sig = build_order_prod_size_sig(sRow);
+      if (!sig) continue;
+      const ymdVal = (typeof parse_order_ymd === "function" ? parse_order_ymd(sRow) : "") || String(sRow.ngay_only || "").slice(0, 10);
+      const k = `${p9}|${sig}`;
+      if (!existingMvdByPhoneSig.has(k)) existingMvdByPhoneSig.set(k, []);
+      existingMvdByPhoneSig.get(k).push({ mvd: mvdVal, ymd: ymdVal, row_num: sRow.row_num, sig });
+    }
+  } catch (eDupScan) {}
+
+  const pendingCountByPhoneSig = new Map();
+  for (const grp of groupedList) {
+    const o = grp.primary;
+    if (o && o.possiblePreviousBill) continue;
+    const { phone: pNorm, valid: pOk } = normalize_vn_phone_for_ship((o && (o.sdt || o.parent_sdt)) || "");
+    if (!pOk || !pNorm) continue;
+    const p9 = pNorm.replace(/\D/g, "").slice(-9);
+    if (p9.length !== 9) continue;
+    const grpSigs = new Set(grp.items.map((it) => build_order_prod_size_sig(it)).filter(Boolean));
+    for (const sig of grpSigs) {
+      const k = `${p9}|${sig}`;
+      pendingCountByPhoneSig.set(k, (pendingCountByPhoneSig.get(k) || 0) + 1);
+    }
+  }
+
   const allCandidates = [];
   const warnings = [];
   let validCount = 0;
@@ -23863,6 +24018,33 @@ function prepare_ship_export_rows(orders, opts) {
       if (!geoChk.ok) issues.push(geoChk.reason);
     }
     if (!sp) issues.push("Thiếu tên sản phẩm");
+    if (phoneValid && phone) {
+      const p9 = phone.replace(/\D/g, "").slice(-9);
+      const curYmd = (typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "") || String(o.ngay_only || "").slice(0, 10);
+      const grpRowNums = new Set(grp.items.map((it) => it && it.row_num).filter(Boolean));
+      const grpSigs = Array.from(new Set(grp.items.map((it) => build_order_prod_size_sig(it)).filter(Boolean)));
+      const matchedMvds = [];
+      const matchedLabels = [];
+      const dupInBatchLabels = [];
+      for (const sig of grpSigs) {
+        const k = `${p9}|${sig}`;
+        const hits = (existingMvdByPhoneSig.get(k) || [])
+          .filter((it) => !grpRowNums.has(it.row_num) && ymd_days_diff_abs(curYmd, it.ymd) <= 3);
+        if (hits.length > 0) {
+          for (const h of hits) matchedMvds.push(h);
+          matchedLabels.push(format_prod_size_sig_label(sig));
+        } else if ((pendingCountByPhoneSig.get(k) || 0) > 1) {
+          dupInBatchLabels.push(`${format_prod_size_sig_label(sig)} (${pendingCountByPhoneSig.get(k)} đơn)`);
+        }
+      }
+      if (matchedMvds.length > 0) {
+        const uniqMvds = Array.from(new Set(matchedMvds.map((it) => it.mvd)));
+        const dateNote = matchedMvds[0].ymd ? ` (${matchedMvds[0].ymd})` : "";
+        issues.push(`Trùng đơn: Khách đã có MVĐ ${uniqMvds.join(", ")}${dateNote} cùng ${matchedLabels.join(", ")}. Kiểm tra tránh lên 2 đơn trùng!`);
+      } else if (dupInBatchLabels.length > 0) {
+        issues.push(`Trùng đơn trong lô: Khách có nhiều đơn chưa lên mã cùng ${dupInBatchLabels.join(", ")}. Kiểm tra gộp đơn hoặc xóa dòng thừa tránh tạo 2 MVĐ!`);
+      }
+    }
 
     const hasHardError = !name || !phoneValid || !addr || !sp;
     if (issues.length > 0) {
