@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.989";
+const APP_FRONTEND_VERSION = "8.6.991";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -677,15 +677,11 @@ function reportTeamHealth(kind, status, label) {
     if (!apiKey) return;
     const now = Date.now();
     const safeLabel = String(label || "").replace(/https?:\/\/\S+/gi, "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 80);
-    // Cập nhật ngay bộ nhớ cục bộ để UI phản hồi tức thì
-    if (googleMonitor && typeof googleMonitor === "object") {
-      if (!googleMonitor.teamHealth || typeof googleMonitor.teamHealth !== "object") googleMonitor.teamHealth = {};
-      googleMonitor.teamHealth[kind] = { status, label: safeLabel, at: now };
-    }
+    if (navigator.onLine === false || (status==="error" && /đăng nhập|phiên hết hạn/i.test(safeLabel))) return;
     const prev = _lastTeamHealthReportMap[kind];
     if (prev) {
       const same = prev.status === status;
-      const minGap = same ? 300000 : 8000;
+      const minGap = same ? 300000 : 0;
       if (now - prev.at < minGap) return;
     }
     _lastTeamHealthReportMap[kind] = { status, label: safeLabel, at: now };
@@ -3212,7 +3208,7 @@ async function checkWorkerConnection(force = false) {
   try {
     const r=await fetch(SPEND_ENDPOINT,{method:"OPTIONS",redirect:"error",cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(9000)});
     recordWorkerHealth(seq,r.status===204?"online":r.status===429?"rate":"failed");
-  } catch {recordWorkerHealth(seq,"failed");}
+  } catch { /* No HTTP response: local connectivity is inconclusive. */ }
 }
 let pushWorkerHealth = { at: 0, state: "" }, pushWorkerSeq = 0;
 async function checkPushWorkerConnection(force = false) {
@@ -3230,7 +3226,7 @@ async function checkPushWorkerConnection(force = false) {
     pushWorkerHealth = { at: Date.now(), state: r.ok ? "online" : "failed" };
   } catch {
     if (seq !== pushWorkerSeq) return;
-    pushWorkerHealth = { at: Date.now(), state: "failed" };
+    return;
   }
   if (pushWorkerHealth.state === "online") reportTeamHealth("push_worker", "ok", "Worker hoạt động");
   else if (pushWorkerHealth.state === "failed") reportTeamHealth("push_worker", "error", "Mất kết nối Worker");
@@ -3238,13 +3234,7 @@ async function checkPushWorkerConnection(force = false) {
 }
 function workerAvailability(data) {
   const th = data?.teamHealth?.cf_worker;
-  const local = workerHealth;
-  const useLocal = local.at && (!th?.at || local.at >= th.at) && Date.now() - local.at < 900000;
-  if (useLocal) {
-    if (local.state === "ok" || local.state === "online") return [true, local.state === "ok" ? "Đã phản hồi" : "Kết nối được", local.at];
-    return [false, ({access:"Kiểm tra đăng nhập",rate:"Đang giới hạn",failed:"Mất kết nối"})[local.state] || "Lỗi Worker", local.at];
-  }
-  if (th?.at && Date.now() - th.at < 21600000) {
+  if (th?.at && data?.at - th.at < 21600000) {
     return [th.status === "ok", th.label || (th.status === "ok" ? "Kết nối được" : "Lỗi Worker"), th.at];
   }
   return [null, "Chưa xác minh", 0];
@@ -3252,26 +3242,16 @@ function workerAvailability(data) {
 function sheetWriteAvailability(data) {
   const w=data?.sheets?.write;
   const th=data?.teamHealth?.write;
-  const local=sheetSyncNote;
-  if(local && Date.now()-local.at<900000 && local.at>Math.max(w?.at||0, th?.at||0) && local.level==="error")
-    return [false,"Ghi thất bại",local.at];
-  if(th?.at && Date.now()-th.at<21600000 && th.at>(w?.at||0))
+  if(th?.at && data?.at-th.at<21600000 && th.at>(w?.at||0))
     return [th.status==="ok", th.label || (th.status==="ok"?"Ghi thành công":"Ghi thất bại"), th.at];
-  if(!w?.at || !w.status || w.status==="unknown" || Math.max(Date.now(),data.at||0)-w.at>21600000)
+  if(!w?.at || !w.status || w.status==="unknown" || data.at-w.at>21600000)
     return [null,"Chưa có lần ghi gần đây",0];
   return [w.status==="ok",({ok:"Ghi thành công",quota:"Bị giới hạn",access:"Kiểm tra quyền ghi",timeout:"Quá thời gian"})[w.status]||"Ghi thất bại",w.at];
 }
 let workerSpendState = { at:0, state:"" }, spendRequestSeq=0;
 function spendWorkerStatus(data) {
   const th = data?.teamHealth?.fb_spend;
-  const local = workerSpendState;
-  const useLocal = local.at && (!th?.at || local.at >= th.at) && Date.now() - local.at < 900000;
-  if (useLocal) {
-    if (local.state === "ok") return [true, "Đã tải chi phí", local.at];
-    if (local.state === "partial") return [null, "Chưa đủ tài khoản", local.at];
-    return [false, ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads", worker:"Chờ Worker"})[local.state] || "Không tải được Ads", local.at];
-  }
-  if (th?.at && Date.now() - th.at < 21600000) {
+  if (th?.at && data?.at - th.at < 21600000) {
     if (th.status === "ok") return [true, th.label || "Đã tải chi phí", th.at];
     if (th.status === "partial") return [null, th.label || "Chưa đủ tài khoản", th.at];
     return [false, th.label || "Không tải được Ads", th.at];
@@ -3301,12 +3281,12 @@ async function fetchSpend(acts, range, signal, main=false, force=false) {
     state=!failed.length?"ok":failed.length<acts.length?"partial":json?.accounts?.[failed[0]]?.reason||"transport";
     return json;
   } finally {
-    recordWorkerHealth(requestSeq,health);
+    if(health!=="failed" || state!=="worker") recordWorkerHealth(requestSeq,health);
     if(main && seq===spendRequestSeq) {
       workerSpendState={at:Date.now(),state};
       if (state === "ok") reportTeamHealth("fb_spend", "ok", "Đã tải chi phí");
       else if (state === "partial") reportTeamHealth("fb_spend", "partial", "Chưa đủ tài khoản");
-      else reportTeamHealth("fb_spend", "error", ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads", worker:"Chờ Worker"})[state] || "Không tải được Ads");
+      else if(state!=="worker" || health!=="failed") reportTeamHealth("fb_spend", "error", ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads", worker:"Chờ Worker"})[state] || "Không tải được Ads");
       if(document.getElementById("settingsPopup")?.classList.contains("hidden")===false)renderUsageMeters(googleMonitor);
     }
   }
@@ -13641,7 +13621,7 @@ function noteJntLocal(state) {
   jntLocalSync = {state, at:Date.now()};
   if (state === "created") reportTeamHealth("jnt_order", "ok", "Lên đơn OK");
   else if (state === "unconfirmed") reportTeamHealth("jnt_order", "error", "Cần đối soát đơn");
-  else if (state === "ok" || state === "lookup" || state === "ready" || state === "idle") {
+  else if (state === "ok" || state === "lookup") {
     reportTeamHealth("jnt_sync", "ok", state === "lookup" ? "Đã tra vận đơn" : "Đang hoạt động");
   }
   // Không đẩy trạng thái "máy này chưa đăng nhập / lỗi check local" thành lỗi chung cả team
@@ -13652,14 +13632,15 @@ function jntCloudPaused() {
     Date.now() - googleMonitor.at < (googleMonitor.daily ? 900000 : 45000));
 }
 function jntAvailability(data) {
+
   data = data || {};
   const th = data?.teamHealth?.jnt_sync;
-  const thFresh = Boolean(th?.at && Date.now() - th.at < 21600000);
+  const thFresh = Boolean(th?.at && data?.at - th.at < 21600000);
   const thIsLocalLoginNoise = Boolean(th && th.status === "error" && /đăng nhập/i.test(String(th.label || "")));
   const recent = t => t > 0 && data.at >= t && data.at - t < 21600000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
-  if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
-  if (fail && data.jntReason !== "login") {
+
+  if (fail && data.jntReason !== "login" && !(thFresh && th.status==="ok" && th.at>data.jntErrorAt)) {
     const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
     return [false, labels[data.jntReason] || "Chờ đồng bộ lại", data.jntErrorAt || 0];
   }
@@ -13676,12 +13657,7 @@ function jntAvailability(data) {
   if (data.hasJntOpenConfig === false) return [false, "Thiếu cấu hình J&T", data.at || 0];
   return [null, "Chưa xác minh", 0];
 }
-function salesAvailability(data,now=Date.now()) {
-  const local = googleSalesHealth;
-  if (typeof navigator !== "undefined" && navigator.onLine===false) return [false,"offline"];
-  if (local.checkedAt && now-local.checkedAt<900000) {
-    return [local.state==="ok",local.state,local.checkedAt];
-  }
+function salesAvailability(data,now=data?.at) {
   const remote=data?.sheets?.sales;
   if(remote?.at && remote.status!=="unknown" && data.at>=remote.at && data.at-remote.at<900000 &&
      Math.abs(now-data.at)<900000) return [remote.status==="ok",remote.status,remote.at];
@@ -13724,12 +13700,7 @@ function showGoogleHealth() {
   bar.parentElement.hidden=up==null;
   bar.parentElement.className="gemini-quota-bar-track"+(failed?" is-empty":"");
   const note=document.querySelector("#usageWrite .sheet-sync-note");
-  if(note) {
-    const recent=sheetSyncNote && Date.now()-sheetSyncNote.at<900000;
-    note.hidden=!recent;
-    note.textContent=recent ? "Ghi trạng thái J&T · "+sheetSyncNote.text : "";
-    note.style.color=recent && sheetSyncNote.level==="error" ? "#df4444" : "inherit";
-  }
+  if(note) note.hidden=true;
   const issues=["sales","read","write","trigger"].filter(k=>sh?.[k]?.at && data.at-sh[k].at<300000 && errors[sh[k].status]);
   badge.title=issues.map(k=>k+" · "+errors[sh[k].status]).join(" • ");
 }
@@ -13741,43 +13712,25 @@ function usageLabel(vi, en, zh) {
 function triggerAvailability(data) {
   const tr = data?.sheets?.trigger;
   if (!tr?.at || !tr.status || tr.status === "unknown") return [null, "Chưa chạy gần đây", 0];
-  const age = Math.max(Date.now(), data.at || 0) - tr.at;
+  const age = data.at - tr.at;
   if (age > 1800000) return [null, "Lần chạy đã cũ", tr.at];
   if (tr.status === "ok") return [true, "Đang chạy nền", tr.at];
   const labels = { quota: "Giới hạn lượt gọi", access: "Kiểm tra quyền", timeout: "Quá thời gian", error: "Lỗi chạy nền" };
   return [false, labels[tr.status] || "Lỗi chạy nền", tr.at];
 }
 function jntOrderAvailability(data) {
-  if (["127.0.0.1","localhost"].includes(location.hostname) && /Windows/i.test(navigator.userAgent)) {
-    const {state,at}=jntLocalSync;
-    if (window._jnt_logged_out_local || state==="login") return [false,"Đăng nhập J&T",at];
-    if (Date.now()-at<900000) {
-      if (state==="unconfirmed") return [false,"Cần đối soát đơn",at];
-      if (state==="created") return [true,"Cloudflare · Đã tạo đơn",at];
-      if (state==="network") return [null,"Kiểm tra kết nối J&T",at];
-    }
-    return [null,"Cloudflare · Chờ tạo đơn",0];
+  const event=data?.teamHealth?.jnt_order;
+  if (event?.at && data.at-event.at<21600000 && !/đăng nhập/i.test(event.label||"")) {
+    if(event.status==="error") return [false,"Cần đối soát đơn",event.at];
+    if(event.status==="ok") return [true,"Đã tạo đơn",event.at];
   }
-  data = data || {};
-  const th = data?.teamHealth?.jnt_order;
-  if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
-  if (data.daily || data.googleRate) return [false, data.daily ? "Google hết hạn mức" : "Google tạm giới hạn", data.at || 0];
-  if (data.hasJntOpenConfig === false) return [false, "Thiếu cấu hình Open API", data.at || 0];
-  if (th?.at && Date.now() - th.at < 21600000) {
-    return [th.status === "ok", th.label || (th.status === "ok" ? "Lên đơn OK" : "Cần đối soát đơn"), th.at];
-  }
-  const recentLocal = Date.now() - jntLocalSync.at < 900000 ? jntLocalSync.state : "";
-  if (recentLocal === "unconfirmed") return [false, "Cần đối soát đơn", jntLocalSync.at];
-  if (recentLocal === "created") return [true, "Lên đơn OK", jntLocalSync.at];
-  if (data.hasJntOpenConfig === true && data.fetchVerified) return [true, "Sẵn sàng lên đơn", data.at || 0];
-  if (data.hasJntOpenConfig === true) return [null, "Đã cấu hình · Chờ xác minh", data.at || 0];
-  return [null, "Chưa xác minh", 0];
+  return [null,"Chưa có lần tạo đơn gần đây",0];
 }
 function vtpAvailability(data) {
   const th = data?.teamHealth?.vtp;
-  const thFresh = Boolean(th?.at && Date.now() - th.at < 21600000);
+  const thFresh = Boolean(th?.at && data?.at - th.at < 21600000);
   const thIsLocalNoise = Boolean(th && th.status === "error" && /chưa đăng nhập/i.test(String(th.label || "")));
-  if (data?.hasVtpToken === true) return [true, "Có token Cloud", (thFresh && th.status === "ok" ? th.at : data.at) || 0];
+  if (data?.hasVtpToken === true && (!thFresh || thIsLocalNoise)) return [true, "Có token Cloud", data.at || 0];
   if (thFresh && th.status === "ok") return [true, th.label || "Đang hoạt động", th.at];
   if (thFresh && !thIsLocalNoise && th.status === "error") return [false, th.label || "Lỗi VTP", th.at];
   if (data?.hasVtpToken === false) return [false, "Thiếu token VTP chung", data.at || 0];
@@ -13785,45 +13738,48 @@ function vtpAvailability(data) {
 }
 function pancakeAvailability(data) {
   const th = data?.teamHealth?.pancake;
-  const useLocal = pancakeHealth.at && (!th?.at || pancakeHealth.at >= th.at) && Date.now() - pancakeHealth.at < 21600000;
-  if (useLocal) {
-    if (pancakeHealth.state === "ok") return [true, pancakeHealth.msg || "Kết nối OK", pancakeHealth.at];
-    return [false, pancakeHealth.msg || "Lỗi Pancake", pancakeHealth.at];
-  }
-  if (th?.at && Date.now() - th.at < 21600000) {
+  if (th?.at && data?.at - th.at < 21600000) {
     return [th.status === "ok", th.label || (th.status === "ok" ? "Kết nối OK" : "Lỗi Pancake"), th.at];
   }
   return [null, "Chưa tải gần đây", 0];
 }
 function pushAvailability(data) {
   const th = data?.teamHealth?.push_worker;
-  const ph = pushWorkerHealth;
+
   if (data?.hasPushWorker === false) return [false, "Chưa gắn Push Worker", data.at || 0];
   const cnt = Number(data?.pushSubCount);
   const cntTxt = Number.isFinite(cnt) && data?.pushSubCount != null ? ` · ${cnt} máy` : "";
-  const useLocal = ph.at && (!th?.at || ph.at >= th.at) && Date.now() - ph.at < 900000;
-  if (useLocal) {
-    if (ph.state === "failed") return [false, "Mất kết nối Worker", ph.at];
-    if (ph.state === "missing") return [false, "Chưa gắn Push Worker", ph.at];
-    if (ph.state === "online") return [true, `Worker OK${cntTxt}`, ph.at];
-  }
-  if (th?.at && Date.now() - th.at < 21600000) {
+  if (th?.at && data?.at - th.at < 21600000) {
     return [th.status === "ok", th.status === "ok" ? `Worker OK${cntTxt}` : (th.label || "Mất kết nối Worker"), th.at];
   }
   if (data?.hasPushWorker === true) return [null, "Chưa kiểm tra Worker", 0];
   return [null, "Chưa xác minh", 0];
 }
-function acctOcrAvailability() {
-  const hasKey = typeof get_applam_gemini_api_key === "function" && Boolean(get_applam_gemini_api_key());
-  const hasBarcode = typeof globalThis.BarcodeDetector === "function";
-  if (!hasKey) {
-    return [false, hasBarcode ? "Thiếu Gemini Key (chỉ barcode)" : "Thiếu Gemini Key", 0, 0];
+function sharedQuota(data,kind) {
+  const g=kind==="gemini";
+  const q=data?.[kind];
+  if(!q?.ok || !(g?q.ptDay:q.vnDay) || !Number.isFinite(q.used))return null;
+  const exhausted=g?q.exhaustedPtDay===q.ptDay:!q.hasKey || q.exhaustedVnDay===q.vnDay;
+  const limit=g?GEMINI_DAILY_QUOTA_REF:VIETMAP_DAILY_QUOTA_REF;
+  const pct=exhausted || q.used>=limit ? 0 : Math.max(1,Math.round(100*(1-q.used/limit)));
+  return {pct,used:q.used,missing:!g&&!q.hasKey};
+}
+function renderSharedQuota(data,kind) {
+  const q=sharedQuota(data,kind);
+  const el=suffix=>document.getElementById(kind+suffix);
+  const badge=el("KeyStatusBadge"),fill=el("QuotaBarFill"),text=el("QuotaText"),reset=el("QuotaResetText");
+  if(badge){
+    badge.textContent=!q?"Chưa đồng bộ":q.missing?"Chưa cấu hình":q.pct?"Cả nhóm":"Hết hạn mức";
+    badge.className="jnt-status-badge "+(!q?"is-warning":q.pct?"is-logged-in":"is-logged-out");
   }
-  const qInfo = typeof get_gemini_quota_summary === "function" ? get_gemini_quota_summary() : { pct: 100, exhausted: false };
-  if (qInfo.exhausted) return [false, "Hết lượt Gemini", qInfo.lastCheckedAt || 0, 0];
-  if (qInfo.lastLiveStatus === "error") return [false, "Lỗi Gemini Key", qInfo.lastCheckedAt || 0, 0];
-  const pct = Math.max(0, Math.min(100, Number(qInfo.pct ?? 100)));
-  return [pct > 0, hasBarcode ? "AI + Barcode sẵn sàng" : "AI OCR sẵn sàng", qInfo.lastCheckedAt || 0, pct];
+  if(text)text.textContent=q?q.pct+"% khả dụng · Đã dùng "+q.used+" lượt cả nhóm":"Chờ dữ liệu từ máy chủ";
+  if(reset)reset.textContent=q?(kind==="gemini"?get_gemini_reset_countdown_info():get_vietmap_reset_countdown_info()).text:"";
+  if(fill)fill.style.width=(q?.pct||0)+"%";
+  for(const node of [fill,text])if(node){
+    node.classList.toggle("is-exhausted",q?.pct===0);
+    node.classList.toggle("is-low",!!q?.pct && q.pct<50);
+  }
+  return !q?"warn":q.pct?"ok":"err";
 }
 function updateUsageOverallSummary(states, errNames = []) {
   const card = document.getElementById("usageOverallSummary");
@@ -13858,8 +13814,8 @@ function updateUsageOverallSummary(states, errNames = []) {
   }
   if (sub) {
     const gsVerTxt = googleMonitor?.gsVer ? ` • Apps Script v${googleMonitor.gsVer}` : "";
-    const pingTxt = googlePing > 0 ? ` • Phản hồi ${googlePing}ms` : "";
-    sub.textContent = `Đồng bộ chung toàn team · 100% = OK · 0% = đang lỗi${gsVerTxt}${pingTxt}`;
+    sub.textContent = (googlePingError?"Mất đồng bộ · Dữ liệu gần nhất":"Dữ liệu chung cả nhóm")+
+      (googleMonitor?.at?" · "+new Date(googleMonitor.at).toLocaleTimeString("vi-VN",{hour12:false}):"")+gsVerTxt;
   }
 }
 
@@ -13932,7 +13888,9 @@ function renderUsageMeters(data) {
   track(timed("usageVtp",...vtpAvailability(data)), "VTP");
   track(timed("usagePancake",...pancakeAvailability(data)), "Pancake");
   track(timed("usagePush",...pushAvailability(data)), "Web Push");
-  const [ocrUp, ocrLabel, ocrAt, ocrPct] = acctOcrAvailability();
+  const oq=sharedQuota(data,"gemini");
+  const ocrPct=oq?.pct,ocrUp=oq?ocrPct>0:null,ocrAt=data?.at||0;
+  const ocrLabel=!oq?"Chờ hạn mức Gemini":ocrUp?"Còn lượt Gemini":"Hết lượt Gemini";
   track(timed("usageAcctOcr", ocrUp, ocrLabel, ocrAt), "Đọc MVĐ ảnh");
   if (ocrUp === true && Number.isFinite(ocrPct) && ocrPct < 100) {
     const ocrBox = document.getElementById("usageAcctOcr");
@@ -13950,20 +13908,8 @@ function renderUsageMeters(data) {
       ocrBox.querySelector(".gemini-quota-bar-track")?.classList.toggle("is-warn", ocrPct > 0 && ocrPct < 50);
     }
   }
-  // Gemini AI card status
-  const gKey = typeof get_applam_gemini_api_key === "function" ? get_applam_gemini_api_key() : "";
-  const gInfo = typeof get_gemini_quota_summary === "function" ? get_gemini_quota_summary() : { pct: 0, exhausted: false };
-  const gErr = !gKey || gInfo.exhausted || gInfo.lastLiveStatus === "error" || gInfo.pct === 0;
-  track(gErr ? "err" : "ok", "Gemini AI");
-  // Vietmap API card status
-  const vmSt = typeof _vietmap_quota_state !== "undefined" ? (_vietmap_quota_state || {}) : {};
-  if (!vmSt.synced && !vmSt.hasKey) track("warn", "Vietmap API");
-  else {
-    const vmReset = typeof get_vietmap_reset_countdown_info === "function" ? get_vietmap_reset_countdown_info() : { vnDay: "" };
-    const vmSame = !vmSt.vnDay || vmSt.vnDay === vmReset.vnDay;
-    const vmEx = Boolean(vmSame && vmSt.exhaustedVnDay && vmSt.exhaustedVnDay === vmReset.vnDay);
-    track(!vmSt.hasKey || vmEx ? "err" : "ok", "Vietmap API");
-  }
+  track(renderSharedQuota(data,"gemini"),"Gemini AI");
+  track(renderSharedQuota(data,"vietmap"),"Vietmap API");
   showGoogleHealth();
   updateUsageOverallSummary(statuses, errNames);
 }
@@ -13981,26 +13927,28 @@ async function refreshUsageMeters(force = false) {
   }
   checkWorkerConnection(isForced).catch(()=>{});
   checkPushWorkerConnection(isForced).catch(()=>{});
-  if (typeof window.refresh_jnt_settings_status === "function") window.refresh_jnt_settings_status().catch(()=>{});
-  if (typeof window.refresh_vtp_settings_status === "function") window.refresh_vtp_settings_status().catch(()=>{});
-  if (typeof sync_gemini_quota_with_cloud === "function") sync_gemini_quota_with_cloud().catch(()=>{});
-  if (typeof sync_vietmap_quota_with_cloud === "function") sync_vietmap_quota_with_cloud().catch(()=>{});
   const pingStart = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
     const url = build_apps_script_url("mode=usage_snapshot&t=" + Date.now());
     if (!url) throw Error();
-    const res = await fetch(url, {cache:"no-store", signal:ctrl.signal});
-    if (!res.ok || !/application\/json/i.test(res.headers.get("content-type") || "")) throw Error([401,403].includes(res.status) ? "access" : "error");
-    const data = await res.json();
+    const read=async url=>{
+      const res=await fetch(url,{cache:"no-store",signal:ctrl.signal});
+      if(!res.ok)throw Error("error");
+      return res.json();
+    };
+    const [data,g,v]=await Promise.all([read(url),...["gemini","vietmap"].map(k=>
+      read(build_apps_script_url("mode=get_"+k+"_quota")).catch(()=>null))]);
+    data.gemini=g;
+    data.vietmap=v;
     if (data?.meter !== 1 || !(data.limit > 0)) throw Error();
     googlePing = Date.now() - pingStart;
     googlePingError = "";
     renderUsageMeters(data);
   } catch (e) {
     googlePingError = e.name === "AbortError" ? "timeout" : e.message === "access" ? "access" : navigator.onLine === false ? "offline" : "error";
-    renderUsageMeters(null);
+    renderUsageMeters(googleMonitor);
   } finally {
     clearTimeout(timer);
     usageLoading = false;
@@ -14682,7 +14630,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.989";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.991";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -21938,6 +21886,7 @@ function mask_gemini_key_label(k) {
 }
 
 function update_gemini_key_settings_ui() {
+  if(document.getElementById("settingsPopup")?.classList.contains("is-usage-view")) return;
   const badge = document.getElementById("geminiKeyStatusBadge");
   const input = document.getElementById("geminiApiKeyInput");
   const k = get_applam_gemini_api_key();
@@ -22014,6 +21963,7 @@ function get_vietmap_reset_countdown_info() {
 }
 
 function update_vietmap_quota_settings_ui() {
+  if(document.getElementById("settingsPopup")?.classList.contains("is-usage-view")) return;
   const badge = document.getElementById("vietmapKeyStatusBadge");
   const qText = document.getElementById("vietmapQuotaText");
   const qReset = document.getElementById("vietmapQuotaResetText");
@@ -26498,7 +26448,7 @@ async function refine_jnt_guess_wards(rows, btn) {
         }
       ).catch(()=>null);
       if (cd?.duplicate || cd?.authExpired || Number(cd?.code) === 401) {
-        noteJntLocal(cd.duplicate ? "unconfirmed" : "login");
+        if (!cd.duplicate) noteJntLocal("login");
         record_jt_fail_detail(failList,r,cd.duplicate
           ? "[J&T] Đơn đã gửi hoặc đang xử lý. Kiểm tra J&T trước khi tiếp tục. Đã dừng lô."
           : "[J&T] Phiên hết hạn. Đăng nhập lại trong Cài đặt. Đã dừng lô.");
