@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.998";
+const APP_FRONTEND_VERSION = "8.6.999";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14105,6 +14105,71 @@ function renderUsageMeters(data) {
   const [salesUp] = salesAvailability(data);
   track(salesUp === true ? "ok" : salesUp === false ? "err" : "warn", "Doanh số Sheet");
   track(timed("usageWrite",...sheetWriteAvailability(data)), "Ghi Sheet");
+  // Hiệu năng Sheet (% càng thấp càng nên tối ưu / chốt tháng)
+  {
+    const spBox = document.getElementById("usageSheetPerf");
+    let sp = data && data.sheetPerf && Number.isFinite(Number(data.sheetPerf.pct)) ? data.sheetPerf : null;
+    if (!sp) {
+      const tkEst = Array.isArray(data_hien_tai) && data_hien_tai.length > 1 ? data_hien_tai.length - 1 : 0;
+      const s0Est = Array.isArray(data_tong_don_upyo) && data_tong_don_upyo.length > 1 ? data_tong_don_upyo.length - 1 : 0;
+      const totEst = tkEst + s0Est;
+      if (totEst > 0) {
+        sp = {
+          pct: Math.max(0, Math.min(100, Math.round(100 - (totEst * 100) / 40000))),
+          dataRows: totEst,
+          tkRows: tkEst,
+          s0Rows: s0Est,
+          blankRows: 0,
+          limitRows: 40000,
+          estimated: true,
+        };
+      }
+    }
+    if (!sp) {
+      track(timed("usageSheetPerf", null, tr("Chưa đo", "Pending", "待测"), 0), "Hiệu năng Sheet");
+    } else {
+      const pctVal = Math.max(0, Math.min(100, Math.round(Number(sp.pct) || 0)));
+      const isCrit = pctVal < 30;
+      const isLow = pctVal >= 30 && pctVal < 60;
+      const statusLbl = isCrit
+        ? tr("Nên tối ưu", "Optimize", "需优化")
+        : isLow
+          ? tr("Hơi dày", "Heavy", "较重")
+          : pctVal >= 80
+            ? tr("Rất mượt", "Fast", "流畅")
+            : tr("Mượt", "Good", "良好");
+      availability("usageSheetPerf", !isCrit, statusLbl);
+      if (spBox) {
+        const badge = spBox.querySelector(".usage-status");
+        if (badge && isLow) badge.className = "jnt-status-badge usage-status is-warning";
+        const barFill = spBox.querySelector(".gemini-quota-bar-fill");
+        const barTrack = spBox.querySelector(".gemini-quota-bar-track");
+        const infoEl = spBox.querySelector(".gemini-quota-text");
+        const resetEl = spBox.querySelector(".gemini-quota-reset");
+        if (barTrack) {
+          barTrack.hidden = false;
+          barTrack.className = "gemini-quota-bar-track" + (isLow ? " is-warn" : isCrit ? " is-empty" : "");
+        }
+        if (barFill) {
+          barFill.style.width = `${pctVal}%`;
+          barFill.className = "gemini-quota-bar-fill" + (isCrit ? " is-exhausted" : isLow ? " is-low" : "");
+        }
+        if (infoEl) {
+          infoEl.textContent = `${sp.estimated ? "≈ " : ""}${pctVal}% ${tr("mượt", "healthy", "流畅")}`;
+          infoEl.className = "gemini-quota-text" + (isCrit ? " is-exhausted" : isLow ? " is-low" : "");
+        }
+        if (resetEl) {
+          resetEl.hidden = false;
+          resetEl.textContent = `${Number(sp.dataRows || 0).toLocaleString("vi-VN")} dòng`;
+        }
+        const tkTxt = Number(sp.tkRows || 0).toLocaleString("vi-VN");
+        const s0Txt = Number(sp.s0Rows || 0).toLocaleString("vi-VN");
+        const blTxt = Number(sp.blankRows || 0).toLocaleString("vi-VN");
+        spBox.title = `Đơn tổng hợp: ${tkTxt} dòng · Tổng đơn: ${s0Txt} dòng${sp.blankRows ? ` · Dòng trống dư: ${blTxt}` : ""} (ngưỡng tối ưu ${Number(sp.limitRows || 40000).toLocaleString("vi-VN")} dòng). Tự dọn ngày 20 hàng tháng.`;
+      }
+      track(isCrit ? "err" : "ok", "Hiệu năng Sheet");
+    }
+  }
   track(timed("usageTrigger",...triggerAvailability(data)), "Trigger tự động");
   track(timed("usageCloudflare",...workerAvailability(data)), "Cloudflare Workers");
   track(timed("usageFacebook",...spendWorkerStatus(data)), "Facebook Ads");
@@ -14881,7 +14946,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.998";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.999";
   let winSizeMb = "";
   let macSizeMb = "";
 
