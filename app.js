@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.982";
+const APP_FRONTEND_VERSION = "8.6.983";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -1984,7 +1984,7 @@ function apply_language_ui(rerenderDashboard = false) {
   setText("headerSpText", dict.top5SpHeader);
 
   setText("settingsTitleText", dict.settingsTitle);
-  setText("settingsUsageLabel",usageLabel("Hạn mức","Usage","用量"));
+  setText("settingsUsageLabel",usageLabel("GIÁM SÁT HỆ THỐNG","SYSTEM MONITOR","系统监控"));
   setText("lblSettingVoice", dict.lblVoice);
   setText("lblSettingPopup", dict.lblPopup);
   setText("lblSettingFontSize", dict.lblFontSize);
@@ -13884,8 +13884,8 @@ function setSettingsPage(usage,focus=true) {
   main.hidden=usage;
   meters.hidden=!usage;
   panel.querySelector(".settings-columns").scrollTop=0;
-  document.getElementById("settingsTitleText").textContent=usage?usageLabel("HẠN MỨC & KẾT NỐI","USAGE & CONNECTIONS","用量与连接"):t().settingsTitle;
-  document.getElementById("settingsUsageLabel").textContent=usage?usageLabel("Quay lại","Back","返回"):usageLabel("Hạn mức","Usage","用量");
+  document.getElementById("settingsTitleText").textContent=usage?usageLabel("GIÁM SÁT HỆ THỐNG","SYSTEM MONITOR","系统监控"):t().settingsTitle;
+  document.getElementById("settingsUsageLabel").textContent=usage?usageLabel("Quay lại","Back","返回"):usageLabel("GIÁM SÁT HỆ THỐNG","SYSTEM MONITOR","系统监控");
   nav.querySelector("path").setAttribute("d",usage?"M20 12H4m7-7-7 7 7 7":"M4 19h16M6 15v-4m6 4V5m6 10V8");
   nav.setAttribute("aria-expanded",String(usage));
   if(focus)nav.focus({preventScroll:true});
@@ -14522,7 +14522,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.982";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.983";
   let winSizeMb = "";
   let macSizeMb = "";
 

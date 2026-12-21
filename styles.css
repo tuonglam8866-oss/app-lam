@@ -16328,7 +16328,7 @@ html #settingsPopup.settings-popup.is-usage-view {width:min(1240px,calc(100vw - 
   display:inline-flex; align-items:center; justify-content:center; gap:7px;
   border:1px solid #995115; background:linear-gradient(145deg,#ae5b16,#874011);
   color:#fff; box-shadow:0 2px 5px #6b351620; font:inherit; font-size:13px;
-  font-weight:800; border-radius:10px; padding:0 14px; height:34px; cursor:pointer;
+  font-weight:800; border-radius:10px; padding:0 14px; height:34px; cursor:pointer; white-space:nowrap;
 }
 #settingsPopup .settings-nav:hover {filter:brightness(1.1)}
 #settingsPopup .settings-nav:focus-visible {outline:2px solid #df8a25; outline-offset:2px}
