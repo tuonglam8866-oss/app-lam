@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.972";
+const APP_FRONTEND_VERSION = "8.6.973";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3028,12 +3028,13 @@ async function tai_du_lieu_google_sheets(
   const directUrl = build_apps_script_url(queryStr);
   const markSales = (state, start) => {
     if (dashboardId === null || dashboardId !== _syncRequestId) return;
+    googleSalesHealth.checkedAt = Date.now();
     googleSalesHealth.state = state;
     if (state === "ok") {
       googleSalesHealth.at = Date.now();
       googleSalesHealth.ms = Date.now() - start;
     }
-    if (googleMonitor && !document.getElementById("settingsPopup")?.classList.contains("hidden")) showGoogleHealth();
+    if (!document.getElementById("settingsPopup")?.classList.contains("hidden")) showGoogleHealth();
   };
   if (!directUrl) { markSales("access"); return false; }
 
@@ -13254,23 +13255,28 @@ let usageLoading = false, usageTimer = null;
 let jntLocalSync = {state:"", at:0};
 function noteJntLocal(state) {
   jntLocalSync = {state, at:Date.now()};
-  if (googleMonitor && !document.getElementById("settingsPopup")?.classList.contains("hidden")) renderUsageMeters(googleMonitor);
+  if (!document.getElementById("settingsPopup")?.classList.contains("hidden")) renderUsageMeters(googleMonitor);
 }
 function jntCloudPaused() {
   return Boolean(googleMonitor && (googleMonitor.daily || googleMonitor.googleRate) &&
     Date.now() - googleMonitor.at < (googleMonitor.daily ? 900000 : 45000));
 }
 function jntAvailability(data) {
+  data = data || {};
   const local = Date.now() - jntLocalSync.at < 240000 ? jntLocalSync.state : "";
   const recent = t => t > 0 && data.at >= t && data.at - t < 900000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
   if (local === "unconfirmed") return [false, "Cần đối soát J&T"];
   if (local === "ok" || local === "created") return [true,"Qua EXE"];
-  if (local === "ready" || local === "idle") return [null,"EXE đã đăng nhập"];
-  if (data.daily || data.googleRate) return [false, local === "login" ? "Đăng nhập J&T trên EXE" : "Kiểm tra phiên J&T"];
-  if (data.jntOrderDown) return [false, "Chưa xác nhận tạo đơn"];
-  if (local === "write") return [false, "Chưa ghi được Sheet"];
-  if (local === "partial") return [null, "Đồng bộ một phần"];
+  if (local === "write") return [false,"Chưa ghi được Sheet"];
+  if (local === "partial") return [null,"Đồng bộ một phần"];
+  if (local === "ready" || local === "idle") return [true,"Phiên EXE hợp lệ"];
+  if (data.jntOrderDown) return [false,"Cần đối soát J&T"];
+  if (data.daily || data.googleRate) {
+    if (local === "login") return [false,"Đăng nhập J&T"];
+    if (local === "network") return [false,"Kiểm tra kết nối J&T"];
+    return [null,"Chưa xác minh"];
+  }
   if (fail) {
     const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",login:"Đăng nhập lại J&T",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
     return [false, labels[data.jntReason] || "Chờ đồng bộ lại"];
@@ -13279,6 +13285,17 @@ function jntAvailability(data) {
   if (local === "login") return [false, "Đăng nhập lại J&T"];
   if (local === "network") return [false, "Kiểm tra kết nối J&T"];
   return [null, "Chưa xác minh"];
+}
+function salesAvailability(data,now=Date.now()) {
+  const local = googleSalesHealth;
+  if (typeof navigator !== "undefined" && navigator.onLine===false) return [false,"offline"];
+  if (local.checkedAt && now-local.checkedAt<900000) {
+    return [local.state==="ok",local.state,local.checkedAt];
+  }
+  const remote=data?.sheets?.sales;
+  if(remote?.at && remote.status!=="unknown" && data.at>=remote.at && data.at-remote.at<900000 &&
+     Math.abs(now-data.at)<900000) return [remote.status==="ok",remote.status,remote.at];
+  return [null,"unknown"];
 }
 let googleSalesHealth = { at: 0, state: "unknown", ms: 0 };
 let googleMonitor = null, googlePing = 0, googlePingError = "", googleGeminiIssue = false;
@@ -13299,39 +13316,32 @@ function showGoogleHealth() {
     offline:tr("Mất kết nối","Connection lost","连接中断"),
     error:tr("Lỗi phản hồi","Response error","响应错误")
   };
-  const sales = googleSalesHealth;
-  const recent = entry => entry?.at && data.at - entry.at < 300000;
-  const problem = key => sh && recent(sh[key]) && errors[sh[key].status];
-  const hitQuota = key => sh?.[key]?.lastError === "quota" && data.at - sh[key].errorAt < 60000;
-  const stale = sales.at > 0 && Date.now() - sales.at > 900000 &&
-    typeof current_end_date !== "undefined" && current_end_date >= format_ymd_date(new Date());
-  const warnings = [
-    errors[googlePingError] && "Apps Script · " + errors[googlePingError],
-    errors[sales.state] && tr("Doanh số","Sales","销售额") + " · " + errors[sales.state],
-    data?.daily && tr("Google API hết hạn mức","Google API quota reached","Google API 配额用尽"),
-    data?.googleRate && tr("Google API bị giới hạn","Google API throttled","Google API 受限"),
-    problem("sales") && "ĐƠN TỔNG HỢP · " + problem("sales"),
-    problem("read") && tr("Đọc Sheets","Sheets read","读取") + " · " + problem("read"),
-    problem("write") && tr("Ghi Sheets","Sheets write","写入") + " · " + problem("write"),
-    problem("trigger") && "Trigger · " + problem("trigger"),
-    !problem("read") && !problem("write") && (hitQuota("read") || hitQuota("write")) && tr("Sheets vừa chạm giới hạn","Recent Sheets limit","Sheets 刚达到限额"),
-    googleGeminiIssue && tr("Kiểm tra Gemini","Check Gemini","检查 Gemini"),
-    stale && tr("Doanh số chưa tải lại >15 phút","Sales not refreshed in 15 min","销售额超过15分钟未更新"),
-    data && !sh && tr("Cập nhật Apps Script 8.6.972","Update Apps Script 8.6.972","更新 Apps Script 8.6.972"),
-    googlePing > 10000 && tr("Apps Script phản hồi chậm","Slow Apps Script","Apps Script 响应慢")
-  ].filter(Boolean);
-  const status = document.querySelector("#usageGoogle .usage-status");
-  const unverified = data && !data.daily && !data.googleRate && !data.fetchVerified;
-  status.textContent = data?.daily ? tr("Hết hạn mức","Quota reached","已用完") :
-    data?.googleRate ? tr("Tạm giới hạn","Throttled","已限流") :
-    unverified ? (data.quotaAware ? tr("Đang xác minh","Verifying","验证中") : tr("Cập nhật Apps Script","Update Apps Script","更新 Apps Script")) :
-    warnings.length ? tr("Cần kiểm tra","Check","需检查") :
-    !sales.at ? tr("Chưa tải doanh số","Sales pending","等待销售额") :
-    data?.google >= data?.limit * .7 ? tr("Google API cao","High Google API","Google API 偏高") :
-    tr("Đã kết nối","Connected","已连接");
-  status.className = "jnt-status-badge usage-status " + (warnings.length ? "is-logged-out" :
-    unverified || !sales.at || data?.google >= data?.limit * .7 ? "is-warning" : "is-logged-in");
-  status.title = warnings.join(" • ");
+  const [up,state,at]=salesAvailability(data);
+  const badge=panel.querySelector(".usage-status");
+  const bar=panel.querySelector(".gemini-quota-bar-fill");
+  const info=panel.querySelector(".gemini-quota-text");
+  const time=panel.querySelector(".gemini-quota-reset");
+  const ok=up===true, failed=up===false;
+  badge.className="jnt-status-badge usage-status "+(ok?"is-logged-in":failed?"is-logged-out":"is-warning");
+  badge.hidden=false;
+  badge.textContent=ok?tr("Đọc được Sheet","Sheet accessible","可读取表格"):failed?(errors[state]||tr("Lỗi tải DS","Sales error","读取失败")):tr("Chưa xác minh","Unverified","待验证");
+  info.className="gemini-quota-text"+(failed?" is-exhausted":"");
+  info.textContent=up==null?tr("Chưa có lần tải gần đây","No recent load","暂无近期数据"):(ok?"100":"0")+tr("% khả dụng","% available","% 可用");
+  time.hidden=!at;
+  time.textContent=at?tr("Kiểm tra ","Checked ","检查 ")+new Date(at).toLocaleTimeString("vi-VN",{hour12:false}):"";
+  bar.className="gemini-quota-bar-fill"+(failed?" is-exhausted":"");
+  bar.style.width=ok?"100%":"0%";
+  bar.parentElement.hidden=up==null;
+  bar.parentElement.className="gemini-quota-bar-track"+(failed?" is-empty":"");
+  const alert=panel.querySelector(".google-outbound-note");
+  if (alert) {
+    alert.textContent=data?.daily?tr("Google hết lượt gọi dịch vụ ngoài","Google outbound quota exhausted","Google 外部请求额度已用完"):
+      data?.googleRate?tr("Google tạm giới hạn gọi ra ngoài","Google outbound requests throttled","Google 外部请求暂时受限"):
+      googlePingError?tr("Chưa kiểm tra được Apps Script","Apps Script check unavailable","Apps Script 检查失败"):"";
+    alert.hidden=!alert.textContent;
+  }
+  const issues=["sales","read","write","trigger"].filter(k=>sh?.[k]?.at && data.at-sh[k].at<300000 && errors[sh[k].status]);
+  badge.title=issues.map(k=>k+" · "+errors[sh[k].status]).join(" • ");
 }
 
 function usageLabel(vi, en, zh) {
@@ -13340,72 +13350,26 @@ function usageLabel(vi, en, zh) {
 
 function renderUsageMeters(data) {
   const tr = usageLabel;
-  const fmt = n => Number(n).toLocaleString(current_lang === "vi" ? "vi-VN" : current_lang === "zh" ? "zh-CN" : "en-US");
-  function remaining(ms) {
-    const min = Math.max(1, Math.ceil(ms / 60000));
-    const h = Math.floor(min / 60);
-    return (h ? h + tr("g ", "h ", "时 ") : "") + (min % 60) + tr("p", "m", "分");
-  }
-  function paint(id, used, badge, reset, limited) {
-    const box = document.getElementById(id);
-    const status = box.querySelector(".usage-status");
-    const info = box.querySelector(".gemini-quota-text");
-    const bar = box.querySelector(".gemini-quota-bar-fill");
-    const timing = box.querySelector(".gemini-quota-reset");
-    const compact = id !== "usageGoogle";
-    const known = Number.isFinite(used);
-    const left = known ? Math.max(0, Math.min(100, 100 - used)) : 0;
-    const empty = known && left === 0;
-    const level = empty || (!compact && limited) ? "is-exhausted" : known && left <= 30 ? "is-low" : "";
-    status.className = "jnt-status-badge usage-status " + (limited || empty ? "is-logged-out" : level ? "is-warning" : known ? "is-logged-in" : "");
-    status.hidden = compact && !limited && !empty;
-    status.textContent = compact && empty && !limited
-      ? tr("Lỗi · Hết hạn mức","Limit reached","额度已用完")
-      : badge;
-    info.className = "gemini-quota-text " + level;
-    const pct = left > 0 && left < 0.1 ? "<" + fmt(0.1) : fmt(Math.round(left * 10) / 10);
-    info.textContent = known ? pct + tr("% khả dụng", "% available", "% 可用") : tr("Chưa có dữ liệu","No data","暂无数据");
-    timing.hidden = compact;
-    timing.textContent = compact ? "" : reset;
-    bar.className = "gemini-quota-bar-fill " + level;
-    bar.style.width = left + "%";
-    bar.parentElement.className = "gemini-quota-bar-track" + (empty ? " is-empty" : "");
-    bar.parentElement.hidden = !known;
-  }
   googleMonitor = data;
-  const na = tr("Chưa có dữ liệu", "No data", "暂无数据");
-  if (!data) {
-    availability("usageFacebook", ...spendWorkerStatus());
-    for (const id of ["usageGoogle", "usageJnt"]) {
-      const offline = googlePingError === "offline" && id !== "usageGoogle";
-      paint(id, offline ? 100 : null, offline ? "Mất mạng" : na, tr("Kiểm tra Apps Script","Check Apps Script","检查 Apps Script"), offline);
-    }
-    showGoogleHealth();
-    return;
-  }
   function availability(id, up, message) {
-    paint(id, up == null ? null : up ? 0 : 100, message, "", up === false);
     const box = document.getElementById(id);
     const badge = box.querySelector(".usage-status");
-    badge.hidden = !message;
-    if (up == null) {
-      badge.className = "jnt-status-badge usage-status is-warning";
-      box.querySelector(".gemini-quota-text").textContent = tr("Chưa xác minh", "Not verified", "未验证");
-      if (message === "Chưa xác minh") badge.hidden = true;
-    }
+    const info = box.querySelector(".gemini-quota-text");
+    const bar = box.querySelector(".gemini-quota-bar-fill");
+    const failed = up === false;
+    badge.hidden = !message || (up == null && message === "Chưa xác minh");
+    badge.textContent = message;
+    badge.className = "jnt-status-badge usage-status " + (failed ? "is-logged-out" : up ? "is-logged-in" : "is-warning");
+    info.className = "gemini-quota-text" + (failed ? " is-exhausted" : "");
+    info.textContent = up == null ? tr("Chưa xác minh","Not verified","未验证") :
+      (up ? "100" : "0") + tr("% khả dụng","% available","% 可用");
+    box.querySelector(".gemini-quota-reset").hidden = true;
+    bar.className = "gemini-quota-bar-fill" + (failed ? " is-exhausted" : "");
+    bar.style.width = up ? "100%" : "0%";
+    bar.parentElement.hidden = up == null;
+    bar.parentElement.className = "gemini-quota-bar-track" + (failed ? " is-empty" : "");
   }
   availability("usageJnt", ...jntAvailability(data));
-  const blocked = tr("Bị giới hạn", "Throttled", "已限流");
-  const googleBlocked = data.daily || data.googleRate;
-  const verified = data.quotaAware && data.fetchVerified;
-  const gTime = googleBlocked || !verified ? "" : data.googleReset > data.at ?
-    tr("Reset sau ≈ ", "Resets in ~", "约后重置 ") + remaining(data.googleReset - data.at) : "";
-  paint("usageGoogle", googleBlocked ? 100 : verified ? data.google * 100 / data.limit : null,
-    googleBlocked ? blocked : tr("Ước tính","Estimate","估计"), gTime, googleBlocked);
-  if (verified && !googleBlocked) {
-    const info = document.querySelector("#usageGoogle .gemini-quota-text");
-    info.textContent = "≈ " + info.textContent;
-  }
   showGoogleHealth();
   availability("usageFacebook", ...spendWorkerStatus());
 }
@@ -13415,6 +13379,7 @@ async function refreshUsageMeters() {
   if (!panel || usageLoading || document.hidden || panel.classList.contains("hidden")) return;
   clearTimeout(usageTimer);
   usageLoading = true;
+  if (typeof window.refresh_jnt_settings_status === "function") window.refresh_jnt_settings_status().catch(()=>{});
   const pingStart = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
@@ -13467,9 +13432,6 @@ function toggle_settings_popup(anchorBtn) {
   refreshUsageMeters();
   if (typeof refresh_vtp_settings_status === "function") {
     refresh_vtp_settings_status();
-  }
-  if (typeof refresh_jnt_settings_status === "function") {
-    refresh_jnt_settings_status();
   }
   if (typeof update_gemini_key_settings_ui === "function") {
     update_gemini_key_settings_ui();
@@ -14095,7 +14057,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.972";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.973";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15410,10 +15372,10 @@ window.addEventListener("DOMContentLoaded", async () => {
           const d = await r.json().catch(() => null);
           loggedIn = Boolean(d && d.ok && d.valid);
           if (!loggedIn) noteJntLocal(!d || d.networkError ? "network" : "login");
-          else if(!jntLocalSync.at || jntLocalSync.state==="login" || Date.now()-jntLocalSync.at>240000) noteJntLocal("ready");
+          else if(!["unconfirmed","partial","write","created","ok"].includes(jntLocalSync.state) || Date.now()-jntLocalSync.at>=240000) noteJntLocal("ready");
         }
         if (!r.ok) noteJntLocal("network");
-      } catch (e) {}
+      } catch (e) { noteJntLocal("network"); }
     } else if (!isDesktopLocal && syncRes && syncRes.cloudValid) {
       loggedIn = true;
       cloudOnly = true;
@@ -27214,7 +27176,10 @@ async function has_passive_jnt_token(report = false) {
     const r = await fetch("/api/jnt-token-check");
     if (r.ok) {
       const d = await r.json().catch(() => null);
-      if (d && d.ok && d.valid) return true;
+      if (d && d.ok && d.valid) {
+        if(report && (!["unconfirmed","partial","write","created","ok"].includes(jntLocalSync.state) || Date.now()-jntLocalSync.at>=240000)) noteJntLocal("ready");
+        return true;
+      }
       if (d && !d.networkError) { if (report) noteJntLocal("login"); return false; }
     }
   } catch (e) {}
