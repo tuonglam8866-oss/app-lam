@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.980";
+const APP_FRONTEND_VERSION = "8.6.981";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13490,19 +13490,11 @@ let jntLocalSync = {state:"", at:0};
 function noteJntLocal(state) {
   jntLocalSync = {state, at:Date.now()};
   if (state === "created") reportTeamHealth("jnt_order", "ok", "Lên đơn OK");
-  else if (state === "unconfirmed") {
-    reportTeamHealth("jnt_order", "error", "Cần đối soát đơn");
-    reportTeamHealth("jnt_sync", "error", "Cần đối soát J&T");
-  } else if (state === "ok" || state === "lookup" || state === "ready" || state === "idle") {
-    reportTeamHealth("jnt_sync", "ok", state === "lookup" ? "Đã tra vận đơn" : "Kết nối OK");
-  } else if (state === "network") {
-    reportTeamHealth("jnt_sync", "error", "Lỗi kết nối J&T");
-  } else if (state === "login") {
-    // Chỉ báo lỗi phiên J&T toàn team nếu Cloud chưa có token hợp lệ
-    if (!googleMonitor || googleMonitor.hasJntWebToken !== true) {
-      reportTeamHealth("jnt_sync", "error", "Đăng nhập lại J&T");
-    }
+  else if (state === "unconfirmed") reportTeamHealth("jnt_order", "error", "Cần đối soát đơn");
+  else if (state === "ok" || state === "lookup" || state === "ready" || state === "idle") {
+    reportTeamHealth("jnt_sync", "ok", state === "lookup" ? "Đã tra vận đơn" : "Đang hoạt động");
   }
+  // Không đẩy trạng thái "máy này chưa đăng nhập / lỗi check local" thành lỗi chung cả team
   if (!document.getElementById("settingsPopup")?.classList.contains("hidden")) renderUsageMeters(googleMonitor);
 }
 function jntCloudPaused() {
@@ -13512,28 +13504,23 @@ function jntCloudPaused() {
 function jntAvailability(data) {
   data = data || {};
   const th = data?.teamHealth?.jnt_sync;
-  const local = Date.now() - jntLocalSync.at < 240000 ? jntLocalSync.state : "";
+  const thFresh = Boolean(th?.at && Date.now() - th.at < 21600000);
+  const thIsLocalLoginNoise = Boolean(th && th.status === "error" && /đăng nhập/i.test(String(th.label || "")));
   const recent = t => t > 0 && data.at >= t && data.at - t < 21600000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
   if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
-  if (th?.at && Date.now() - th.at < 21600000 && th.at >= Math.max(data.jntSyncAt || 0, data.jntErrorAt || 0)) {
-    if (th.status === "error") return [false, th.label || "Lỗi J&T", th.at];
-    if (th.status === "ok") return [true, local === "login" ? "Cloud OK (máy này chưa ĐN)" : (th.label || "Kết nối OK"), th.at];
-  }
   if (fail) {
-    const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",login:"Đăng nhập lại J&T",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
+    const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",login:"Phiên J&T chung hết hạn",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
     return [false, labels[data.jntReason] || "Chờ đồng bộ lại", data.jntErrorAt || 0];
   }
-  if (recent(data.jntSyncAt) && data.jntSyncAt > (data.jntErrorAt || 0)) return [true, local === "login" ? "Cloud OK (máy này chưa ĐN)" : "Đồng bộ OK", data.jntSyncAt];
-  if (data.hasJntWebToken === true) return [true, local === "login" ? "Cloud OK (máy này chưa ĐN)" : "Có token Cloud", data.at || 0];
-  if (local === "unconfirmed") return [false, "Cần đối soát J&T", jntLocalSync.at];
-  if (local === "ok" || local === "created") return [true, "Qua EXE", jntLocalSync.at];
-  if (local === "partial") return [true, "Tra được một phần", jntLocalSync.at];
-  if (local === "lookup") return [true, "Đã tra vận đơn", jntLocalSync.at];
-  if (local === "ready" || local === "idle") return [true, "Phiên EXE hợp lệ", jntLocalSync.at];
-  if (local === "network") return [false, "Kiểm tra kết nối J&T", jntLocalSync.at];
-  if (local === "login") return [false, "Đăng nhập lại J&T", jntLocalSync.at];
-  if (data.hasJntWebToken === false) return [false, "Thiếu token J&T", data.at || 0];
+  if (thFresh && !thIsLocalLoginNoise && th.at >= Math.max(data.jntSyncAt || 0, data.jntErrorAt || 0)) {
+    if (th.status === "error") return [false, th.label || "Lỗi J&T", th.at];
+    if (th.status === "ok") return [true, th.label || "Đang hoạt động", th.at];
+  }
+  if (recent(data.jntSyncAt) && data.jntSyncAt > (data.jntErrorAt || 0)) return [true, "Đồng bộ OK", data.jntSyncAt];
+  if (thFresh && th.status === "ok") return [true, th.label || "Đang hoạt động", th.at];
+  if (data.hasJntWebToken === true) return [true, "Có token Cloud", data.at || 0];
+  if (data.hasJntWebToken === false) return [false, "Thiếu token J&T chung", data.at || 0];
   return [null, "Chưa xác minh", 0];
 }
 function salesAvailability(data,now=Date.now()) {
@@ -13625,18 +13612,12 @@ function jntOrderAvailability(data) {
 }
 function vtpAvailability(data) {
   const th = data?.teamHealth?.vtp;
-  if (data?.hasVtpToken === true) {
-    const localNote = Number(window._vtpLastCheckedAt || 0) && window._vtpLastLoggedIn === false ? "Cloud OK (máy này chưa ĐN)" : "Có token Cloud";
-    return [true, localNote, th?.at || data.at || 0];
-  }
-  if (th?.at && Date.now() - th.at < 21600000) {
-    return [th.status === "ok", th.label || (th.status === "ok" ? "Đã đăng nhập VTP" : "Chưa đăng nhập VTP"), th.at];
-  }
-  const checkedAt = Number(window._vtpLastCheckedAt || 0);
-  if (checkedAt && Date.now() - checkedAt < 900000) {
-    return [window._vtpLastLoggedIn === true, window._vtpLastLoggedIn === true ? "Đã đăng nhập VTP" : "Chưa đăng nhập VTP", checkedAt];
-  }
-  if (data?.hasVtpToken === false) return [false, "Thiếu token VTP", data.at || 0];
+  const thFresh = Boolean(th?.at && Date.now() - th.at < 21600000);
+  const thIsLocalNoise = Boolean(th && th.status === "error" && /chưa đăng nhập/i.test(String(th.label || "")));
+  if (data?.hasVtpToken === true) return [true, "Có token Cloud", (thFresh && th.status === "ok" ? th.at : data.at) || 0];
+  if (thFresh && th.status === "ok") return [true, th.label || "Đang hoạt động", th.at];
+  if (thFresh && !thIsLocalNoise && th.status === "error") return [false, th.label || "Lỗi VTP", th.at];
+  if (data?.hasVtpToken === false) return [false, "Thiếu token VTP chung", data.at || 0];
   return [null, "Chưa xác minh", 0];
 }
 function pancakeAvailability(data) {
@@ -14538,7 +14519,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.980";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.981";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15797,7 +15778,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
     window._vtpLastLoggedIn = loggedIn;
     window._vtpLastCheckedAt = Date.now();
-    reportTeamHealth("vtp", loggedIn ? "ok" : "error", loggedIn ? "Đã đăng nhập VTP" : "Chưa đăng nhập VTP");
+    // Chỉ báo OK lên chung khi có máy đã đăng nhập thành công; không báo lỗi chung vì 1 máy lẻ chưa đăng nhập
+    if (loggedIn) reportTeamHealth("vtp", "ok", "Đang hoạt động");
     if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) renderUsageMeters(googleMonitor);
     return loggedIn;
   }
