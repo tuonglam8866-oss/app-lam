@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.987";
+const APP_FRONTEND_VERSION = "8.6.988";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14672,7 +14672,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.987";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.988";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26189,11 +26189,28 @@ async function refine_jnt_guess_wards(rows, btn) {
         continue;
       }
       const orderBody = build_jnt_open_order_payload(r);
-      // Không tự gửi lại lệnh tạo đơn khi máy chủ có thể đã cấp vận đơn.
+      // Chỉ tự gửi lại khi server xác nhận CHƯA gửi đơn sang J&T (lock_busy / Hệ thống bận, chưa gửi đơn).
+      // Tuyệt đối không retry khi mất kết nối / timeout / unconfirmed để tránh tạo trùng vận đơn.
       let res;
-      try {
-        res = await call_jnt_open_apps_script("jnt_open_add_order", { order: orderBody });
-      } catch (err) {
+      let netErr = false;
+      for (let busyAttempt = 0; busyAttempt < 4; busyAttempt++) {
+        try {
+          res = await call_jnt_open_apps_script("jnt_open_add_order", { order: orderBody });
+        } catch (err) {
+          netErr = true;
+          break;
+        }
+        const isPreSendBusy = Boolean(
+          res && !res.ok && (
+            res.code === "lock_busy" ||
+            /Hệ thống bận,\s*chưa gửi đơn/i.test(String(res.error || res.msg || ""))
+          )
+        );
+        if (!isPreSendBusy || busyAttempt >= 3) break;
+        if (btn) btn.textContent = `⏳ Bận, thử lại ${i + 1}/${jtRows.length} (lần ${busyAttempt + 2})...`;
+        await new Promise((resolve) => setTimeout(resolve, 1500 + busyAttempt * 1000));
+      }
+      if (netErr) {
         record_jt_fail_detail(failList, r, "[J&T] " + r.name + ": Mất kết nối, kiểm tra vận đơn trước khi gửi lại.");
         continue;
       }
