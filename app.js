@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.994";
+const APP_FRONTEND_VERSION = "8.6.995";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14753,7 +14753,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.994";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.995";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26501,6 +26501,125 @@ async function refine_jnt_guess_wards(rows, btn) {
     const pushedKeyOf = (r) => `jt|${r.name}|${r.phone}|${r.orderDateYmd}|${r.itemName}|${r.cod}|${build_vtp_addr_cache_key(r.addr)}`;
 
     const pendingByOrderId = [];
+    let recentJntRecsCache = null;
+    const usedRecoveredMvds = new Set();
+
+    const extractJntRecReceiverPhone = (rec) => {
+      if (!rec || typeof rec !== "object") return "";
+      const direct =
+        rec.receiverMobilePhone ||
+        rec.receiverPhone ||
+        rec.receiveMobilePhone ||
+        rec.receiveMobile ||
+        rec.receivePhone ||
+        rec.recipientPhone ||
+        rec.consigneePhone ||
+        (rec.receiver && (rec.receiver.mobilePhone || rec.receiver.mobile || rec.receiver.phone)) ||
+        (rec.receiverInfo && (rec.receiverInfo.mobilePhone || rec.receiverInfo.mobile || rec.receiverInfo.phone)) ||
+        (rec.receiveInfo && (rec.receiveInfo.mobilePhone || rec.receiveInfo.mobile || rec.receiveInfo.phone)) ||
+        (rec.waybillNoInfo && (rec.waybillNoInfo.receiverMobilePhone || rec.waybillNoInfo.receiverPhone)) ||
+        "";
+      if (direct) return String(direct).replace(/\D/g, "");
+      const containers = [rec, rec.receiver, rec.receiverInfo, rec.receiveInfo, rec.waybillNoInfo];
+      for (const obj of containers) {
+        if (!obj || typeof obj !== "object") continue;
+        for (const [k, v] of Object.entries(obj)) {
+          if (/sender|mail/i.test(k)) continue;
+          if (/receiv|consign|recipient/i.test(k) && /phone|mobile|tel/i.test(k) && v) {
+            const d = String(v).replace(/\D/g, "");
+            if (d.length >= 9) return d;
+          }
+        }
+      }
+      return "";
+    };
+
+    const extractJntRecCod = (rec) => {
+      if (!rec || typeof rec !== "object") return null;
+      const srcs = [rec, rec.waybillNoInfo, rec.feeInfo, rec.chargeInfo, rec.codInfo];
+      for (const o of srcs) {
+        if (!o || typeof o !== "object") continue;
+        for (const k of ["codValue", "codMoney", "codAmount", "cod"]) {
+          const val = o[k];
+          if (val !== undefined && val !== null && String(val).trim() !== "") {
+            const num = Number(String(val).replace(/[^\d.-]/g, ""));
+            if (Number.isFinite(num)) return Math.max(0, Math.round(num));
+          }
+        }
+      }
+      return null;
+    };
+
+    const loadRecentJntWebOrders = async () => {
+      if (Array.isArray(recentJntRecsCache)) return recentJntRecsCache;
+      const out = [];
+      for (let page = 1; page <= 3; page++) {
+        if (btn) btn.textContent = `⏳ Đang dò MVĐ có sẵn trên J&T (trang ${page}/3)...`;
+        try {
+          const pResp = await fetch("/api/jnt-proxy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              endpoint: "/api/order/v2/page",
+              method: "POST",
+              payload: { searchType: "waybillIds", current: page, size: 200, waybillIds: [] },
+            }),
+          });
+          const pJson = await pResp.json().catch(() => null);
+          const recs = pJson && pJson.code === 1 && pJson.data && Array.isArray(pJson.data.records) ? pJson.data.records : [];
+          if (recs.length === 0) break;
+          for (const rec of recs) out.push(rec);
+          const totalRecs = Number(pJson && pJson.data && pJson.data.total) || 0;
+          if (totalRecs > 0 && out.length >= totalRecs) break;
+        } catch (e) {
+          break;
+        }
+      }
+      recentJntRecsCache = out;
+      return out;
+    };
+
+    const findExistingJntWebOrderForRow = async (r, fallbackFee) => {
+      const targetPhone9 = String(r.phone || "").replace(/\D/g, "").slice(-9);
+      if (targetPhone9.length < 9) return null;
+      const targetCod = Math.max(0, Math.round(Number(r.cod) || 0));
+      const targetName = bo_dau_tieng_viet(String(r.name || "")).toLowerCase().replace(/\s+/g, " ").trim();
+      const recs = await loadRecentJntWebOrders();
+      let best = null;
+      for (const rec of recs) {
+        const wbNo = String(
+          (rec && rec.waybillNoInfo && rec.waybillNoInfo.waybillNo) ||
+          (rec && (rec.waybillNo || rec.waybillId || rec.billCode)) ||
+          ""
+        ).trim();
+        if (!is_jnt_mvd(wbNo) || usedRecoveredMvds.has(wbNo)) continue;
+        const stName = String(
+          (rec && rec.waybillNoInfo && rec.waybillNoInfo.waybillStatusName) ||
+          (rec && (rec.waybillStatusName || rec.orderStatusName)) ||
+          ""
+        );
+        if (/hủy|huy|cancel/i.test(stName)) continue;
+        const recPhone9 = extractJntRecReceiverPhone(rec).slice(-9);
+        if (recPhone9 !== targetPhone9) continue;
+        const recCod = extractJntRecCod(rec);
+        if (recCod !== null && recCod !== targetCod) continue;
+        const recName = bo_dau_tieng_viet(String(
+          rec.receiverName || rec.receiveName || (rec.receiver && rec.receiver.name) || (rec.receiverInfo && rec.receiverInfo.name) || ""
+        )).toLowerCase().replace(/\s+/g, " ").trim();
+        const feeVal =
+          parse_jnt_fee_num(rec.amountAfterTax) ||
+          parse_jnt_fee_num(rec.taxAfterFee) ||
+          parse_jnt_fee_num(rec.totalFreight) ||
+          parse_jnt_fee_num(rec.cost) ||
+          parse_jnt_fee_num(rec.waybillNoInfo && rec.waybillNoInfo.totalFreight) ||
+          fallbackFee;
+        const cand = { wbNo, shipFee: feeVal, nameMatch: Boolean(targetName && recName && (recName === targetName || recName.includes(targetName) || targetName.includes(recName))) };
+        if (cand.nameMatch) return cand;
+        if (!best) best = cand;
+      }
+      return best;
+    };
+
     for (let i = 0; i < jtRows.length; i++) {
       const r = jtRows[i];
       if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${jtRows.length}...`;
@@ -26683,11 +26802,35 @@ async function refine_jnt_guess_wards(rows, btn) {
           if (btn) btn.textContent = msg;
         }
       ).catch(()=>null);
-      if (cd?.duplicate || cd?.authExpired || Number(cd?.code) === 401) {
-        if (!cd.duplicate) noteJntLocal("login");
-        record_jt_fail_detail(failList,r,cd.duplicate
-          ? "[J&T] Đơn đã gửi hoặc đang xử lý. Kiểm tra J&T trước khi tiếp tục. Đã dừng lô."
-          : "[J&T] Phiên hết hạn. Đăng nhập lại trong Cài đặt. Đã dừng lô.");
+      if (cd?.duplicate) {
+        const recovered = await findExistingJntWebOrderForRow(r, jtFeeVal).catch(() => null);
+        if (recovered && is_jnt_mvd(recovered.wbNo)) {
+          usedRecoveredMvds.add(recovered.wbNo);
+          mark_vtp_row_pushed(pushedKeyOf(r));
+          let ymdDateRec = "";
+          const dmRec = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (dmRec) ymdDateRec = `${dmRec[3]}-${dmRec[2].padStart(2, "0")}-${dmRec[1].padStart(2, "0")}`;
+          else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDateRec = String(r.orderDateYmd).slice(0, 10);
+          okList.push(`[J&T] ${r.name}: ${recovered.wbNo}${recovered.shipFee > 0 ? ` (cước ${format_tien_vnd(recovered.shipFee)})` : ""} • Đã có sẵn trên J&T — tự khớp & điền MVĐ`);
+          createdMvdItems.push({
+            mvd: recovered.wbNo,
+            sdt: r.phone,
+            name: r.name,
+            orderDate: ymdDateRec,
+            shipFee: recovered.shipFee,
+            rowCount: Number(r.rowCount) || 1,
+            rowSpecs: Array.isArray(r.rowSpecs) ? r.rowSpecs : [],
+            rowSkus: Array.isArray(r.rowSkus) ? r.rowSkus : [],
+            carrierCode: "JT",
+          });
+          continue;
+        }
+        record_jt_fail_detail(failList, r, "[J&T] Đơn đã gửi hoặc đang xử lý. Kiểm tra J&T trước khi tiếp tục. Đã dừng lô.");
+        break;
+      }
+      if (cd?.authExpired || Number(cd?.code) === 401) {
+        noteJntLocal("login");
+        record_jt_fail_detail(failList, r, "[J&T] Phiên hết hạn. Đăng nhập lại trong Cài đặt. Đã dừng lô.");
         break;
       }
       const rawDataVal =
