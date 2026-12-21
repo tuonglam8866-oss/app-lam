@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.985";
+const APP_FRONTEND_VERSION = "8.6.986";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -4443,8 +4443,7 @@ function lay_tat_ca_don_hang_tu_bang_a_den_p(onlySelectedDateRange = false) {
     const jtTag = tag => tag === "LEN APP JT" || tag === "LEN APPJT";
     const sameOwner = Boolean(parent?.sdt && parent?.dia_chi && rowSaleNorm && rowSaleNorm === parent.sale_norm);
     const detail = !hasIdentityInfo && samePrevCtxDate && sameOwner && dongSp && mapped.size && mapped.mau_sac;
-    const extraJt = detail && jtTag(parent.tag_norm) && (jtTag(rowTagNorm) || !rowTagNorm) &&
-      (giaBanVal <= 0 || parent.extraPairs > 0);
+    const extraJt = detail && jtTag(parent.tag_norm) && (jtTag(rowTagNorm) || !rowTagNorm);
     const sameBill = sameOrEmptyPrevMvd && billKey(maVanDon);
     const isContinuationRow = !hasIdentityInfo && Boolean(dongSp) && samePrevCtxDate && sameOrEmptyPrevMvd &&
       samePrevSale && (samePrevMkt || extraJt || sameBill) && !conflictHnvpTag;
@@ -14673,7 +14672,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.985";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.986";
   let winSizeMb = "";
   let macSizeMb = "";
 
