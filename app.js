@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.997";
+const APP_FRONTEND_VERSION = "8.6.998";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -7324,14 +7324,29 @@ function is_real_carrier_mvd_for_dup_check(rawMvd) {
 function build_order_prod_size_sig(row) {
   if (!row) return "";
   const sp = bo_dau_tieng_viet(String(row.dong_sp || "")).toUpperCase().replace(/\s+/g, " ").trim();
+  const mau = bo_dau_tieng_viet(String(row.mau_sac || "")).toUpperCase().replace(/\s+/g, " ").trim();
   const sz = bo_dau_tieng_viet(String(row.size || "")).toUpperCase().replace(/\s+/g, "").trim();
+  let gia = 0;
+  if (typeof row.gia_ban === "number" && Number.isFinite(row.gia_ban)) {
+    gia = Math.max(0, Math.round(row.gia_ban));
+  } else if (typeof parse_gia_tien === "function") {
+    gia = Math.max(0, Math.round(Number(parse_gia_tien(row.gia_ban)) || 0));
+  } else {
+    const digits = String(row.gia_ban ?? "").replace(/\D/g, "");
+    gia = digits ? Math.max(0, Math.round(Number(digits) || 0)) : 0;
+  }
   if (!sp) return "";
-  return `${sp}|${sz}`;
+  return `${sp}|${mau}|${sz}|${gia}`;
 }
 
 function format_prod_size_sig_label(sig) {
-  const parts = String(sig || "").split("|");
-  return parts[1] ? `${parts[0]} size ${parts[1]}` : (parts[0] || "");
+  const [sp, mau, sz, gia] = String(sig || "").split("|");
+  const parts = [sp, mau, sz ? `size ${sz}` : ""].filter(Boolean);
+  if (gia !== undefined && gia !== "") {
+    const giaNum = Number(gia);
+    if (Number.isFinite(giaNum)) parts.push(`(${giaNum.toLocaleString("vi-VN")}đ)`);
+  }
+  return parts.join(" ");
 }
 
 function lay_danh_sach_don_trung_mvd(sourceRows) {
@@ -14866,7 +14881,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.997";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.998";
   let winSizeMb = "";
   let macSizeMb = "";
 
