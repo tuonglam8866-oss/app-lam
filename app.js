@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.978";
+const APP_FRONTEND_VERSION = "8.6.979";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -669,9 +669,40 @@ function extract_confirmed_pancake_orders(conv, msgs, pageCfg, msgJson = null) {
 
 const PANCAKE_CACHE_TTL_MS = 600000; // Cache Pancake 10 phút và chỉ tải khi bấm Lỗi vào đơn / Đơn trùng MKT
 
+const _lastTeamHealthReportMap = {};
+function reportTeamHealth(kind, status, label) {
+  try {
+    if (!kind || !status) return;
+    const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
+    if (!apiKey) return;
+    const now = Date.now();
+    const safeLabel = String(label || "").replace(/https?:\/\/\S+/gi, "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 80);
+    // Cập nhật ngay bộ nhớ cục bộ để UI phản hồi tức thì
+    if (googleMonitor && typeof googleMonitor === "object") {
+      if (!googleMonitor.teamHealth || typeof googleMonitor.teamHealth !== "object") googleMonitor.teamHealth = {};
+      googleMonitor.teamHealth[kind] = { status, label: safeLabel, at: now };
+    }
+    const prev = _lastTeamHealthReportMap[kind];
+    if (prev) {
+      const same = prev.status === status;
+      const minGap = same ? 300000 : 8000;
+      if (now - prev.at < minGap) return;
+    }
+    _lastTeamHealthReportMap[kind] = { status, label: safeLabel, at: now };
+    const url = typeof build_apps_script_url === "function" ? build_apps_script_url("") : "";
+    if (!url) return;
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mode: "report_health", key: apiKey, kind, status, label: safeLabel }),
+    }).catch(() => {});
+  } catch (e) {}
+}
+
 let pancakeHealth = { at: 0, state: "", msg: "" };
 function notePancakeHealth(state, msg) {
   pancakeHealth = { at: Date.now(), state, msg: String(msg || "") };
+  reportTeamHealth("pancake", state === "ok" ? "ok" : "error", msg || (state === "ok" ? "Kết nối OK" : "Lỗi Pancake"));
   if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) {
     renderUsageMeters(googleMonitor);
   }
@@ -3171,6 +3202,8 @@ let workerHealth = {at:0,state:""}, workerSeq=0;
 function recordWorkerHealth(seq,state) {
   if(seq!==workerSeq) return;
   workerHealth={at:Date.now(),state};
+  const ok = state === "ok" || state === "online";
+  reportTeamHealth("cf_worker", ok ? "ok" : "error", ok ? "Kết nối được" : ({access:"Kiểm tra đăng nhập",rate:"Đang giới hạn",failed:"Mất kết nối"})[state] || "Lỗi Worker");
   if (document.getElementById("settingsPopup")?.classList.contains("hidden")===false) renderUsageMeters(googleMonitor);
 }
 async function checkWorkerConnection(force = false) {
@@ -3199,30 +3232,51 @@ async function checkPushWorkerConnection(force = false) {
     if (seq !== pushWorkerSeq) return;
     pushWorkerHealth = { at: Date.now(), state: "failed" };
   }
+  if (pushWorkerHealth.state === "online") reportTeamHealth("push_worker", "ok", "Worker hoạt động");
+  else if (pushWorkerHealth.state === "failed") reportTeamHealth("push_worker", "error", "Mất kết nối Worker");
   if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) renderUsageMeters(googleMonitor);
 }
-function workerAvailability() {
-  const {at,state}=workerHealth;
-  if (!at || Date.now()-at>900000) return [null,"Chưa xác minh"];
-  if (state==="ok" || state==="online") return [true,state==="ok"?"Đã phản hồi":"Kết nối được"];
-  return [false,({access:"Kiểm tra đăng nhập",rate:"Đang giới hạn",failed:"Mất kết nối"})[state]||"Lỗi Worker"];
+function workerAvailability(data) {
+  const th = data?.teamHealth?.cf_worker;
+  const local = workerHealth;
+  const useLocal = local.at && (!th?.at || local.at >= th.at) && Date.now() - local.at < 900000;
+  if (useLocal) {
+    if (local.state === "ok" || local.state === "online") return [true, local.state === "ok" ? "Đã phản hồi" : "Kết nối được", local.at];
+    return [false, ({access:"Kiểm tra đăng nhập",rate:"Đang giới hạn",failed:"Mất kết nối"})[local.state] || "Lỗi Worker", local.at];
+  }
+  if (th?.at && Date.now() - th.at < 21600000) {
+    return [th.status === "ok", th.label || (th.status === "ok" ? "Kết nối được" : "Lỗi Worker"), th.at];
+  }
+  return [null, "Chưa xác minh", 0];
 }
 function sheetWriteAvailability(data) {
   const w=data?.sheets?.write;
+  const th=data?.teamHealth?.write;
   const local=sheetSyncNote;
-  if(local && Date.now()-local.at<900000 && local.at>(w?.at||0) && local.level==="error")
+  if(local && Date.now()-local.at<900000 && local.at>Math.max(w?.at||0, th?.at||0) && local.level==="error")
     return [false,"Ghi thất bại",local.at];
-  if(!w?.at || !w.status || w.status==="unknown" || Math.max(Date.now(),data.at||0)-w.at>900000)
+  if(th?.at && Date.now()-th.at<21600000 && th.at>(w?.at||0))
+    return [th.status==="ok", th.label || (th.status==="ok"?"Ghi thành công":"Ghi thất bại"), th.at];
+  if(!w?.at || !w.status || w.status==="unknown" || Math.max(Date.now(),data.at||0)-w.at>21600000)
     return [null,"Chưa có lần ghi gần đây",0];
   return [w.status==="ok",({ok:"Ghi thành công",quota:"Bị giới hạn",access:"Kiểm tra quyền ghi",timeout:"Quá thời gian"})[w.status]||"Ghi thất bại",w.at];
 }
 let workerSpendState = { at:0, state:"" }, spendRequestSeq=0;
-function spendWorkerStatus() {
-  const {at,state}=workerSpendState;
-  if (!at || Date.now()-at>900000) return [null,"Chưa xác minh"];
-  if (state==="ok") return [true,"Đã tải chi phí"];
-  if (state==="partial") return [null,"Chưa đủ tài khoản"];
-  return [false, ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads",worker:"Chờ Worker"})[state] || "Không tải được Ads"];
+function spendWorkerStatus(data) {
+  const th = data?.teamHealth?.fb_spend;
+  const local = workerSpendState;
+  const useLocal = local.at && (!th?.at || local.at >= th.at) && Date.now() - local.at < 900000;
+  if (useLocal) {
+    if (local.state === "ok") return [true, "Đã tải chi phí", local.at];
+    if (local.state === "partial") return [null, "Chưa đủ tài khoản", local.at];
+    return [false, ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads", worker:"Chờ Worker"})[local.state] || "Không tải được Ads", local.at];
+  }
+  if (th?.at && Date.now() - th.at < 21600000) {
+    if (th.status === "ok") return [true, th.label || "Đã tải chi phí", th.at];
+    if (th.status === "partial") return [null, th.label || "Chưa đủ tài khoản", th.at];
+    return [false, th.label || "Không tải được Ads", th.at];
+  }
+  return [null, "Chưa xác minh", 0];
 }
 async function fetchSpend(acts, range, signal, main=false, force=false) {
   const key=get_apps_script_api_key();
@@ -3250,6 +3304,9 @@ async function fetchSpend(acts, range, signal, main=false, force=false) {
     recordWorkerHealth(requestSeq,health);
     if(main && seq===spendRequestSeq) {
       workerSpendState={at:Date.now(),state};
+      if (state === "ok") reportTeamHealth("fb_spend", "ok", "Đã tải chi phí");
+      else if (state === "partial") reportTeamHealth("fb_spend", "partial", "Chưa đủ tài khoản");
+      else reportTeamHealth("fb_spend", "error", ({facebook_rate:"Facebook giới hạn", facebook_auth:"Kiểm tra quyền Ads", access:"Đăng nhập lại APPLAM", transport:"Không tải được Ads", worker:"Chờ Worker"})[state] || "Không tải được Ads");
       if(document.getElementById("settingsPopup")?.classList.contains("hidden")===false)renderUsageMeters(googleMonitor);
     }
   }
@@ -13341,11 +13398,27 @@ function classifyJntWrite(sd, requested) {
 }
 function noteSheetSync(result) {
   sheetSyncNote={at:Date.now(),level:result[0],text:result[1]};
+  if (result[0] === "ok") reportTeamHealth("write", "ok", "Ghi thành công");
+  else if (result[0] === "error") reportTeamHealth("write", "error", String(result[1] || "Ghi thất bại").slice(0, 70));
   if(!document.getElementById("settingsPopup")?.classList.contains("hidden"))renderUsageMeters(googleMonitor);
 }
 let jntLocalSync = {state:"", at:0};
 function noteJntLocal(state) {
   jntLocalSync = {state, at:Date.now()};
+  if (state === "created") reportTeamHealth("jnt_order", "ok", "Lên đơn OK");
+  else if (state === "unconfirmed") {
+    reportTeamHealth("jnt_order", "error", "Cần đối soát đơn");
+    reportTeamHealth("jnt_sync", "error", "Cần đối soát J&T");
+  } else if (state === "ok" || state === "lookup" || state === "ready" || state === "idle") {
+    reportTeamHealth("jnt_sync", "ok", state === "lookup" ? "Đã tra vận đơn" : "Kết nối OK");
+  } else if (state === "network") {
+    reportTeamHealth("jnt_sync", "error", "Lỗi kết nối J&T");
+  } else if (state === "login") {
+    // Chỉ báo lỗi phiên J&T toàn team nếu Cloud chưa có token hợp lệ
+    if (!googleMonitor || googleMonitor.hasJntWebToken !== true) {
+      reportTeamHealth("jnt_sync", "error", "Đăng nhập lại J&T");
+    }
+  }
   if (!document.getElementById("settingsPopup")?.classList.contains("hidden")) renderUsageMeters(googleMonitor);
 }
 function jntCloudPaused() {
@@ -13354,28 +13427,30 @@ function jntCloudPaused() {
 }
 function jntAvailability(data) {
   data = data || {};
+  const th = data?.teamHealth?.jnt_sync;
   const local = Date.now() - jntLocalSync.at < 240000 ? jntLocalSync.state : "";
-  const recent = t => t > 0 && data.at >= t && data.at - t < 900000;
+  const recent = t => t > 0 && data.at >= t && data.at - t < 21600000;
   const fail = data.jntErrorAt > Math.max(data.jntSyncAt || 0, data.jntIdleAt || 0) && recent(data.jntErrorAt);
-  if (local === "unconfirmed") return [false, "Cần đối soát J&T"];
-  if (local === "ok" || local === "created") return [true,"Qua EXE"];
-  if (local === "partial") return [true,"Tra được một phần"];
-  if (local === "lookup") return [true,"Đã tra vận đơn"];
-  if (local === "ready" || local === "idle") return [true,"Phiên EXE hợp lệ"];
-  if (data.jntOrderDown) return [false,"Cần đối soát J&T"];
-  if (data.daily || data.googleRate) {
-    if (local === "login") return [false,"Đăng nhập J&T"];
-    if (local === "network") return [false,"Kiểm tra kết nối J&T"];
-    return [null,"Chưa xác minh"];
+  if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
+  if (th?.at && Date.now() - th.at < 21600000 && th.at >= Math.max(data.jntSyncAt || 0, data.jntErrorAt || 0)) {
+    if (th.status === "error") return [false, th.label || "Lỗi J&T", th.at];
+    if (th.status === "ok") return [true, local === "login" ? "Cloud OK (máy này chưa ĐN)" : (th.label || "Kết nối OK"), th.at];
   }
   if (fail) {
     const labels = {sheets:"Lỗi Google Sheets",config:"Kiểm tra cấu hình J&T",trace:"Không tra được vận đơn",cod:"Kiểm tra COD J&T",login:"Đăng nhập lại J&T",google_daily:"Chờ Google cấp lại",google_rate:"Google tạm giới hạn"};
-    return [false, labels[data.jntReason] || "Chờ đồng bộ lại"];
+    return [false, labels[data.jntReason] || "Chờ đồng bộ lại", data.jntErrorAt || 0];
   }
-  if (recent(data.jntSyncAt) && data.jntSyncAt > (data.jntErrorAt || 0)) return [true, ""];
-  if (local === "login") return [false, "Đăng nhập lại J&T"];
-  if (local === "network") return [false, "Kiểm tra kết nối J&T"];
-  return [null, "Chưa xác minh"];
+  if (recent(data.jntSyncAt) && data.jntSyncAt > (data.jntErrorAt || 0)) return [true, local === "login" ? "Cloud OK (máy này chưa ĐN)" : "Đồng bộ OK", data.jntSyncAt];
+  if (data.hasJntWebToken === true) return [true, local === "login" ? "Cloud OK (máy này chưa ĐN)" : "Có token Cloud", data.at || 0];
+  if (local === "unconfirmed") return [false, "Cần đối soát J&T", jntLocalSync.at];
+  if (local === "ok" || local === "created") return [true, "Qua EXE", jntLocalSync.at];
+  if (local === "partial") return [true, "Tra được một phần", jntLocalSync.at];
+  if (local === "lookup") return [true, "Đã tra vận đơn", jntLocalSync.at];
+  if (local === "ready" || local === "idle") return [true, "Phiên EXE hợp lệ", jntLocalSync.at];
+  if (local === "network") return [false, "Kiểm tra kết nối J&T", jntLocalSync.at];
+  if (local === "login") return [false, "Đăng nhập lại J&T", jntLocalSync.at];
+  if (data.hasJntWebToken === false) return [false, "Thiếu token J&T", data.at || 0];
+  return [null, "Chưa xác minh", 0];
 }
 function salesAvailability(data,now=Date.now()) {
   const local = googleSalesHealth;
@@ -13450,43 +13525,62 @@ function triggerAvailability(data) {
 }
 function jntOrderAvailability(data) {
   data = data || {};
-  const recentLocal = Date.now() - jntLocalSync.at < 900000 ? jntLocalSync.state : "";
-  if (recentLocal === "unconfirmed") return [false, "Cần đối soát đơn", jntLocalSync.at];
-  if (recentLocal === "created") return [true, "Lên đơn OK", jntLocalSync.at];
+  const th = data?.teamHealth?.jnt_order;
   if (data.jntOrderDown) return [false, "Cần đối soát J&T", data.at || 0];
   if (data.daily || data.googleRate) return [false, data.daily ? "Google hết hạn mức" : "Google tạm giới hạn", data.at || 0];
   if (data.hasJntOpenConfig === false) return [false, "Thiếu cấu hình Open API", data.at || 0];
+  if (th?.at && Date.now() - th.at < 21600000) {
+    return [th.status === "ok", th.label || (th.status === "ok" ? "Lên đơn OK" : "Cần đối soát đơn"), th.at];
+  }
+  const recentLocal = Date.now() - jntLocalSync.at < 900000 ? jntLocalSync.state : "";
+  if (recentLocal === "unconfirmed") return [false, "Cần đối soát đơn", jntLocalSync.at];
+  if (recentLocal === "created") return [true, "Lên đơn OK", jntLocalSync.at];
   if (data.hasJntOpenConfig === true && data.fetchVerified) return [true, "Sẵn sàng lên đơn", data.at || 0];
   if (data.hasJntOpenConfig === true) return [null, "Đã cấu hình · Chờ xác minh", data.at || 0];
   return [null, "Chưa xác minh", 0];
 }
 function vtpAvailability(data) {
-  const now = Date.now();
-  const checkedAt = Number(window._vtpLastCheckedAt || 0);
-  if (checkedAt && now - checkedAt < 900000) {
-    if (window._vtpLastLoggedIn === true) return [true, "Đã đăng nhập VTP", checkedAt];
-    if (data?.hasVtpToken === true) return [true, "Có token Cloud", data.at || checkedAt];
-    if (window._vtpLastLoggedIn === false) return [false, "Chưa đăng nhập VTP", checkedAt];
+  const th = data?.teamHealth?.vtp;
+  if (data?.hasVtpToken === true) {
+    const localNote = Number(window._vtpLastCheckedAt || 0) && window._vtpLastLoggedIn === false ? "Cloud OK (máy này chưa ĐN)" : "Có token Cloud";
+    return [true, localNote, th?.at || data.at || 0];
   }
-  if (data?.hasVtpToken === true) return [true, "Có token Cloud", data.at || 0];
+  if (th?.at && Date.now() - th.at < 21600000) {
+    return [th.status === "ok", th.label || (th.status === "ok" ? "Đã đăng nhập VTP" : "Chưa đăng nhập VTP"), th.at];
+  }
+  const checkedAt = Number(window._vtpLastCheckedAt || 0);
+  if (checkedAt && Date.now() - checkedAt < 900000) {
+    return [window._vtpLastLoggedIn === true, window._vtpLastLoggedIn === true ? "Đã đăng nhập VTP" : "Chưa đăng nhập VTP", checkedAt];
+  }
   if (data?.hasVtpToken === false) return [false, "Thiếu token VTP", data.at || 0];
   return [null, "Chưa xác minh", 0];
 }
-function pancakeAvailability() {
-  if (!pancakeHealth.at || Date.now() - pancakeHealth.at > 1800000) return [null, "Chưa tải gần đây", 0];
-  if (pancakeHealth.state === "ok") return [true, pancakeHealth.msg || "Kết nối OK", pancakeHealth.at];
-  return [false, pancakeHealth.msg || "Lỗi Pancake", pancakeHealth.at];
+function pancakeAvailability(data) {
+  const th = data?.teamHealth?.pancake;
+  const useLocal = pancakeHealth.at && (!th?.at || pancakeHealth.at >= th.at) && Date.now() - pancakeHealth.at < 21600000;
+  if (useLocal) {
+    if (pancakeHealth.state === "ok") return [true, pancakeHealth.msg || "Kết nối OK", pancakeHealth.at];
+    return [false, pancakeHealth.msg || "Lỗi Pancake", pancakeHealth.at];
+  }
+  if (th?.at && Date.now() - th.at < 21600000) {
+    return [th.status === "ok", th.label || (th.status === "ok" ? "Kết nối OK" : "Lỗi Pancake"), th.at];
+  }
+  return [null, "Chưa tải gần đây", 0];
 }
 function pushAvailability(data) {
+  const th = data?.teamHealth?.push_worker;
   const ph = pushWorkerHealth;
-  const fresh = ph.at && Date.now() - ph.at < 900000;
-  if (fresh && ph.state === "failed") return [false, "Mất kết nối Worker", ph.at];
-  if (fresh && ph.state === "missing") return [false, "Chưa gắn Push Worker", ph.at];
   if (data?.hasPushWorker === false) return [false, "Chưa gắn Push Worker", data.at || 0];
-  if (fresh && ph.state === "online") {
-    const cnt = Number(data?.pushSubCount);
-    const label = Number.isFinite(cnt) && data?.pushSubCount != null ? `Worker OK · ${cnt} máy` : "Worker hoạt động";
-    return [true, label, ph.at];
+  const cnt = Number(data?.pushSubCount);
+  const cntTxt = Number.isFinite(cnt) && data?.pushSubCount != null ? ` · ${cnt} máy` : "";
+  const useLocal = ph.at && (!th?.at || ph.at >= th.at) && Date.now() - ph.at < 900000;
+  if (useLocal) {
+    if (ph.state === "failed") return [false, "Mất kết nối Worker", ph.at];
+    if (ph.state === "missing") return [false, "Chưa gắn Push Worker", ph.at];
+    if (ph.state === "online") return [true, `Worker OK${cntTxt}`, ph.at];
+  }
+  if (th?.at && Date.now() - th.at < 21600000) {
+    return [th.status === "ok", th.status === "ok" ? `Worker OK${cntTxt}` : (th.label || "Mất kết nối Worker"), th.at];
   }
   if (data?.hasPushWorker === true) return [null, "Chưa kiểm tra Worker", 0];
   return [null, "Chưa xác minh", 0];
@@ -13503,7 +13597,7 @@ function acctOcrAvailability() {
   const pct = Math.max(0, Math.min(100, Number(qInfo.pct ?? 100)));
   return [pct > 0, hasBarcode ? "AI + Barcode sẵn sàng" : "AI OCR sẵn sàng", qInfo.lastCheckedAt || 0, pct];
 }
-function updateUsageOverallSummary(states) {
+function updateUsageOverallSummary(states, errNames = []) {
   const card = document.getElementById("usageOverallSummary");
   if (!card) return;
   const okCount = states.filter((s) => s === "ok").length;
@@ -13528,14 +13622,16 @@ function updateUsageOverallSummary(states) {
     dot.classList.toggle("is-err", hasErr);
   }
   if (title) {
-    if (hasErr) title.textContent = `Cảnh báo: ${errCount}/${total} tính năng đang lỗi hoặc hết hạn mức`;
-    else if (allOk) title.textContent = `Tất cả ${total}/${total} tính năng đang hoạt động bình thường`;
+    if (hasErr) {
+      const namesTxt = errNames.length ? ` — ${errNames.slice(0, 3).join(", ")}${errNames.length > 3 ? ` (+${errNames.length - 3})` : ""}` : "";
+      title.textContent = `Cảnh báo: ${errCount}/${total} tính năng lỗi${namesTxt}`;
+    } else if (allOk) title.textContent = `Tất cả ${total}/${total} tính năng đang hoạt động trơn tru`;
     else title.textContent = `${okCount}/${total} tính năng bình thường · ${warnCount} chưa có tín hiệu gần đây`;
   }
   if (sub) {
     const gsVerTxt = googleMonitor?.gsVer ? ` • Apps Script v${googleMonitor.gsVer}` : "";
     const pingTxt = googlePing > 0 ? ` • Phản hồi ${googlePing}ms` : "";
-    sub.textContent = `100% = bình thường · 1–99% = còn hạn mức · 0% = đang lỗi${gsVerTxt}${pingTxt}`;
+    sub.textContent = `Đồng bộ chung toàn team · 100% = OK · 0% = đang lỗi${gsVerTxt}${pingTxt}`;
   }
 }
 
@@ -13543,6 +13639,8 @@ function renderUsageMeters(data) {
   const tr = usageLabel;
   googleMonitor = data;
   const statuses = [];
+  const errNames = [];
+  const track = (st, name) => { statuses.push(st); if (st === "err") errNames.push(name); };
   function availability(id, up, message) {
     const box = document.getElementById(id);
     if (!box) return;
@@ -13576,7 +13674,7 @@ function renderUsageMeters(data) {
     infoEl.classList.toggle("is-low", pct > 0 && pct < 50);
   }
   if (external) external.title="Áp dụng cho các yêu cầu từ Apps Script đến dịch vụ bên ngoài.";
-  statuses.push(blocked ? "err" : pct == null ? "warn" : pct > 0 ? "ok" : "err");
+  track(blocked ? "err" : pct == null ? "warn" : pct > 0 ? "ok" : "err", "Google ngoài");
   function timed(id,up,label,at) {
     availability(id,up,label);
     const box=document.getElementById(id);
@@ -13596,22 +13694,18 @@ function renderUsageMeters(data) {
     return up === true ? "ok" : up === false ? "err" : "warn";
   }
   const [salesUp] = salesAvailability(data);
-  statuses.push(salesUp === true ? "ok" : salesUp === false ? "err" : "warn");
-  statuses.push(timed("usageWrite",...sheetWriteAvailability(data)));
-  statuses.push(timed("usageTrigger",...triggerAvailability(data)));
-  statuses.push(timed("usageCloudflare",...workerAvailability(),workerHealth.at));
-  const spendSt = spendWorkerStatus();
-  availability("usageFacebook", ...spendSt);
-  statuses.push(spendSt[0] === true ? "ok" : spendSt[0] === false ? "err" : "warn");
-  statuses.push(timed("usageJntOrder",...jntOrderAvailability(data)));
-  const jntSt = jntAvailability(data);
-  availability("usageJnt", ...jntSt);
-  statuses.push(jntSt[0] === true ? "ok" : jntSt[0] === false ? "err" : "warn");
-  statuses.push(timed("usageVtp",...vtpAvailability(data)));
-  statuses.push(timed("usagePancake",...pancakeAvailability()));
-  statuses.push(timed("usagePush",...pushAvailability(data)));
+  track(salesUp === true ? "ok" : salesUp === false ? "err" : "warn", "Doanh số Sheet");
+  track(timed("usageWrite",...sheetWriteAvailability(data)), "Ghi Sheet");
+  track(timed("usageTrigger",...triggerAvailability(data)), "Trigger tự động");
+  track(timed("usageCloudflare",...workerAvailability(data)), "Cloudflare Workers");
+  track(timed("usageFacebook",...spendWorkerStatus(data)), "Facebook Ads");
+  track(timed("usageJntOrder",...jntOrderAvailability(data)), "J&T Lên đơn");
+  track(timed("usageJnt",...jntAvailability(data)), "J&T Kết nối");
+  track(timed("usageVtp",...vtpAvailability(data)), "VTP");
+  track(timed("usagePancake",...pancakeAvailability(data)), "Pancake");
+  track(timed("usagePush",...pushAvailability(data)), "Web Push");
   const [ocrUp, ocrLabel, ocrAt, ocrPct] = acctOcrAvailability();
-  statuses.push(timed("usageAcctOcr", ocrUp, ocrLabel, ocrAt));
+  track(timed("usageAcctOcr", ocrUp, ocrLabel, ocrAt), "Đọc MVĐ ảnh");
   if (ocrUp === true && Number.isFinite(ocrPct) && ocrPct < 100) {
     const ocrBox = document.getElementById("usageAcctOcr");
     if (ocrBox) {
@@ -13632,18 +13726,18 @@ function renderUsageMeters(data) {
   const gKey = typeof get_applam_gemini_api_key === "function" ? get_applam_gemini_api_key() : "";
   const gInfo = typeof get_gemini_quota_summary === "function" ? get_gemini_quota_summary() : { pct: 0, exhausted: false };
   const gErr = !gKey || gInfo.exhausted || gInfo.lastLiveStatus === "error" || gInfo.pct === 0;
-  statuses.push(gErr ? "err" : "ok");
+  track(gErr ? "err" : "ok", "Gemini AI");
   // Vietmap API card status
   const vmSt = typeof _vietmap_quota_state !== "undefined" ? (_vietmap_quota_state || {}) : {};
-  if (!vmSt.synced && !vmSt.hasKey) statuses.push("warn");
+  if (!vmSt.synced && !vmSt.hasKey) track("warn", "Vietmap API");
   else {
     const vmReset = typeof get_vietmap_reset_countdown_info === "function" ? get_vietmap_reset_countdown_info() : { vnDay: "" };
     const vmSame = !vmSt.vnDay || vmSt.vnDay === vmReset.vnDay;
     const vmEx = Boolean(vmSame && vmSt.exhaustedVnDay && vmSt.exhaustedVnDay === vmReset.vnDay);
-    statuses.push(!vmSt.hasKey || vmEx ? "err" : "ok");
+    track(!vmSt.hasKey || vmEx ? "err" : "ok", "Vietmap API");
   }
   showGoogleHealth();
-  updateUsageOverallSummary(statuses);
+  updateUsageOverallSummary(statuses, errNames);
 }
 
 async function refreshUsageMeters(force = false) {
@@ -13694,6 +13788,17 @@ async function refreshUsageMeters(force = false) {
 
 document.getElementById("btnRefreshUsageNow")?.addEventListener("click", () => {
   refreshUsageMeters(true);
+});
+// Bấm vào thẻ cần đăng nhập/cấu hình để chuyển nhanh về tab Cài đặt chính
+["usageJnt", "usageJntOrder", "usageVtp"].forEach((cardId) => {
+  const el = document.getElementById(cardId);
+  if (!el) return;
+  el.style.cursor = "pointer";
+  el.addEventListener("click", () => {
+    setSettingsPage(false);
+    const focusId = cardId === "usageVtp" ? "btnReconnectVtp" : "btnLoginJntSettings";
+    setTimeout(() => document.getElementById(focusId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  });
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -14349,7 +14454,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.978";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.979";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -15608,6 +15713,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
     window._vtpLastLoggedIn = loggedIn;
     window._vtpLastCheckedAt = Date.now();
+    reportTeamHealth("vtp", loggedIn ? "ok" : "error", loggedIn ? "Đã đăng nhập VTP" : "Chưa đăng nhập VTP");
     if (document.getElementById("settingsPopup")?.classList.contains("hidden") === false) renderUsageMeters(googleMonitor);
     return loggedIn;
   }

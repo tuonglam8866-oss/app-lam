@@ -16386,6 +16386,7 @@ html #settingsPopup.is-usage-view .settings-meters {
 [data-theme="dark"] #settingsPopup .usage-sum-pill.is-warn { color:#fcd34d; }
 #settingsPopup .usage-refresh-btn { height:30px; padding:0 11px; font-size:12px; font-weight:700; border-radius:9px; white-space:nowrap; }
 #settingsPopup .usage-refresh-btn:disabled { opacity:.6; cursor:default; }
+#settingsPopup #usageJnt:hover, #settingsPopup #usageJntOrder:hover, #settingsPopup #usageVtp:hover { border-color:rgba(174,91,22,.58); }
 #settingsPopup .usage-card .gemini-quota-bar-fill.is-low { background:linear-gradient(90deg,#f59e0b,#d97706); }
 #settingsPopup .usage-card .gemini-quota-text.is-low { color:#a65806; }
 [data-theme="dark"] #settingsPopup .usage-card .gemini-quota-text.is-low { color:#ffca74; }
