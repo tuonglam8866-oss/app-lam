@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.984";
+const APP_FRONTEND_VERSION = "8.6.985";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -7749,7 +7749,7 @@ function set_od_modal_layout_mode(isAllTableMode) {
   if (shipDivider) shipDivider.classList.toggle("hidden", !isAllTableMode);
   if (shipText) shipText.classList.toggle("hidden", !isAllTableMode);
   if (footerSummary) footerSummary.classList.toggle("hidden", !isAllTableMode);
-  if (footerBar) footerBar.classList.toggle("hidden", !isAllTableMode);
+  if (footerBar) footerBar.classList.remove("hidden");
   extraCols.forEach((th) => th.classList.toggle("hidden", !isAllTableMode));
   thFilterBtns.forEach((btn) => btn.classList.toggle("hidden", !isAllTableMode));
 }
@@ -10623,9 +10623,8 @@ function clear_od_sheet_selection() {
   const footerBar = document.getElementById("odFooterBar");
   if (badge) badge.classList.add("hidden");
   if (copyBtn) copyBtn.classList.add("hidden");
-  if (footerBar && current_od_mode !== "all_table") {
-    footerBar.classList.add("hidden");
-  }
+  // Giữ thanh footer luôn hiện để dùng nút Xuất Excel Màu & Size cả ở Chi tiết đơn hàng lẫn Lọc đơn
+  if (footerBar) footerBar.classList.remove("hidden");
 }
 
 function render_od_sheet_selection() {
@@ -14674,7 +14673,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.984";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.985";
   let winSizeMb = "";
   let macSizeMb = "";
 

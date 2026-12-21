@@ -4362,6 +4362,7 @@ input::-ms-clear {
   color: var(--choco-dark, #3D2314);
 }
 
+.od-footer-actions { margin-left: auto; }
 .od-empty-state {
   padding: 60px 20px;
   text-align: center;
