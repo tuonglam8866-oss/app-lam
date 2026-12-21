@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.979";
+const APP_FRONTEND_VERSION = "8.6.980";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -3513,6 +3513,7 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
         }
       } else {
         listCamps.push({
+          actId,
           campaign_id: camp_id,
           campaign_name: camp_name,
           sp: ten_mau,
@@ -3537,14 +3538,14 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     }
   }
 
-  if (!jntCloudPaused() && !fbErrors.length && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
+  if (!jntCloudPaused() && missingBudCids && typeof missingBudCids === "object" && Object.keys(missingBudCids).length > 0) {
     setTimeout(() => {
       fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, {
         fetched_at: spendTimestamp,
         local_chi_tiet,
         local_tong,
         local_camps,
-      }).catch(() => {});
+      }, force).catch(() => {});
     }, 60);
   }
 
@@ -3552,68 +3553,99 @@ async function quet_chi_phi_facebook_helper(start_str, end_str, force = false) {
     mixedSpend: freshCount > 0 && staleCount > 0 && freshCount + staleCount === uniqueAccounts.length };
 }
 
-async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, fullResObj) {
-  if (!missingBudCids || typeof missingBudCids !== "object") return;
-  const entries = Object.entries(missingBudCids).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
-  if (entries.length === 0) return;
-  // Gửi lô gọn tránh vượt giới hạn URL GET
-  const chunkMap = {};
-  let totalCids = 0;
-  for (const [aid, arr] of entries) {
-    if (totalCids >= 90) break;
-    const take = arr.slice(0, Math.min(40, 90 - totalCids));
-    if (take.length > 0) {
-      chunkMap[aid] = take;
-      totalCids += take.length;
+function build_fb_budget_batches(missingBudCids, maxPerReq = 80, maxBatches = 6) {
+  const batches = [];
+  let curBatch = {};
+  let curCount = 0;
+  const entries = Object.entries(missingBudCids || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+  for (const [aid, rawArr] of entries) {
+    if (!/^act_\d+$/.test(String(aid))) continue;
+    const seen = new Set();
+    for (const rawId of rawArr) {
+      const cid = String(rawId || "").trim();
+      if (!/^\d+$/.test(cid) || seen.has(cid)) continue;
+      seen.add(cid);
+      if (curCount >= maxPerReq) {
+        batches.push(curBatch);
+        if (batches.length >= maxBatches) return batches;
+        curBatch = {};
+        curCount = 0;
+      }
+      if (!curBatch[aid]) curBatch[aid] = [];
+      curBatch[aid].push(cid);
+      curCount += 1;
     }
   }
-  const budUrl = build_apps_script_url(
-    `fb_budgets=1&cids_map=${encodeURIComponent(JSON.stringify(chunkMap))}`
-  );
-  if (!budUrl) return;
-  const resp = await fetch(`${budUrl}&t=${Date.now()}`, { cache: "no-store" });
-  if (!resp.ok) return;
-  const json = await resp.json().catch(() => null);
-  if (!json || !json.ok || !json.budgets || typeof json.budgets !== "object") return;
+  if (curCount > 0 && batches.length < maxBatches) batches.push(curBatch);
+  return batches;
+}
 
-  const flatByCid = {};
-  for (const bMap of Object.values(json.budgets)) {
-    if (!bMap || typeof bMap !== "object") continue;
-    for (const [cid, info] of Object.entries(bMap)) {
-      if (cid && info) flatByCid[cid] = info;
-    }
-  }
-  if (Object.keys(flatByCid).length === 0) return;
+async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, local_camps, fullResObj, force = false) {
+  if (!missingBudCids || typeof missingBudCids !== "object") return;
+  const batches = build_fb_budget_batches(missingBudCids, 80, 6);
+  if (batches.length === 0) return;
 
   let changedAny = false;
-  for (const camps of Object.values(local_camps || {})) {
-    if (!Array.isArray(camps)) continue;
-    for (const c of camps) {
-      const b = c && c.campaign_id ? flatByCid[c.campaign_id] : null;
-      if (!b) continue;
-      if (!c.daily_budget && b.daily_budget) { c.daily_budget = b.daily_budget; changedAny = true; }
-      if (!c.lifetime_budget && b.lifetime_budget) { c.lifetime_budget = b.lifetime_budget; changedAny = true; }
-      if (!c.budget_type && b.budget_type) { c.budget_type = b.budget_type; changedAny = true; }
-      if (b.effective_status && c.effective_status !== b.effective_status) { c.effective_status = b.effective_status; changedAny = true; }
-      if (!c.post_url && b.post_url) { c.post_url = b.post_url; changedAny = true; }
+  let updatedAnyTs = false;
+  const nowTs = Date.now();
+  const nocacheParam = force ? "&nocache=1" : "";
+
+  for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+    const chunkMap = batches[bIdx];
+    const budUrl = build_apps_script_url(
+      `fb_budgets=1${nocacheParam}&cids_map=${encodeURIComponent(JSON.stringify(chunkMap))}`
+    );
+    if (!budUrl) continue;
+    let json = null;
+    try {
+      const resp = await fetch(`${budUrl}&t=${Date.now()}`, { cache: "no-store" });
+      if (!resp.ok) continue;
+      json = await resp.json().catch(() => null);
+    } catch (_eB) {
+      continue;
+    }
+    if (!json || !json.ok || !json.budgets || typeof json.budgets !== "object") continue;
+
+    const flatByCid = {};
+    for (const bMap of Object.values(json.budgets)) {
+      if (!bMap || typeof bMap !== "object") continue;
+      for (const [cid, info] of Object.entries(bMap)) {
+        if (cid && info) flatByCid[cid] = info;
+      }
+    }
+    if (Object.keys(flatByCid).length === 0) continue;
+
+    for (const camps of Object.values(local_camps || {})) {
+      if (!Array.isArray(camps)) continue;
+      for (const c of camps) {
+        const b = c && c.campaign_id ? flatByCid[c.campaign_id] : null;
+        if (!b) continue;
+        c._statusUpdatedAt = nowTs;
+        updatedAnyTs = true;
+        if (!c.daily_budget && b.daily_budget) { c.daily_budget = b.daily_budget; changedAny = true; }
+        if (!c.lifetime_budget && b.lifetime_budget) { c.lifetime_budget = b.lifetime_budget; changedAny = true; }
+        if (!c.budget_type && b.budget_type) { c.budget_type = b.budget_type; changedAny = true; }
+        if (b.effective_status && c.effective_status !== b.effective_status) { c.effective_status = b.effective_status; changedAny = true; }
+        if (!c.post_url && b.post_url) { c.post_url = b.post_url; changedAny = true; }
+      }
     }
   }
-  if (!changedAny) return;
+  if (!changedAny && !updatedAnyTs) return;
 
   try {
     const fbKey = `${start_str}|${end_str}`;
     if (fb_range_cache.has(fbKey)) {
       const cur = fb_range_cache.get(fbKey);
       if (cur?.result?.local_camps !== local_camps) return;
-      if (cur && cur.result) {
+      if (changedAny && cur && cur.result) {
         luu_cache_fb_last(start_str, end_str, cur.result);
       }
-    } else if (fullResObj) {
+    } else if (changedAny && fullResObj) {
       luu_cache_fb_last(start_str, end_str, fullResObj);
     }
   } catch (_eC) {}
 
-  if (current_start_date === start_str && current_end_date === end_str) {
+  if (changedAny && current_start_date === start_str && current_end_date === end_str) {
     cached_fb_camps = local_camps;
     try {
       const mcModal = document.getElementById("mktCampModal");
@@ -3624,7 +3656,53 @@ async function fetch_missing_fb_budgets_bg(missingBudCids, start_str, end_str, l
         run_silent_dashboard_rerender();
       }
     } catch (_eUi) {}
+  } else if (changedAny) {
+    try {
+      const mcModal = document.getElementById("mktCampModal");
+      if (mcModal && !mcModal.classList.contains("hidden") && mc_date_start === start_str && mc_date_end === end_str && typeof render_mc_table_rows === "function") {
+        render_mc_table_rows();
+      }
+    } catch (_eUi2) {}
   }
+}
+
+const _mc_status_refresh_lock = new Map();
+function refresh_mkt_camp_statuses_bg(ten_mkt, start_str, end_str, campsMap) {
+  try {
+    if (jntCloudPaused() || !campsMap || typeof campsMap !== "object") return;
+    const isAll = ten_mkt === "__ALL__";
+    const targetList = isAll
+      ? Object.values(campsMap).flat().filter(Boolean)
+      : (Array.isArray(campsMap[ten_mkt]) ? campsMap[ten_mkt] : []);
+    if (!targetList.length) return;
+    const now = Date.now();
+    const staleCidsByAct = {};
+    let staleCnt = 0;
+    for (const c of targetList) {
+      if (!c || !c.campaign_id) continue;
+      const missingOrStale = !String(c.effective_status || "").trim() || !c._statusUpdatedAt || now - c._statusUpdatedAt > 120000;
+      if (!missingOrStale) continue;
+      const ownerAct = c.actId || (typeof LIST_MKT_FB !== "undefined" ? (LIST_MKT_FB.find((m) => m.ten === (c._ownerMkt || ten_mkt))?.id || "") : "");
+      if (ownerAct && /^act_\d+$/.test(ownerAct)) {
+        if (!staleCidsByAct[ownerAct]) staleCidsByAct[ownerAct] = [];
+        staleCidsByAct[ownerAct].push(c.campaign_id);
+        staleCnt += 1;
+      } else if (typeof LIST_MKT_FB !== "undefined") {
+        // Camp cũ trong cache chưa có actId -> gửi kèm mọi tài khoản của MKT đó để Facebook tra đúng ID
+        const acts = [...new Set(LIST_MKT_FB.filter((m) => isAll || m.ten === (c._ownerMkt || ten_mkt)).map((m) => m.id))];
+        for (const aid of acts) {
+          if (!staleCidsByAct[aid]) staleCidsByAct[aid] = [];
+          staleCidsByAct[aid].push(c.campaign_id);
+        }
+        staleCnt += 1;
+      }
+    }
+    if (staleCnt === 0) return;
+    const lockKey = `${ten_mkt}|${start_str}|${end_str}`;
+    if (now - (_mc_status_refresh_lock.get(lockKey) || 0) < 25000) return;
+    _mc_status_refresh_lock.set(lockKey, now);
+    fetch_missing_fb_budgets_bg(staleCidsByAct, start_str, end_str, campsMap, null, true).catch(() => {});
+  } catch (_e) {}
 }
 
 // ==============================================================
@@ -8585,6 +8663,9 @@ async function tai_camp_mkt_theo_ngay(st, en) {
     mc_custom_camps_map = null;
     mc_is_loading_fb = false;
     render_mc_table_rows();
+    if (typeof refresh_mkt_camp_statuses_bg === "function" && current_mc_mkt) {
+      refresh_mkt_camp_statuses_bg(current_mc_mkt, st, en, cached_fb_camps);
+    }
     return;
   }
 
@@ -9799,12 +9880,15 @@ function render_mc_table_rows() {
     }
 
     const effStatusUpper = String((c && c.effective_status) || "").trim().toUpperCase();
+    const isUnknownStatus = !effStatusUpper;
     const pausedReasonTitle = effStatusUpper === "ADSET_PAUSED"
       ? ' title="Nhóm quảng cáo trong Camp đang tắt"'
       : (effStatusUpper === "AD_PAUSED" ? ' title="Tất cả bài quảng cáo trong Camp đang tắt"' : "");
     const statusBadgeHtml = isPaused
       ? `<span class="mc-status-pill is-paused"${pausedReasonTitle}><span class="mc-status-dot"></span>Đang tắt</span>`
-      : `<span class="mc-status-pill is-active"><span class="mc-status-dot"></span>Đang bật</span>`;
+      : (isUnknownStatus
+        ? `<span class="mc-status-pill is-unknown" title="Đang lấy trạng thái mới nhất từ Facebook..."><span class="mc-status-dot"></span>Chưa rõ</span>`
+        : `<span class="mc-status-pill is-active"><span class="mc-status-dot"></span>Đang bật</span>`);
 
     const subTagsHtml = [
       isAllMkt && c._ownerMkt ? `<span class="mc-mkt-owner-tag">${escape_html(c._ownerMkt)}</span>` : "",
@@ -14454,7 +14538,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.979";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.980";
   let winSizeMb = "";
   let macSizeMb = "";
 

@@ -16387,6 +16387,9 @@ html #settingsPopup.is-usage-view .settings-meters {
 #settingsPopup .usage-refresh-btn { height:30px; padding:0 11px; font-size:12px; font-weight:700; border-radius:9px; white-space:nowrap; }
 #settingsPopup .usage-refresh-btn:disabled { opacity:.6; cursor:default; }
 #settingsPopup #usageJnt:hover, #settingsPopup #usageJntOrder:hover, #settingsPopup #usageVtp:hover { border-color:rgba(174,91,22,.58); }
+.mc-status-pill.is-unknown { background:rgba(245,158,11,.16); color:#a65806; border:1px solid rgba(245,158,11,.35); }
+.mc-status-pill.is-unknown .mc-status-dot { background:#d97706; }
+[data-theme="dark"] .mc-status-pill.is-unknown { color:#fcd34d; background:rgba(245,158,11,.18); border-color:rgba(245,158,11,.35); }
 #settingsPopup .usage-card .gemini-quota-bar-fill.is-low { background:linear-gradient(90deg,#f59e0b,#d97706); }
 #settingsPopup .usage-card .gemini-quota-text.is-low { color:#a65806; }
 [data-theme="dark"] #settingsPopup .usage-card .gemini-quota-text.is-low { color:#ffca74; }
