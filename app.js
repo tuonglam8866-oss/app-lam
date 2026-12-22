@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1003";
+const APP_FRONTEND_VERSION = "8.6.1004";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13886,6 +13886,51 @@ function salesAvailability(data,now=data?.at) {
 }
 let googleSalesHealth = { at: 0, state: "unknown", ms: 0 };
 let googleMonitor = null, googlePing = 0, googlePingError = "", googleGeminiIssue = false;
+// Estimated capacity for a shared Apps Script identity. Quota and service status are independent.
+function sheetMinuteLeft(data,kind) {
+  const s=data?.sheets?.[kind];
+  if(!s?.at || !Number.isFinite(data.at) || data.at-s.at>3600000 || s.at>data.at+5000 ||
+     !Number.isInteger(s.count) || s.count<0) return null;
+  if(s.status==="quota" && data.at-s.at<60000) return 0;
+  return Math.max(0,100*(1-s.count/60));
+}
+
+function sheetMonitorScore(data) {
+  const sample=data?.sheets?.sales?.recent;
+  const rows=data?.sheetPerf;
+  const available=["read","write"].map(k=>sheetMinuteLeft(data,k)).filter(v=>v!=null);
+  if(!sample?.total || !available.length || !Number.isFinite(rows?.dataRows) ||
+     !Number.isFinite(rows.blankRows) || !rows.at || data.at-rows.at>660000 ||
+     !Number.isInteger(sample.ok) || sample.ok<0 || sample.ok>sample.total ||
+     (sample.ok && !Number.isFinite(sample.avgMs)))return null;
+  const speed=sample.ok ? Math.max(0,Math.min(100,(10000-sample.avgMs)/80)) : 0;
+  const stability=100*sample.ok/sample.total;
+  const capacity=Math.min(...available);
+  const size=Math.max(0,100*(1-(rows.dataRows+0.15*rows.blankRows)/40000));
+  const score=sample.ok ? Math.round(.4*speed+.3*stability+.2*capacity+.1*size) : 0;
+  return {score,ms:sample.avgMs,n:sample.total,ok:sample.ok};
+}
+
+function paintSheetMinute(box,data,kind,up){
+  if(!box)return;
+  const pct=googlePingError?null:sheetMinuteLeft(data,kind);
+  const info=box.querySelector(".gemini-quota-text");
+  const fill=box.querySelector(".gemini-quota-bar-fill");
+  const low=pct!=null && pct<20;
+  fill.parentElement.hidden=pct==null;
+  fill.parentElement.className="gemini-quota-bar-track"+(low?" is-warn":"");
+  fill.className="gemini-quota-bar-fill"+(low?" is-low":"");
+  fill.style.width=(pct??0)+"%";
+  info.className="gemini-quota-text"+(pct==null?" is-pending":low?" is-low":"");
+  info.textContent=pct==null?usageLabel("Chưa đo lượt API","API usage unknown","暂无 API 数据"):
+    "≈ "+pct.toLocaleString("vi-VN",{maximumFractionDigits:1})+usageLabel("% còn · 60 giây","% left · 60s","% 剩余 · 60秒");
+  box.title=pct==null?"":usageLabel("Ước tính từ các lượt API APPLAM ghi nhận trong 60 giây. Nhãn cho biết kết quả lần xử lý gần nhất.","Estimated from APPLAM calls in the last 60 seconds. Badge shows last operation.","根据最近 60 秒的调用估算，标签表示最近操作状态。");
+  if(up===false && pct!=null) {
+    // A failed operation can still have capacity. Avoid a green bar under a red failure badge.
+    fill.className="gemini-quota-bar-fill is-low";
+    info.className="gemini-quota-text is-low";
+  }
+}
 function showGoogleHealth() {
   const panel = document.getElementById("usageGoogle");
   if (!panel) return;
@@ -13903,23 +13948,18 @@ function showGoogleHealth() {
     offline:tr("Mất kết nối","Connection lost","连接中断"),
     error:tr("Lỗi phản hồi","Response error","响应错误")
   };
-  const [up,state,at]=salesAvailability(data);
+  const [up,state,at]=googlePingError?[null]:salesAvailability(data);
   const badge=panel.querySelector(".usage-status");
-  const bar=panel.querySelector(".gemini-quota-bar-fill");
   const info=panel.querySelector(".gemini-quota-text");
   const time=panel.querySelector(".gemini-quota-reset");
   const ok=up===true, failed=up===false;
   badge.className="jnt-status-badge usage-status "+(ok?"is-logged-in":failed?"is-logged-out":"is-warning");
   badge.hidden=false;
   badge.textContent=ok?tr("Đọc được Sheet","Sheet accessible","可读取表格"):failed?(errors[state]||tr("Lỗi tải DS","Sales error","读取失败")):tr("Chưa xác minh","Unverified","待验证");
-  info.className="gemini-quota-text"+(failed?" is-exhausted":"");
-  info.textContent=up==null?tr("Chưa có lần tải gần đây","No recent load","暂无近期数据"):(ok?"100":"0")+tr("% khả dụng","% available","% 可用");
+
   time.hidden=!at;
   time.textContent=at?tr("Kiểm tra ","Checked ","检查 ")+new Date(at).toLocaleTimeString("vi-VN",{hour12:false}):"";
-  bar.className="gemini-quota-bar-fill"+(failed?" is-exhausted":"");
-  bar.style.width=ok?"100%":"0%";
-  bar.parentElement.hidden=up==null;
-  bar.parentElement.className="gemini-quota-bar-track"+(failed?" is-empty":"");
+  paintSheetMinute(panel,data,"read",up);
   const note=document.querySelector("#usageWrite .sheet-sync-note");
   if(note) note.hidden=true;
   const issues=["sales","read","write","trigger"].filter(k=>sh?.[k]?.at && data.at-sh[k].at<300000 && errors[sh[k].status]);
@@ -14043,7 +14083,7 @@ function compute_usage_scale_advisor() {
   }
   const days = Array.from(byDay.keys()).sort().slice(-7);
   if (days.length === 0) {
-    return { avgPerDay: 0, todayOrders: 0, advice: "Quy ước: 100% = bình thường · 1–99% = còn hạn mức · 0% = đang lỗi" };
+    return { avgPerDay: 0, todayOrders: 0, advice: "Nhãn báo trạng thái · ≈ là mức ước tính" };
   }
   const sum7 = days.reduce((s, d) => s + (byDay.get(d) || 0), 0);
   const avgPerDay = Math.round(sum7 / days.length);
@@ -14073,7 +14113,7 @@ function updateUsageOverallSummary(states, errNames = []) {
   const pWarn = document.getElementById("usageSumWarn");
   if (pOk) pOk.textContent = `${okCount} OK`;
   if (pErr) pErr.textContent = `${errCount} lỗi`;
-  if (pWarn) pWarn.textContent = `${warnCount} chờ`;
+  if (pWarn) pWarn.textContent = `${warnCount} cần xem`;
   const allOk = total > 0 && errCount === 0 && warnCount === 0;
   const hasErr = errCount > 0;
   card.classList.toggle("is-all-ok", allOk);
@@ -14087,7 +14127,7 @@ function updateUsageOverallSummary(states, errNames = []) {
       const namesTxt = errNames.length ? ` — ${errNames.slice(0, 3).join(", ")}${errNames.length > 3 ? ` (+${errNames.length - 3})` : ""}` : "";
       title.textContent = `Cảnh báo: ${errCount}/${total} tính năng lỗi${namesTxt}`;
     } else if (allOk) title.textContent = `Tất cả ${total}/${total} tính năng đang hoạt động trơn tru`;
-    else title.textContent = `${okCount}/${total} tính năng bình thường · ${warnCount} chưa có tín hiệu gần đây`;
+    else title.textContent = `${okCount}/${total} tính năng bình thường · ${warnCount} cần theo dõi`;
   }
   // Cập nhật thẻ 2 cột Cố vấn nâng cấp (lấp khít hàng cuối cạnh Vietmap API)
   const advBox = document.getElementById("usageScaleAdvisor");
@@ -14195,72 +14235,41 @@ function renderUsageMeters(data) {
     }
     return up === true ? "ok" : up === false ? "err" : "warn";
   }
-  const [salesUp] = salesAvailability(data);
+  const [salesUp] = googlePingError?[null]:salesAvailability(data);
   track(salesUp === true ? "ok" : salesUp === false ? "err" : "warn", "Doanh số Sheet");
-  track(timed("usageWrite",...sheetWriteAvailability(data)), "Ghi Sheet");
-  // Hiệu năng Sheet (% càng thấp càng nên tối ưu / chốt tháng)
+  const writeState=googlePingError?[null,tr("Chưa xác minh","Not verified","未验证"),0]:sheetWriteAvailability(data);
+  track(timed("usageWrite",...writeState), "Ghi Sheet");
+  paintSheetMinute(document.getElementById("usageWrite"),data,"write",writeState[0]);
+  // Each summary records one state. Do not turn a low estimate into a service outage.
   {
-    const spBox = document.getElementById("usageSheetPerf");
-    let sp = data && data.sheetPerf && Number.isFinite(Number(data.sheetPerf.pct)) ? data.sheetPerf : null;
-    if (!sp) {
-      const tkEst = Array.isArray(data_hien_tai) && data_hien_tai.length > 1 ? data_hien_tai.length - 1 : 0;
-      const s0Est = Array.isArray(data_tong_don_upyo) && data_tong_don_upyo.length > 1 ? data_tong_don_upyo.length - 1 : 0;
-      const totEst = tkEst + s0Est;
-      if (totEst > 0) {
-        sp = {
-          pct: Math.max(0, Math.min(100, Math.round(100 - (totEst * 100) / 40000))),
-          dataRows: totEst,
-          tkRows: tkEst,
-          s0Rows: s0Est,
-          blankRows: 0,
-          limitRows: 40000,
-          estimated: true,
-        };
+    const box=document.getElementById("usageSheetPerf");
+    const perf=googlePingError?null:sheetMonitorScore(data);
+    if(!perf){
+      const legacy=data?.sheets?.sales?.recent==null && data?.gsVer && !googlePingError;
+      track(timed("usageSheetPerf",null,legacy?tr("Cần Apps Script 9.5","Needs Apps Script 9.5","需要 Apps Script 9.5"):tr("Chờ mẫu tải gần đây","Waiting for loads","等待加载"),0),"Hiệu năng Sheet");
+      if(box)box.title="";
+    }else{
+      const {score,ms,n,ok}=perf;
+      const failed=ok===0, warn=!failed && (score<60 || ok<n);
+      const label=failed?tr("Lỗi tải","Load failed","加载失败"):warn?tr("Cần theo dõi","Check","注意"):tr("Ổn định","Stable","稳定");
+      availability("usageSheetPerf",!failed,label);
+      track(failed?"err":warn?"warn":"ok","Hiệu năng Sheet");
+      if(box){
+        const fill=box.querySelector(".gemini-quota-bar-fill");
+        const info=box.querySelector(".gemini-quota-text");
+        const detail=box.querySelector(".gemini-quota-reset");
+        if(warn)box.querySelector(".usage-status").className="jnt-status-badge usage-status is-warning";
+        fill.parentElement.className="gemini-quota-bar-track"+(failed?" is-empty":warn?" is-warn":"");
+        fill.style.width=score+"%";
+        fill.classList.toggle("is-low",warn);
+        info.classList.toggle("is-low",warn);
+        info.textContent=score+tr("% hiệu năng","% performance","% 性能");
+        detail.hidden=false;
+        detail.textContent=(ok?(ms/1000).toFixed(2)+" s · ":"")+ok+"/"+n+tr(" lần"," loads"," 次");
+        const sp=data.sheetPerf;
+        box.title=tr("5 phút gần nhất · Xử lý DS trên máy chủ 40% · Tải thành công 30% · Dư địa API 20% · Số dòng 10%","5 min · Server speed 40% · Successful loads 30% · API capacity 20% · Rows 10%","5分钟 · 速度40% · 成功率30% · API 20% · 行数10%")+
+          "\n"+tr("Tổng đơn","Orders","订单")+" "+sp.s0Rows+" · "+tr("Đơn tổng hợp","Summary","汇总")+" "+sp.tkRows;
       }
-    }
-    if (!sp) {
-      track(timed("usageSheetPerf", null, tr("Chưa đo", "Pending", "待测"), 0), "Hiệu năng Sheet");
-    } else {
-      const pctVal = Math.max(0, Math.min(100, Math.round(Number(sp.pct) || 0)));
-      const isCrit = pctVal < 30;
-      const isLow = pctVal >= 30 && pctVal < 60;
-      const statusLbl = isCrit
-        ? tr("Nên tối ưu", "Optimize", "需优化")
-        : isLow
-          ? tr("Hơi dày", "Heavy", "较重")
-          : pctVal >= 80
-            ? tr("Rất mượt", "Fast", "流畅")
-            : tr("Mượt", "Good", "良好");
-      availability("usageSheetPerf", !isCrit, statusLbl);
-      if (spBox) {
-        const badge = spBox.querySelector(".usage-status");
-        if (badge && isLow) badge.className = "jnt-status-badge usage-status is-warning";
-        const barFill = spBox.querySelector(".gemini-quota-bar-fill");
-        const barTrack = spBox.querySelector(".gemini-quota-bar-track");
-        const infoEl = spBox.querySelector(".gemini-quota-text");
-        const resetEl = spBox.querySelector(".gemini-quota-reset");
-        if (barTrack) {
-          barTrack.hidden = false;
-          barTrack.className = "gemini-quota-bar-track" + (isLow ? " is-warn" : isCrit ? " is-empty" : "");
-        }
-        if (barFill) {
-          barFill.style.width = `${pctVal}%`;
-          barFill.className = "gemini-quota-bar-fill" + (isCrit ? " is-exhausted" : isLow ? " is-low" : "");
-        }
-        if (infoEl) {
-          infoEl.textContent = `${sp.estimated ? "≈ " : ""}${pctVal}% ${tr("mượt", "healthy", "流畅")}`;
-          infoEl.className = "gemini-quota-text" + (isCrit ? " is-exhausted" : isLow ? " is-low" : "");
-        }
-        if (resetEl) {
-          resetEl.hidden = false;
-          resetEl.textContent = `${Number(sp.dataRows || 0).toLocaleString("vi-VN")} dòng`;
-        }
-        const tkTxt = Number(sp.tkRows || 0).toLocaleString("vi-VN");
-        const s0Txt = Number(sp.s0Rows || 0).toLocaleString("vi-VN");
-        const blTxt = Number(sp.blankRows || 0).toLocaleString("vi-VN");
-        spBox.title = `Đơn tổng hợp: ${tkTxt} dòng · Tổng đơn: ${s0Txt} dòng${sp.blankRows ? ` · Dòng trống dư: ${blTxt}` : ""} (ngưỡng tối ưu ${Number(sp.limitRows || 40000).toLocaleString("vi-VN")} dòng). Tự dọn ngày 20 hàng tháng.`;
-      }
-      track(isCrit ? "err" : "ok", "Hiệu năng Sheet");
     }
   }
   // Thẻ thứ 16 (tròn lưới 4x4): Lưu trữ tự động ngày 20 hàng tháng
@@ -15104,7 +15113,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1003";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1004";
   let winSizeMb = "";
   let macSizeMb = "";
 
