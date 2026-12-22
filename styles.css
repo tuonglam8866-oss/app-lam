@@ -16322,6 +16322,17 @@ html #settingsPopup.settings-popup {
   padding:16px !important; display:flex; flex-direction:column; overflow:hidden !important;
 }
 html #settingsPopup.settings-popup.is-usage-view {width:min(1240px,calc(100vw - 28px)) !important}
+body:has(#settingsPopup.is-usage-view:not(.hidden))::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:1199;
+  background:rgba(30,18,10,0.68);
+  pointer-events:auto;
+}
+[data-theme="dark"] body:has(#settingsPopup.is-usage-view:not(.hidden))::before {
+  background:rgba(10,6,4,0.78);
+}
 #settingsPopup .settings-header-bar {flex:none; gap:10px; margin:0 0 12px; padding:0 0 11px}
 #settingsPopup.is-usage-view .settings-header-bar {margin:0 0 9px; padding:0 0 8px}
 #settingsPopup .settings-title {flex:1; min-width:0; line-height:1.25; font-size:15px}
