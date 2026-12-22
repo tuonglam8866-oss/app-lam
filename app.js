@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1001";
+const APP_FRONTEND_VERSION = "8.6.1002";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15090,7 +15090,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1001";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1002";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -26909,6 +26909,25 @@ async function refine_jnt_guess_wards(rows, btn) {
     const pendingByOrderId = [];
     let recentJntRecsCache = null;
     const usedRecoveredMvds = new Set();
+    // Tập các MVĐ đã tồn tại trên Sheet để tuyệt đối không gán nhầm MVĐ của đơn khác
+    const sheetExistingMvds = new Set();
+    try {
+      const allSheetRows = Array.isArray(data_hien_tai) ? data_hien_tai : [];
+      for (let si = 1; si < allSheetRows.length; si++) {
+        const mVal = String((allSheetRows[si] && allSheetRows[si][1]) || "").trim();
+        if (mVal && is_jnt_mvd(mVal)) sheetExistingMvds.add(mVal);
+      }
+    } catch (eShMvd) {}
+
+    const parseJntMoneyNumSafe = (v) => {
+      if (v === null || v === undefined || v === "") return 0;
+      if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+      let s = String(v).trim().replace(/[^\d.,-]/g, "");
+      if (!s) return 0;
+      if (/^\d+(?:\.\d{1,2})?$/.test(s)) return Math.max(0, Math.round(Number(s) || 0));
+      const digits = s.replace(/[^\d]/g, "");
+      return digits ? Math.max(0, Math.round(Number(digits) || 0)) : 0;
+    };
 
     const extractJntRecReceiverPhone = (rec) => {
       if (!rec || typeof rec !== "object") return "";
@@ -26923,7 +26942,7 @@ async function refine_jnt_guess_wards(rows, btn) {
         (rec.receiver && (rec.receiver.mobilePhone || rec.receiver.mobile || rec.receiver.phone)) ||
         (rec.receiverInfo && (rec.receiverInfo.mobilePhone || rec.receiverInfo.mobile || rec.receiverInfo.phone)) ||
         (rec.receiveInfo && (rec.receiveInfo.mobilePhone || rec.receiveInfo.mobile || rec.receiveInfo.phone)) ||
-        (rec.waybillNoInfo && (rec.waybillNoInfo.receiverMobilePhone || rec.waybillNoInfo.receiverPhone)) ||
+        (rec.waybillNoInfo && (rec.waybillNoInfo.receiverMobilePhone || rec.waybillNoInfo.receiverPhone || rec.waybillNoInfo.receiveMobile)) ||
         "";
       if (direct) return String(direct).replace(/\D/g, "");
       const containers = [rec, rec.receiver, rec.receiverInfo, rec.receiveInfo, rec.waybillNoInfo];
@@ -26948,8 +26967,10 @@ async function refine_jnt_guess_wards(rows, btn) {
         for (const k of ["codValue", "codMoney", "codAmount", "cod"]) {
           const val = o[k];
           if (val !== undefined && val !== null && String(val).trim() !== "") {
-            const num = Number(String(val).replace(/[^\d.-]/g, ""));
-            if (Number.isFinite(num)) return Math.max(0, Math.round(num));
+            const s = String(val).trim();
+            if (/^-?\d+(?:\.\d{1,2})?$/.test(s)) return Math.max(0, Math.round(Number(s) || 0));
+            const digits = s.replace(/[^\d]/g, "");
+            if (digits) return Math.max(0, Math.round(Number(digits) || 0));
           }
         }
       }
@@ -26959,8 +26980,8 @@ async function refine_jnt_guess_wards(rows, btn) {
     const loadRecentJntWebOrders = async () => {
       if (Array.isArray(recentJntRecsCache)) return recentJntRecsCache;
       const out = [];
-      for (let page = 1; page <= 3; page++) {
-        if (btn) btn.textContent = `⏳ Đang dò MVĐ có sẵn trên J&T (trang ${page}/3)...`;
+      for (let page = 1; page <= 5; page++) {
+        if (btn) btn.textContent = `⏳ Đang rà MVĐ có sẵn trên J&T (trang ${page}/5)...`;
         try {
           const pResp = await fetch("/api/jnt-proxy", {
             method: "POST",
@@ -26985,7 +27006,7 @@ async function refine_jnt_guess_wards(rows, btn) {
       return out;
     };
 
-    const findExistingJntWebOrderForRow = async (r, fallbackFee) => {
+    const findExistingJntWebOrderForRow = async (r, fallbackFee, fromDuplicate = false) => {
       const targetPhone9 = String(r.phone || "").replace(/\D/g, "").slice(-9);
       if (targetPhone9.length < 9) return null;
       const targetCod = Math.max(0, Math.round(Number(r.cod) || 0));
@@ -26998,7 +27019,7 @@ async function refine_jnt_guess_wards(rows, btn) {
           (rec && (rec.waybillNo || rec.waybillId || rec.billCode)) ||
           ""
         ).trim();
-        if (!is_jnt_mvd(wbNo) || usedRecoveredMvds.has(wbNo)) continue;
+        if (!is_jnt_mvd(wbNo) || usedRecoveredMvds.has(wbNo) || sheetExistingMvds.has(wbNo)) continue;
         const stName = String(
           (rec && rec.waybillNoInfo && rec.waybillNoInfo.waybillStatusName) ||
           (rec && (rec.waybillStatusName || rec.orderStatusName)) ||
@@ -27013,21 +27034,56 @@ async function refine_jnt_guess_wards(rows, btn) {
           rec.receiverName || rec.receiveName || (rec.receiver && rec.receiver.name) || (rec.receiverInfo && rec.receiverInfo.name) || ""
         )).toLowerCase().replace(/\s+/g, " ").trim();
         const feeVal =
-          parse_jnt_fee_num(rec.amountAfterTax) ||
-          parse_jnt_fee_num(rec.taxAfterFee) ||
-          parse_jnt_fee_num(rec.totalFreight) ||
-          parse_jnt_fee_num(rec.cost) ||
-          parse_jnt_fee_num(rec.waybillNoInfo && rec.waybillNoInfo.totalFreight) ||
+          parseJntMoneyNumSafe(rec.amountAfterTax) ||
+          parseJntMoneyNumSafe(rec.taxAfterFee) ||
+          parseJntMoneyNumSafe(rec.totalFreight) ||
+          parseJntMoneyNumSafe(rec.cost) ||
+          parseJntMoneyNumSafe(rec.waybillNoInfo && rec.waybillNoInfo.totalFreight) ||
           fallbackFee;
-        const cand = { wbNo, shipFee: feeVal, nameMatch: Boolean(targetName && recName && (recName === targetName || recName.includes(targetName) || targetName.includes(recName))) };
+        const nameMatch = Boolean(targetName && recName && (recName === targetName || recName.includes(targetName) || targetName.includes(recName)));
+        const cand = { wbNo, shipFee: feeVal, nameMatch };
         if (cand.nameMatch) return cand;
-        if (!best) best = cand;
+        if (!best && (fromDuplicate || !recName || !targetName)) best = cand;
       }
       return best;
     };
 
+    // Rà sẵn trên J&T trước khi tạo đơn mới: nếu đơn đã có MVĐ trên J&T mà Sheet chưa điền -> tự khớp & điền MVĐ luôn, KHÔNG tạo đơn mới!
+    const preMatchedByRowIdx = new Map();
+    if (jtRows.length > 0) {
+      await loadRecentJntWebOrders().catch(() => []);
+      for (let i = 0; i < jtRows.length; i++) {
+        const preHit = await findExistingJntWebOrderForRow(jtRows[i], 0, false).catch(() => null);
+        if (preHit && is_jnt_mvd(preHit.wbNo)) {
+          usedRecoveredMvds.add(preHit.wbNo);
+          preMatchedByRowIdx.set(i, preHit);
+        }
+      }
+    }
+
     for (let i = 0; i < jtRows.length; i++) {
       const r = jtRows[i];
+      if (preMatchedByRowIdx.has(i)) {
+        const preHit = preMatchedByRowIdx.get(i);
+        mark_vtp_row_pushed(pushedKeyOf(r));
+        let ymdDatePre = "";
+        const dmPre = String(r.orderDateYmd || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (dmPre) ymdDatePre = `${dmPre[3]}-${dmPre[2].padStart(2, "0")}-${dmPre[1].padStart(2, "0")}`;
+        else if (/^\d{4}-\d{2}-\d{2}/.test(String(r.orderDateYmd || ""))) ymdDatePre = String(r.orderDateYmd).slice(0, 10);
+        okList.push(`[J&T] ${r.name}: ${preHit.wbNo}${preHit.shipFee > 0 ? ` (cước ${format_tien_vnd(preHit.shipFee)})` : ""} • Đã có sẵn trên J&T — tự khớp & điền MVĐ (không tạo đơn mới)`);
+        createdMvdItems.push({
+          mvd: preHit.wbNo,
+          sdt: r.phone,
+          name: r.name,
+          orderDate: ymdDatePre,
+          shipFee: preHit.shipFee,
+          rowCount: Number(r.rowCount) || 1,
+          rowSpecs: Array.isArray(r.rowSpecs) ? r.rowSpecs : [],
+          rowSkus: Array.isArray(r.rowSkus) ? r.rowSkus : [],
+          carrierCode: "JT",
+        });
+        continue;
+      }
       if (btn) btn.textContent = `⏳ Đang đẩy J&T ${i + 1}/${jtRows.length}...`;
       const jtGeoCheck = validate_vtp_order_geo(r);
       if (!jtGeoCheck.ok) {
@@ -27209,7 +27265,7 @@ async function refine_jnt_guess_wards(rows, btn) {
         }
       ).catch(()=>null);
       if (cd?.duplicate) {
-        const recovered = await findExistingJntWebOrderForRow(r, jtFeeVal).catch(() => null);
+        const recovered = await findExistingJntWebOrderForRow(r, jtFeeVal, true).catch(() => null);
         if (recovered && is_jnt_mvd(recovered.wbNo)) {
           usedRecoveredMvds.add(recovered.wbNo);
           mark_vtp_row_pushed(pushedKeyOf(r));
