@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1005";
+const APP_FRONTEND_VERSION = "8.6.1006";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15113,7 +15113,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1005";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1006";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -24064,7 +24064,7 @@ function prepare_ship_export_rows(orders, opts) {
     let detected = fullAddrOverride ? null : detect_vtp_2025_merged_address(addr, provInfo, distInfo);
     // Nếu địa chỉ ghi rõ 1 Phường/Xã DUY NHẤT trong tỉnh (vd: "Phường Mai Động", "Phường Xuân Phương")
     // nhưng lại dính tên Quận/Huyện cũ sai/lẫn tên đường (vd: "Đống Đa", "Đan Phượng"), tự nắn về đúng Huyện của Phường đó.
-    if (!fullAddrOverride && !detected && provInfo && provInfo.vtpId && distInfo && distInfo.id) {
+    if (!fullAddrOverride && (!detected || !detected.review) && provInfo && provInfo.vtpId && distInfo && distInfo.id) {
       const uChk = find_unique_old_ward_across_merged_provs(addr, provInfo);
       if (uChk && uChk.exactUniqueOldWard && uChk.oldProv && uChk.oldDist &&
           Number(uChk.oldProv.vtpId) === Number(provInfo.vtpId) &&
@@ -24081,6 +24081,7 @@ function prepare_ship_export_rows(orders, opts) {
           };
           provInfo = fullAddrOverride.provInfo;
           distInfo = fullAddrOverride.distInfo;
+          detected = null;
         }
       }
     }
@@ -26385,22 +26386,39 @@ const prep = _exp_ship_last_prepared;
   }
 
   async function resolve_jnt_region_ids(provName, distName, wardName, rawAddr = "") {
-    const provs = await fetch_jnt_region_list(1, 0);
+    const provs = (await fetch_jnt_region_list(1, 0)).filter((x) => x && Number(x.value) > 0);
     const pHit = match_jnt_region_item(provs, provName, "prov");
     if (!pHit) return null;
-    const dists = await fetch_jnt_region_list(2, pHit.value);
-    const dHit = match_jnt_region_item(dists, distName, "dist");
+    const dists = (await fetch_jnt_region_list(2, pHit.value)).filter((x) => x && Number(x.value) > 0);
+    let dHit = match_jnt_region_item(dists, distName, "dist");
     if (!dHit) return null;
-    const wards = await fetch_jnt_region_list(3, dHit.value);
-    if (!Array.isArray(wards) || wards.length === 0) return null;
+    const rawWards = await fetch_jnt_region_list(3, dHit.value);
+    const wards = Array.isArray(rawWards) ? rawWards.filter((x) => x && Number(x.value) > 0) : [];
+    if (wards.length === 0) return null;
     let wHit = match_jnt_region_item(wards, wardName, "ward");
     let wardFallback = false;
+    const tWard = norm_jnt_geo_name(wardName, "ward");
     if (!wHit) {
-      const tWard = norm_jnt_geo_name(wardName, "ward");
       const aliases = JNT_WARD_ALIAS_MAP[tWard] || [];
       for (const alias of aliases) {
         wHit = match_jnt_region_item(wards, alias, "ward");
         if (wHit) break;
+      }
+    }
+    if (!wHit && tWard && tWard.length >= 4) {
+      // Xử lý xã chuyển huyện sáp nhập 2024 (vd: Xã Mỹ Thắng từ Huyện Mỹ Lộc -> TP Nam Định, bảng J&T vẫn để ở Mỹ Lộc)
+      const crossHits = [];
+      for (const dOther of dists) {
+        if (!dOther || String(dOther.value) === String(dHit.value)) continue;
+        const otherWards = (await fetch_jnt_region_list(3, dOther.value)).filter((x) => x && Number(x.value) > 0);
+        const exactOther = otherWards.find((w) => norm_jnt_geo_name(w.label, "ward") === tWard);
+        if (exactOther) crossHits.push({ dist: dOther, ward: exactOther, wards: otherWards });
+      }
+      if (crossHits.length === 1) {
+        dHit = crossHits[0].dist;
+        wHit = crossHits[0].ward;
+        const altWards = crossHits[0].wards.filter((w) => String(w.value) !== String(wHit.value)).slice(0, 3);
+        return { prov: pHit, dist: dHit, ward: wHit, wardFallback: false, altWards };
       }
     }
     if (!wHit && rawAddr) {
@@ -26417,7 +26435,8 @@ const prep = _exp_ship_last_prepared;
       wHit = wards[0];
       wardFallback = true;
     }
-    return { prov: pHit, dist: dHit, ward: wHit, wardFallback };
+    const altWards = wards.filter((w) => String(w.value) !== String(wHit.value)).slice(0, 3);
+    return { prov: pHit, dist: dHit, ward: wHit, wardFallback, altWards };
   }
 
   async function ensure_jnt_token_interactive() {
@@ -27124,35 +27143,6 @@ async function refine_jnt_guess_wards(rows, btn) {
       const codNum = Math.max(0, Math.round(Number(r.cod) || 0));
       const codStr = String(codNum);
 
-      const feeResp = await fetch("/api/jnt-proxy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: "/api/order/pre/calculateFee/v2",
-          method: "POST",
-          payload: {
-            couponCode: "",
-            startDestinationArea: {
-              provinceId: String(sender.provId || ""),
-              cityId: String(sender.cityId || ""),
-              districtId: String(sender.areaId || ""),
-            },
-            endDestinationArea: {
-              provinceId: Number(reg.prov.value),
-              cityId: Number(reg.dist.value),
-              districtId: Number(reg.ward.value),
-            },
-            crossOriginDestinationArea: null,
-            productTypeCode: "1",
-            goodsTypeCode: "bm000010",
-            number: weightKgNum,
-            codMoney: codNum,
-            insuredFee: 0,
-            otherFee: 0,
-            smMode: 2,
-          },
-        }),
-      });
       const parse_jnt_fee_num = (v) => {
         if (v === null || v === undefined || v === "") return 0;
         if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
@@ -27164,14 +27154,60 @@ async function refine_jnt_guess_wards(rows, btn) {
         const n = Number(s);
         return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
       };
-      const feeJson = await feeResp.json().catch(() => null);
-      const feeData = feeJson && Number(feeJson.code) === 1 && feeJson.data ? feeJson.data : null;
-      const jtFeeVal = feeData
-        ? (parse_jnt_fee_num(feeData.taxAfterFee) ||
-           parse_jnt_fee_num(feeData.totalFreight) ||
-           parse_jnt_fee_num(feeData.standardTotalFreight) ||
-           parse_jnt_fee_num(feeData.cost))
-        : 0;
+      const tryCalcJntFee = async (wardObj) => {
+        const resp = await fetch("/api/jnt-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: "/api/order/pre/calculateFee/v2",
+            method: "POST",
+            payload: {
+              couponCode: "",
+              startDestinationArea: {
+                provinceId: String(sender.provId || ""),
+                cityId: String(sender.cityId || ""),
+                districtId: String(sender.areaId || ""),
+              },
+              endDestinationArea: {
+                provinceId: Number(reg.prov.value),
+                cityId: Number(reg.dist.value),
+                districtId: Number(wardObj && wardObj.value),
+              },
+              crossOriginDestinationArea: null,
+              productTypeCode: "1",
+              goodsTypeCode: "bm000010",
+              number: weightKgNum,
+              codMoney: codNum,
+              insuredFee: 0,
+              otherFee: 0,
+              smMode: 2,
+            },
+          }),
+        }).catch(() => null);
+        const fJson = resp ? await resp.json().catch(() => null) : null;
+        const fData = fJson && Number(fJson.code) === 1 && fJson.data ? fJson.data : null;
+        const fVal = fData
+          ? (parse_jnt_fee_num(fData.taxAfterFee) ||
+             parse_jnt_fee_num(fData.totalFreight) ||
+             parse_jnt_fee_num(fData.standardTotalFreight) ||
+             parse_jnt_fee_num(fData.cost))
+          : 0;
+        return { feeJson: fJson, feeData: fData, jtFeeVal: fVal };
+      };
+      let { feeJson, feeData, jtFeeVal } = await tryCalcJntFee(reg.ward);
+      if ((!feeData || jtFeeVal <= 0) && Array.isArray(reg.altWards) && reg.altWards.length > 0) {
+        for (const altW of reg.altWards.slice(0, 2)) {
+          const retryRes = await tryCalcJntFee(altW);
+          if (retryRes.feeData && retryRes.jtFeeVal > 0) {
+            reg.ward = altW;
+            reg.wardFallback = true;
+            feeJson = retryRes.feeJson;
+            feeData = retryRes.feeData;
+            jtFeeVal = retryRes.jtFeeVal;
+            break;
+          }
+        }
+      }
       const jtPreTax = feeData
         ? (parse_jnt_fee_num(feeData.totalFreight) ||
            parse_jnt_fee_num(feeData.standardTotalFreight) ||
