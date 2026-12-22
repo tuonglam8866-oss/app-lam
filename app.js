@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1002";
+const APP_FRONTEND_VERSION = "8.6.1003";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6628,26 +6628,27 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
     return false;
   };
 
-  // Nếu có form chưa chốt trước đó <= 7 ngày CÙNG SP -> tính cho người đầu tiên; nếu đổi SP -> tính cho người đặt sau
+  // Nếu có form trước đó <= 7 ngày CÙNG SP -> tính cho MKT ra khách ĐẦU TIÊN (VD: DŨNG ra 07:07, THANH LÂM ra 07:19 -> thuộc DŨNG)
   const getValidMktsForClosedRec = (rec) => {
     const valid = new Set();
     const allForSdt = (rec.sdtNorm ? tdRecordsBySdt.get(rec.sdtNorm) : null) || (rec.addrKey ? tdRecordsByAddr.get(rec.addrKey) : null) || [];
-    const earlierSameSpUnclosed = allForSdt
+    const earlierSameSp = allForSdt
       .filter((e) => {
-        if (!e.mktNorm || e.rowIdx === rec.rowIdx || e.chot > 0) return false;
+        if (!e.mktNorm || e.rowIdx === rec.rowIdx) return false;
         if (!e.spNorm || !rec.spNorm || e.spNorm !== rec.spNorm) return false;
         if (rec.timeMs && e.timeMs) {
           const diffMs = rec.timeMs - e.timeMs;
-          return diffMs >= 0 && diffMs <= 7 * 86400 * 1000;
+          return diffMs > 0 && diffMs <= 7 * 86400 * 1000;
         }
         const diff = getDiffDays(rec.ymd, e.ymd);
-        return diff !== null && diff <= 7;
+        return diff !== null && diff <= 7 && e.chot <= 0;
       })
       .sort((a, b) => (a.timeMs || 0) - (b.timeMs || 0));
 
-    const preferredMkt = earlierSameSpUnclosed.length > 0 ? earlierSameSpUnclosed[0].mktNorm : rec.mktNorm;
+    const earliestRec = earlierSameSp.length > 0 ? earlierSameSp[0] : null;
+    const preferredMkt = earliestRec ? earliestRec.mktNorm : rec.mktNorm;
     if (preferredMkt) valid.add(preferredMkt);
-    return { valid, preferredMkt };
+    return { valid, preferredMkt, earliestRec };
   };
 
   // Kiểm tra 1 dòng ĐƠN TỔNG HỢP có phải tranh chấp trùng MKT thật sự cho cùng đợt/cùng SP không
@@ -6662,7 +6663,7 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
   for (const rec of tdRecords) {
     if (rec.chot <= 0 || !rec.sdtNorm) continue;
 
-    const { valid: validMkts, preferredMkt } = getValidMktsForClosedRec(rec);
+    const { valid: validMkts, preferredMkt, earliestRec } = getValidMktsForClosedRec(rec);
     const candidates = thBySdt.get(rec.sdtNorm) || [];
     const candidatesInWindow = candidates.filter((o) => isThMatchedWindow(parse_order_ymd(o), rec.ymd));
 
@@ -6737,16 +6738,19 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
         const sameWinTd = (tdRecordsBySdt.get(rec.sdtNorm) || []).filter((e) => e.mktNorm && isThMatchedWindow(mYmd, e.ymd));
         const sameSpWinTd = mSpNorm ? sameWinTd.filter((e) => e.spNorm === mSpNorm) : [];
         const checkPool = sameSpWinTd.length > 0 ? sameSpWinTd : sameWinTd;
-        if (isGenuineCollisionForPool(mktThNorm, checkPool)) continue;
+        const isCollision = isGenuineCollisionForPool(mktThNorm, checkPool);
 
         addedThRowNums.add(mRow.row_num);
         const srcTag = rec.mktSource || "Tổng đơn";
+        const reasonTxt = isCollision
+          ? `Trùng MKT (${preferredMkt} ra trước${earliestRec && earliestRec.tgRaw ? " " + earliestRec.tgRaw : ""} • Sale chốt cho ${mRow.mkt})`
+          : `Sai MKT (${srcTag}: ${preferredMkt})`;
         results.push({
           ...mRow,
           _is_wrong_mkt: true,
           mkt: `${mRow.mkt} (Đúng: ${preferredMkt})`,
-          trang_thai: mRow.trang_thai ? `${mRow.trang_thai} • SAI MKT` : "SAI MKT",
-          ghi_chu: [mRow.ghi_chu, `Sai MKT (${srcTag}: ${preferredMkt})`].filter(Boolean).join(" • "),
+          trang_thai: mRow.trang_thai ? `${mRow.trang_thai} • ${isCollision ? "TRÙNG MKT" : "SAI MKT"}` : (isCollision ? "TRÙNG MKT" : "SAI MKT"),
+          ghi_chu: [mRow.ghi_chu, reasonTxt].filter(Boolean).join(" • "),
         });
       }
     }
@@ -6810,18 +6814,28 @@ function lay_danh_sach_don_landing_loi_mkt(mode = "missing", cachedSrcIdx = null
       }
 
       if (matchedPool.length > 0) {
+        const sortedByTime = matchedPool.slice().sort((a, b) => (a.timeMs || Number.MAX_SAFE_INTEGER) - (b.timeMs || Number.MAX_SAFE_INTEGER));
+        const earliestInPool = sortedByTime[0];
         const closestWithMkt = matchedPool[0];
-        const hintMkt = getValidMktsForClosedRec(closestWithMkt).preferredMkt || closestWithMkt.mktNorm;
-        const hasAnyMatchingMkt = matchedPool.some((rec) => getValidMktsForClosedRec(rec).valid.has(mktThNorm));
-        if (!hasAnyMatchingMkt && hintMkt && !isGenuineCollisionForPool(mktThNorm, matchedPool)) {
+        const isCollision = isGenuineCollisionForPool(mktThNorm, matchedPool);
+        const hintMkt = isCollision
+          ? (earliestInPool.mktNorm || closestWithMkt.mktNorm)
+          : (getValidMktsForClosedRec(closestWithMkt).preferredMkt || closestWithMkt.mktNorm);
+        const hasAnyMatchingMkt = isCollision
+          ? (mktThNorm === hintMkt)
+          : matchedPool.some((rec) => getValidMktsForClosedRec(rec).valid.has(mktThNorm));
+        if (!hasAnyMatchingMkt && hintMkt) {
           addedThRowNums.add(o.row_num);
           const srcTag = closestWithMkt.mktSource || "Tổng đơn";
+          const reasonTxt = isCollision
+            ? `Trùng MKT (${hintMkt} ra trước${earliestInPool && earliestInPool.tgRaw ? " " + earliestInPool.tgRaw : ""} • Sale chốt cho ${o.mkt})`
+            : `Sai MKT (${srcTag}: ${hintMkt})`;
           results.push({
             ...o,
             _is_wrong_mkt: true,
             mkt: `${o.mkt} (Đúng: ${hintMkt})`,
-            trang_thai: o.trang_thai ? `${o.trang_thai} • SAI MKT` : "SAI MKT",
-            ghi_chu: [o.ghi_chu, `Sai MKT (${srcTag}: ${hintMkt})`].filter(Boolean).join(" • "),
+            trang_thai: o.trang_thai ? `${o.trang_thai} • ${isCollision ? "TRÙNG MKT" : "SAI MKT"}` : (isCollision ? "TRÙNG MKT" : "SAI MKT"),
+            ghi_chu: [o.ghi_chu, reasonTxt].filter(Boolean).join(" • "),
           });
         }
       }
@@ -15090,7 +15104,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1002";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1003";
   let winSizeMb = "";
   let macSizeMb = "";
 
