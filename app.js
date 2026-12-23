@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1009";
+const APP_FRONTEND_VERSION = "8.6.1010";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -15830,7 +15830,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1009";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1010";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -17071,7 +17071,10 @@ window.addEventListener("DOMContentLoaded", async () => {
         const rt = await fetch("/api/vtp-token");
         if (rt.ok) {
           const dt = await rt.json().catch(() => null);
-          loggedIn = Boolean(dt && dt.ok && dt.hasToken);
+          const tkStr = String((dt && dt.token) || "").trim();
+          const expSec = tkStr && typeof get_jwt_exp_sec_local === "function" ? get_jwt_exp_sec_local(tkStr) : 0;
+          const nowSec = Math.floor(Date.now() / 1000);
+          loggedIn = Boolean(dt && dt.ok && dt.hasToken && (!tkStr || expSec === 0 || expSec > nowSec + 60));
         }
       }
     } catch (e) {}
@@ -26583,8 +26586,8 @@ function init_export_ship_modal() {
       return true;
     }
 
-    // Máy nhân viên chưa có Token, hoặc Token trên Cloud mới hơn -> tự tải từ Apps Script về lưu máy
-    if (cloudToken && (!localHas || !localValid || (cloudToken !== localToken && cloudExp >= localExp))) {
+    // Máy nhân viên chưa có Token, hoặc Token trên Cloud còn hạn & mới hơn -> tự tải từ Apps Script về lưu máy
+    if (cloudValid && (!localHas || !localValid || (cloudToken !== localToken && cloudExp >= localExp))) {
       try {
         const sr = await fetch("/api/vtp-token", {
           method: "POST",
@@ -26595,7 +26598,7 @@ function init_export_ship_modal() {
       } catch (e) {}
     }
 
-    return localHas || Boolean(cloudToken);
+    return localValid || cloudValid;
   }
   window.sync_vtp_token_with_cloud = sync_vtp_token_with_cloud;
 
