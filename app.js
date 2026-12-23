@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1013";
+const APP_FRONTEND_VERSION = "8.6.1014";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12248,12 +12248,16 @@ function parse_vtp_datetime_ms(raw) {
   return parse_jnt_datetime_ms(s);
 }
 
+const _dtProvResolveCache = new Map();
+const _dtVtpProvinceByIdCache = new Map();
 function get_vn_province_by_vtp_id(vtpId) {
   const id = Number(vtpId);
   if (!id || !VN_PROVINCE_REGION_BY_VTP_ID[id]) return null;
+  if (_dtVtpProvinceByIdCache.has(id)) return _dtVtpProvinceByIdCache.get(id);
   const cat = (typeof VN_PROVINCES_CATALOG !== "undefined" ? VN_PROVINCES_CATALOG : []).find((p) => Number(p.vtpId) === id);
-  if (!cat) return null;
-  return { vtpId: id, name: String(cat.name || "").trim(), region: VN_PROVINCE_REGION_BY_VTP_ID[id] };
+  const res = cat ? { vtpId: id, name: String(cat.name || "").trim(), region: VN_PROVINCE_REGION_BY_VTP_ID[id] } : null;
+  _dtVtpProvinceByIdCache.set(id, res);
+  return res;
 }
 
 function parse_jnt_datetime_ms(raw) {
@@ -12274,23 +12278,35 @@ function parse_jnt_datetime_ms(raw) {
 }
 
 function resolve_vn_province_and_region(addrRaw, fallbackAddrRaw = "", fallbackVtpId = 0) {
-  const candidates = [addrRaw, fallbackAddrRaw].map((x) => String(x || "").trim()).filter(Boolean);
+  // Ưu tiên mã tỉnh chuẩn từ VTP (O(1), không chạy regex)
+  if (fallbackVtpId) {
+    const fast = get_vn_province_by_vtp_id(fallbackVtpId);
+    if (fast) return fast;
+  }
+  const a1 = String(addrRaw || "").trim();
+  const a2 = String(fallbackAddrRaw || "").trim();
+  const cacheKey = `${a1}\u0001${a2}`;
+  if (_dtProvResolveCache.has(cacheKey)) {
+    return _dtProvResolveCache.get(cacheKey);
+  }
+  let result = null;
+  const candidates = a1 && a2 && a1 !== a2 ? [a1, a2] : (a1 ? [a1] : (a2 ? [a2] : []));
   for (const cand of candidates) {
     if (typeof detect_vn_province_info === "function") {
       const info = detect_vn_province_info(cand);
       if (info && info.vtpId && VN_PROVINCE_REGION_BY_VTP_ID[Number(info.vtpId)]) {
-        return {
+        result = {
           vtpId: Number(info.vtpId),
           name: String(info.name || "").trim(),
           region: VN_PROVINCE_REGION_BY_VTP_ID[Number(info.vtpId)],
         };
+        break;
       }
     }
   }
-  if (fallbackVtpId) {
-    return get_vn_province_by_vtp_id(fallbackVtpId);
-  }
-  return null;
+  if (_dtProvResolveCache.size >= 8000) _dtProvResolveCache.clear();
+  _dtProvResolveCache.set(cacheKey, result);
+  return result;
 }
 
 function compute_delivery_time_stats(deliveredOrders, cacheObj, carrierFilter = "all") {
@@ -12553,9 +12569,12 @@ function render_delivery_time_modal(stats) {
   grid.querySelectorAll(".dt-region-card").forEach((btn) => {
     btn.addEventListener("click", () => {
       const k = btn.getAttribute("data-dt-region");
-      if (!k || !DT_REGION_LABELS[k]) return;
+      if (!k || !DT_REGION_LABELS[k] || k === _dtActiveRegion) return;
       _dtActiveRegion = k;
-      render_delivery_time_modal(_dtLastStats);
+      grid.querySelectorAll(".dt-region-card").forEach((b) => {
+        b.classList.toggle("is-active", b.getAttribute("data-dt-region") === k);
+      });
+      render_delivery_time_provinces(_dtLastStats);
     });
   });
 
@@ -12589,11 +12608,19 @@ async function hydrate_delivery_time_cache() {
   return _dtCacheMap;
 }
 
-function save_delivery_time_cache_debounced() {
-  if (save_delivery_time_cache_debounced._t) clearTimeout(save_delivery_time_cache_debounced._t);
-  save_delivery_time_cache_debounced._t = setTimeout(() => {
+function save_delivery_time_cache_debounced(immediate = false) {
+  if (save_delivery_time_cache_debounced._t) {
+    clearTimeout(save_delivery_time_cache_debounced._t);
+    save_delivery_time_cache_debounced._t = null;
+  }
+  if (immediate) {
     idb_cache_set(DELIVERY_TIME_CACHE_IDB_KEY, _dtCacheMap).catch(() => {});
-  }, 350);
+    return;
+  }
+  save_delivery_time_cache_debounced._t = setTimeout(() => {
+    save_delivery_time_cache_debounced._t = null;
+    idb_cache_set(DELIVERY_TIME_CACHE_IDB_KEY, _dtCacheMap).catch(() => {});
+  }, 1200);
 }
 
 function extract_jnt_times_from_trace_details(details) {
@@ -12901,6 +12928,14 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
     if (totalNeed > 0) {
       let doneJnt = 0;
       let doneVtp = 0;
+      let lastLiveRenderMs = 0;
+      let liveRenderTimer = null;
+      const flushLiveRender = () => {
+        liveRenderTimer = null;
+        if (runId !== _dtRunSeq) return;
+        lastLiveRenderMs = Date.now();
+        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
+      };
       const updateUnifiedProgress = () => {
         if (runId !== _dtRunSeq) return;
         const doneAll = doneJnt + doneVtp;
@@ -12908,7 +12943,13 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
         if (missingJnt.length > 0) labelParts.push(`J&T ${doneJnt}/${missingJnt.length}`);
         if (missingVtp.length > 0) labelParts.push(`VTP ${doneVtp}/${missingVtp.length}`);
         set_delivery_time_progress(true, doneAll, totalNeed, `Đang đo song song: ${labelParts.join(" • ")}...`);
-        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
+        const nowMs = Date.now();
+        if (nowMs - lastLiveRenderMs >= 450) {
+          if (liveRenderTimer) { clearTimeout(liveRenderTimer); liveRenderTimer = null; }
+          flushLiveRender();
+        } else if (!liveRenderTimer) {
+          liveRenderTimer = setTimeout(flushLiveRender, 450 - (nowMs - lastLiveRenderMs));
+        }
       };
       updateUnifiedProgress();
       await Promise.all([
@@ -12925,6 +12966,7 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
             })
           : Promise.resolve(),
       ]);
+      if (liveRenderTimer) { clearTimeout(liveRenderTimer); liveRenderTimer = null; }
     }
 
     if (runId === _dtRunSeq) {
@@ -16062,7 +16104,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1013";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1014";
   let winSizeMb = "";
   let macSizeMb = "";
 
