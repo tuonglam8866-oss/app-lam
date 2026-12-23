@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1019";
+const APP_FRONTEND_VERSION = "8.6.1020";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12231,7 +12231,7 @@ let delivery_time_modal_date_start = "";
 let delivery_time_modal_date_end = "";
 let delivery_time_modal_custom_range = false;
 let _dtActiveRegion = "bac";
-let _dtActiveCarrier = "all";
+let _dtActiveCarrier = "jnt";
 let _dtActiveSort = "slow";
 let _dtVtpAuthError = false;
 let _dtCacheHydrated = false;
@@ -13146,7 +13146,7 @@ function init_delivery_time_modal() {
   });
   document.querySelectorAll("#deliveryTimeCarrierTabs .dt-carrier-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
-      const c = pill.getAttribute("data-dt-carrier") || "all";
+      const c = pill.getAttribute("data-dt-carrier") || "jnt";
       _dtActiveCarrier = c;
       document.querySelectorAll("#deliveryTimeCarrierTabs .dt-carrier-pill").forEach((p) => {
         p.classList.toggle("active", p.getAttribute("data-dt-carrier") === c);
@@ -16163,7 +16163,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1019";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1020";
   let winSizeMb = "";
   let macSizeMb = "";
 
