@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1020";
+const APP_FRONTEND_VERSION = "8.6.1021";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12557,7 +12557,7 @@ function render_delivery_time_modal(stats) {
       return `<button type="button" class="dt-region-card${activeCls}${secCls}" data-dt-region="${key}">
         <div class="dt-reg-top" style="gap:10px">
           <span class="dt-reg-name">${escape_html(reg.label)}</span>
-          <span class="dt-reg-count">${reg.count} đơn • ${reg.provinces.length} tỉnh</span>
+          <span class="dt-reg-count">${reg.count} đơn</span>
         </div>
         <div class="dt-reg-main-row">
           <span class="dt-reg-avg ${tone}">${avgTxt}</span>
@@ -12591,9 +12591,7 @@ function render_delivery_time_modal(stats) {
   render_delivery_time_provinces(stats);
 
   if (footEl) {
-    const notes = [
-      "Miền Bắc (25 tỉnh Bắc Bộ) & Miền Nam (19 tỉnh Nam Bộ) được tách riêng khỏi Miền Trung & Tây Nguyên (19 tỉnh) để số trung bình không bị lệch.",
-    ];
+    const notes = [];
     if (_dtVtpAuthError && stats.totalVtp > 0) {
       notes.push("Phiên Viettel Post hết hạn hoặc chưa đăng nhập — vào Cài đặt đăng nhập lại VTP để đo thêm đơn Viettel Post.");
     } else if (stats.totalVtp > 0 && stats.measuredVtp === 0 && !["localhost", "127.0.0.1"].includes(location.hostname)) {
@@ -12603,6 +12601,7 @@ function render_delivery_time_modal(stats) {
       notes.push(`${stats.unknownProvCount} đơn chưa nhận diện được tỉnh từ địa chỉ.`);
     }
     footEl.textContent = notes.join(" ");
+    footEl.classList.toggle("hidden", notes.length === 0);
   }
 }
 
@@ -16163,7 +16162,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1020";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1021";
   let winSizeMb = "";
   let macSizeMb = "";
 
