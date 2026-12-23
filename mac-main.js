@@ -1468,18 +1468,41 @@ async function handle(req, res, body) {
           return J(res, 200, { ok: false, authExpired: isAuthErr, message: msg });
         }
         const records = parsed.data && Array.isArray(parsed.data.records) ? parsed.data.records : [];
+        const normJntMoney = (objVal) => {
+          if (objVal == null) return '';
+          const s = String(objVal).trim();
+          if (!s) return '';
+          if (/^-?\d+(?:\.\d{1,2})?$/.test(s)) {
+            const d = Number(s);
+            return Number.isFinite(d) ? String(Math.max(0, Math.round(d))) : '';
+          }
+          const digits = s.replace(/[^\d]/g, '');
+          return digits ? String(Number(digits) || 0) : '';
+        };
+        const pickMoney = (objs, keys) => {
+          for (const fo of objs) {
+            if (!fo || typeof fo !== 'object') continue;
+            for (const k of keys) {
+              if (fo[k] !== undefined && fo[k] !== null && String(fo[k]).trim() !== '') {
+                return normJntMoney(fo[k]);
+              }
+            }
+          }
+          return '';
+        };
         for (const row of records) {
           if (!row || !row.waybillNoInfo) continue;
           const wb = row.waybillNoInfo;
           const wbNo = String(wb.waybillNo || '').trim();
           if (!wbNo) continue;
+          const feeObjs = [row, wb, row.feeInfo, row.chargeInfo, row.codInfo];
           results.push({
             mvd: wbNo,
             statusCode: String(wb.waybillStatusCode || '').trim(),
             statusName: String(wb.waybillStatusName || '').trim(),
             partSign: row.partSign != null ? String(row.partSign).trim() : '0',
-            codValue: row.codValue != null ? String(row.codValue).trim() : '0',
-            realCodValue: row.realCodValue != null ? String(row.realCodValue).trim() : '0',
+            codValue: pickMoney(feeObjs, ['codValue', 'codMoney', 'codAmount', 'cod']),
+            realCodValue: pickMoney(feeObjs, ['realCodValue', 'realCod', 'actualCod', 'actualCodValue', 'realCodAmount', 'realCollection', 'realCollectMoney', 'codRealValue', 'signCod']),
           });
         }
       }

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1018";
+const APP_FRONTEND_VERSION = "8.6.1019";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -16163,7 +16163,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1018";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1019";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -30341,15 +30341,49 @@ async function fetch_jnt_proxy_with_relogin(bodyObj, onStatusCb) {
   return data;
 }
 
+function is_jnt_delivered_rec(rec) {
+  if (!rec) return false;
+  const code = String(rec.statusCode || rec.scanTypeCode || "").trim().toUpperCase();
+  const name = String(rec.statusName || rec.scanTypeName || "").trim();
+  const nameNorm = bo_dau_tieng_viet(name).toUpperCase().replace(/\s+/g, " ").trim();
+  return (
+    code === "D203" ||
+    code === "113" ||
+    code === "6" ||
+    name.includes("派件成功") ||
+    nameNorm.includes("GIAO THANH CONG") ||
+    name.toUpperCase().includes("DELIVERED")
+  );
+}
+
+function jnt_rec_has_any_cod_field(rec) {
+  if (!rec || typeof rec !== "object") return false;
+  const r = rec.realCodValue;
+  const b = rec.codValue;
+  return (
+    (r !== undefined && r !== null && String(r).trim() !== "") ||
+    (b !== undefined && b !== null && String(b).trim() !== "")
+  );
+}
+
+function is_jnt_batch_missing_cod(recs, expectedLen) {
+  if (!Array.isArray(recs)) return true;
+  if (expectedLen > 0 && recs.length === 0) return true;
+  for (const r of recs) {
+    if (is_jnt_delivered_rec(r) && !jnt_rec_has_any_cod_field(r)) return true;
+  }
+  return false;
+}
+
 async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb, parentSignal = null) {
   const list = Array.isArray(mvds) ? mvds.map((x) => String(x || "").trim()).filter(Boolean) : [];
   if (list.length === 0) return { ok: true, results: [] };
-  const postChunk = async (chunk) => {
-    try {
-      const result=await teamWorkerPost("jnt","jnt/web-batch-status",{mvds:chunk},parentSignal,8500);
-      if(Array.isArray(result.results))return result;
-    }catch{}
-    return await fetch_json_with_timeout(
+  const isDesktopLocal =
+    typeof location !== "undefined" &&
+    (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+
+  const callLocalBatch = (chunk) =>
+    fetch_json_with_timeout(
       "/api/jnt-batch-status",
       {
         method: "POST",
@@ -30359,9 +30393,76 @@ async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb, parentSigna
       18000,
       parentSignal
     ).catch((e) => ({ ok: false, message: (e && e.message) || "Lỗi đọc J&T Express" }));
+
+  const callWorkerBatch = async (chunk) => {
+    try {
+      const result = await teamWorkerPost("jnt", "jnt/web-batch-status", { mvds: chunk }, parentSignal, 8500);
+      if (result && result.ok && Array.isArray(result.results)) return result;
+    } catch (e) {}
+    return null;
+  };
+
+  const mergeChunkResults = (primary, fallback) => {
+    const byMvd = new Map();
+    const putAll = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (const r of arr) {
+        const k = String((r && r.mvd) || "").trim().toUpperCase();
+        if (!k) continue;
+        const prev = byMvd.get(k);
+        if (!prev) {
+          byMvd.set(k, r);
+        } else {
+          // Ưu tiên bản ghi có dữ liệu COD thực thu / COD gốc đầy đủ hơn
+          const prevHas = jnt_rec_has_any_cod_field(prev);
+          const curHas = jnt_rec_has_any_cod_field(r);
+          const prevReal = parse_jnt_money_num(prev.realCodValue);
+          const curReal = parse_jnt_money_num(r.realCodValue);
+          if ((curHas && !prevHas) || ((curReal || 0) > 0 && !(prevReal || 0))) {
+            byMvd.set(k, r);
+          }
+        }
+      }
+    };
+    putAll(primary);
+    putAll(fallback);
+    return Array.from(byMvd.values());
+  };
+
+  const postChunk = async (chunk) => {
+    if (isDesktopLocal) {
+      // Trên Desktop local: ưu tiên /api/jnt-batch-status trực tiếp để luôn dùng token J&T mới nhất & lấy đủ realCodValue
+      const loc = await callLocalBatch(chunk);
+      if (loc && loc.ok && Array.isArray(loc.results) && !is_jnt_batch_missing_cod(loc.results, chunk.length)) {
+        if (loc.results.length >= chunk.length) return loc;
+        const wkFill = await callWorkerBatch(chunk);
+        if (wkFill && Array.isArray(wkFill.results) && wkFill.results.length > 0) {
+          return { ok: true, results: mergeChunkResults(loc.results, wkFill.results) };
+        }
+        return loc;
+      }
+      const wk = await callWorkerBatch(chunk);
+      if (wk && Array.isArray(wk.results) && wk.results.length > 0) {
+        if (loc && loc.ok && Array.isArray(loc.results)) {
+          return { ok: true, results: mergeChunkResults(wk.results, loc.results) };
+        }
+        return wk;
+      }
+      return loc;
+    }
+    const wk = await callWorkerBatch(chunk);
+    if (wk && !is_jnt_batch_missing_cod(wk.results, chunk.length) && wk.results.length >= chunk.length) {
+      return wk;
+    }
+    const loc = await callLocalBatch(chunk);
+    if (loc && loc.ok && Array.isArray(loc.results)) {
+      return { ok: true, results: mergeChunkResults(wk && wk.results, loc.results) };
+    }
+    return wk || loc;
   };
 
   const allResults = [];
+  let lastErr = null;
   const CHUNK_SZ = 200;
   for (let idx = 0; idx < list.length; idx += CHUNK_SZ) {
     if (parentSignal && parentSignal.aborted) return { ok: false, aborted: true, message: "Đã hủy quét" };
@@ -30371,20 +30472,27 @@ async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb, parentSigna
     }
     let data = await postChunk(chunk);
     if (!data || !data.ok) {
-      if (!is_jnt_auth_error_obj(data)) return data || { ok: false, message: "Lỗi đọc J&T Express" };
-      if (typeof onStatusCb === "function") {
-        try { onStatusCb("🔑 Phiên J&T trên máy này đã hết hạn — hãy đăng nhập J&T Express ở cửa sổ mới mở..."); } catch (e) {}
+      if (is_jnt_auth_error_obj(data)) {
+        if (typeof onStatusCb === "function") {
+          try { onStatusCb("🔑 Phiên J&T trên máy này đã hết hạn — hãy đăng nhập J&T Express ở cửa sổ mới mở..."); } catch (e) {}
+        }
+        const loginRes = await relogin_jnt_and_sync_cloud(false);
+        if (loginRes && loginRes.ok) {
+          data = await postChunk(chunk);
+        }
       }
-      const loginRes = await relogin_jnt_and_sync_cloud(false);
-      if (!loginRes || !loginRes.ok) return data;
-      data = await postChunk(chunk);
-      if (!data || !data.ok) return data || { ok: false, message: "Lỗi đọc J&T Express" };
+      if (!data || !data.ok) {
+        lastErr = data || { ok: false, message: "Lỗi đọc J&T Express" };
+        if (allResults.length > 0) continue; // Giữ lại các chunk đã lấy được COD thay vì vứt sạch
+        return lastErr;
+      }
     }
     if (Array.isArray(data.results)) {
       for (const r of data.results) allResults.push(r);
     }
   }
-  return { ok: true, results: allResults };
+  if (allResults.length === 0 && lastErr) return lastErr;
+  return { ok: true, results: allResults, partial: Boolean(lastErr) };
 }
 
 const CARRIER_RETURN_CANCEL_NORM = new Set([
@@ -31046,6 +31154,8 @@ async function scan_combined_status_sync_modal() {
           noteParts.push(`COD thực thu: ${format_tien_vnd(ev.thuVal)} (Sheet: ${format_tien_vnd(info.sheetCodThuVe || 0)})`);
         } else if (codInfo.hasCod && ev.thuVal > 0) {
           noteParts.push(`COD thực thu: ${format_tien_vnd(ev.thuVal)}`);
+        } else if (!codInfo.hasCod && ev.isDelivered && (info.sheetCodThuVe || 0) <= 0 && !info.isCkFull && (info.totalGiaBan || 0) > 0) {
+          noteParts.push("⚠️ Chưa lấy được COD thực thu (đăng nhập lại J&T rồi quét lại)");
         }
         if (ev.needHangHoaUpdate) {
           noteParts.push(ev.targetHangHoa ? `Hàng hóa: ${ev.targetHangHoa}` : "Xóa 'Đã nhận' (COD <= 50k)");
@@ -31562,18 +31672,26 @@ async function auto_sync_jnt_real_cod_bg(forceRun = false) {
     if (mvds.length === 0) return;
 
     // Background tracking must not open a login window.
-    let dJnt = await teamWorkerPost("jnt","jnt/web-batch-status",{mvds},null,8500).catch(()=>null);
-    if(!dJnt?.ok)try {
-      const resp = await fetch("/api/jnt-batch-status", {
-        signal: globalThis.AbortSignal?.timeout?.(60000),
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mvds }),
-      });
-      if (resp.ok) {
-        dJnt = await resp.json().catch(() => null);
-      }
-    } catch (eLocJnt) {}
+    // Ưu tiên /api/jnt-batch-status trực tiếp trên Desktop local để luôn lấy đủ realCodValue mới nhất.
+    let dJnt = null;
+    const isLocalBg = typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+    if (isLocalBg) {
+      try {
+        const resp = await fetch("/api/jnt-batch-status", {
+          signal: globalThis.AbortSignal?.timeout?.(60000),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mvds }),
+        });
+        if (resp.ok) {
+          dJnt = await resp.json().catch(() => null);
+        }
+      } catch (eLocJnt) {}
+    }
+    if (!dJnt?.ok || !Array.isArray(dJnt.results) || is_jnt_batch_missing_cod(dJnt.results, mvds.length)) {
+      const wkBg = await teamWorkerPost("jnt", "jnt/web-batch-status", { mvds }, null, 8500).catch(() => null);
+      if (wkBg?.ok && Array.isArray(wkBg.results) && wkBg.results.length > 0) dJnt = wkBg;
+    }
     
     if (!dJnt || !dJnt.ok || !Array.isArray(dJnt.results) || !dJnt.results.length) {
       dJnt = await fetch_jnt_cloud_web_batch_status(mvds).catch(() => null);
