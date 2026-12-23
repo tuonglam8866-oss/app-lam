@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.1007" />
+  <link rel="stylesheet" href="styles.css?v=8.6.1008" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -193,6 +193,7 @@
           <button type="button" id="btnAccountingModal" class="rounded-btn od-accounting-btn" title="Kế toán: Lấy mã vận đơn từ nhiều ảnh &amp; xuất file Excel (.xlsx)">Kế toán</button>
           <button type="button" id="btnSaleReportModal" class="rounded-btn od-sale-report-btn" title="Xem bảng Báo cáo Sale (chỉ tải dữ liệu khi bấm mở)">Báo cáo Sale</button>
           <button type="button" id="btnTopPostsModal" class="rounded-btn od-top-posts-btn" title="Xem bảng Top bài win (chỉ tải dữ liệu &amp; tương tác FB khi bấm mở)">Top bài win</button>
+          <button type="button" id="btnDeliveryTimeModal" class="rounded-btn od-delivery-time-btn" title="Xem thời gian giao hàng trung bình Miền Bắc, Miền Nam &amp; từng tỉnh (chỉ tải dữ liệu khi bấm mở)">Thời gian giao</button>
         </div>
 
         <!-- Right Action Buttons -->
@@ -494,7 +495,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.1007</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.1008</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1437,6 +1438,69 @@
     </div>
   </div>
 
+  <!-- MODAL THỜI GIAN GIAO HÀNG (MIỀN BẮC / MIỀN NAM / MIỀN TRUNG & TỪNG TỈNH) -->
+  <div id="deliveryTimeModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Thời gian giao hàng">
+    <div class="export-cp-card dt-modal-card" id="deliveryTimeModalCard">
+      <div class="export-cp-header">
+        <div class="export-cp-title-col">
+          <div class="export-cp-title-wrap">
+            <h2 class="export-cp-title">THỜI GIAN GIAO HÀNG</h2>
+            <span class="section-header-meta lazy-modal-meta" id="deliveryTimeMeta"></span>
+          </div>
+          <div class="export-cp-subtitle">Tính từ lúc J&amp;T nhận hàng → khách ký nhận thành công (tự lưu nhớ để mở lại nhanh)</div>
+        </div>
+        <button type="button" class="od-close-btn" id="btnCloseDeliveryTime" title="Đóng">✕</button>
+      </div>
+      <div class="lazy-modal-date-bar dt-toolbar-bar">
+        <div class="lazy-modal-date-left">
+          <span class="export-cp-section-label">Ngày lên đơn</span>
+          <span class="export-cp-days-badge" id="deliveryTimeDayCountBadge">1 ngày</span>
+        </div>
+        <div class="dt-toolbar-right">
+          <button type="button" id="btnDeliveryTimeRefresh" class="rounded-btn dt-refresh-btn" title="Quét lại các đơn chưa có mốc giờ giao">↻ Làm mới</button>
+          <button type="button" id="btnDeliveryTimeDateRange" class="rounded-btn btn-date-picker btn-date-range-unified exp-cp-date-btn lazy-modal-date-btn" aria-haspopup="dialog" title="Chọn khoảng thời gian">
+            <span class="cal-icon-badge" aria-hidden="true">
+              <svg class="cal-svg-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1.75" y="3" width="12.5" height="11.25" rx="2.75" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M1.75 6.5H14.25" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M5 1.5V3.75M11 1.5V3.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="5.3" cy="9.4" r="1" fill="currentColor"/>
+                <circle cx="8" cy="9.4" r="1" fill="currentColor"/>
+                <circle cx="10.7" cy="9.4" r="1" fill="currentColor"/>
+              </svg>
+            </span>
+            <span id="deliveryTimeDateRangeText">--/--/----</span>
+          </button>
+        </div>
+      </div>
+      <div class="dt-progress-wrap hidden" id="deliveryTimeProgressWrap">
+        <div class="dt-progress-track"><div class="dt-progress-fill" id="deliveryTimeProgressFill"></div></div>
+        <div class="dt-progress-text" id="deliveryTimeProgressText">Đang tải dữ liệu...</div>
+      </div>
+      <div class="dt-body">
+        <div class="dt-region-grid" id="deliveryTimeRegionGrid"></div>
+        <div class="dt-province-section hidden" id="deliveryTimeProvinceSection">
+          <div class="dt-province-header">
+            <div class="dt-province-title-wrap">
+              <span class="dt-province-title" id="deliveryTimeProvinceTitle">Miền Bắc</span>
+              <span class="dt-province-sub" id="deliveryTimeProvinceSub"></span>
+            </div>
+            <div class="dt-province-controls">
+              <input type="text" id="deliveryTimeProvinceSearch" class="dt-prov-search" placeholder="Tìm tỉnh..." autocomplete="off" />
+              <select id="deliveryTimeProvinceSort" class="dt-prov-sort" title="Sắp xếp">
+                <option value="slow">Chậm nhất trước</option>
+                <option value="fast">Nhanh nhất trước</option>
+                <option value="count">Nhiều đơn nhất</option>
+              </select>
+            </div>
+          </div>
+          <div class="dt-province-list" id="deliveryTimeProvinceList"></div>
+        </div>
+        <div class="dt-footnote" id="deliveryTimeFootnote"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL XUẤT BẢN CHI PHÍ (EXCEL & GOOGLE SHEETS) -->
   <div id="exportCpModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Xuất bản chi phí">
     <div class="export-cp-card" id="exportCpCard">
@@ -1838,7 +1902,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1007</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1008</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -2051,6 +2115,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.1007" defer></script>
+  <script src="app.js?v=8.6.1008" defer></script>
 </body>
 </html>
