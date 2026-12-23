@@ -667,9 +667,11 @@ button, input, select, textarea, optgroup {
 
 /* Compact & Refined MKT Closing Rate Popup */
 .cr-compact-popup {
-  position: absolute;
+  position: fixed;
   padding: 8px;
   border-radius: 14px;
+  border: 1.5px solid var(--border-soft);
+  box-sizing: border-box;
 }
 
 .cr-popup-close-float {
@@ -696,26 +698,63 @@ button, input, select, textarea, optgroup {
 }
 
 .cr-popup-scroll {
+  border: 1px solid var(--border-soft);
   border-radius: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--card-fill);
+  box-sizing: border-box;
 }
 
 .cr-compact-table {
   font-size: 12px;
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
 }
 
 .cr-compact-table th {
   padding: 6px 10px;
   font-size: 10.5px;
   letter-spacing: 0.3px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--card-fill);
 }
 
-.cr-compact-table th:last-child {
-  padding-right: 24px;
+.cr-compact-table thead th:first-child {
+  border-top-left-radius: 9px;
+}
+
+.cr-compact-table thead th:last-child {
+  border-top-right-radius: 9px;
 }
 
 .cr-compact-table td {
   padding: 5.5px 10px;
   font-size: 12px;
+  border-bottom: 1px solid rgba(139, 90, 43, 0.16);
+}
+
+[data-theme="dark"] .cr-compact-table td {
+  border-bottom-color: rgba(215, 192, 174, 0.18);
+}
+
+.cr-compact-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cr-compact-table tfoot td {
+  border-top: 1px solid var(--border-soft);
+  border-bottom: none;
+  background: var(--card-fill);
+}
+
+.cr-compact-table tfoot tr:last-child td:first-child {
+  border-bottom-left-radius: 9px;
+}
+
+.cr-compact-table tfoot tr:last-child td:last-child {
+  border-bottom-right-radius: 9px;
 }
 
 .cr-compact-table .cpds-pill {
@@ -1081,7 +1120,7 @@ button, input, select, textarea, optgroup {
 }
 
 #btnRefresh {
-  min-width: 92px;
+  min-width: 0;
 }
 
 .btn-header-update {
@@ -11922,9 +11961,9 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
    ========================================================= */
 
 #btnRefresh {
-  width: 112px;
-  min-width: 112px;
-  max-width: 112px;
+  width: auto;
+  min-width: 0;
+  max-width: none;
   padding: 0 10px;
   justify-content: center;
   flex-shrink: 0;
@@ -17162,4 +17201,66 @@ html #settingsPopup.is-usage-view .settings-meters {
   #settingsPopup .settings-header-bar {gap:6px}
   #settingsPopup .settings-nav {font-size:12px;padding:0 9px;gap:4px}
   #settingsPopup .settings-nav svg {display:none}
+}
+
+
+/* === COMPACT HEADER ACTION BAR (v8.6.1018) === */
+html:not(.is-mobile-pwa) .date-control-frame {
+  gap: 5px;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame .action-btn-group-left,
+html:not(.is-mobile-pwa) .date-control-frame .action-btn-group {
+  gap: 4.5px;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame .rounded-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-export-ship-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-sync-vtp-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-export-data-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-accounting-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-sale-report-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-top-posts-btn,
+html:not(.is-mobile-pwa) .date-control-frame .od-delivery-time-btn {
+  height: 33px !important;
+  padding: 0 10px !important;
+  font-size: 12.2px !important;
+  border-radius: 9px !important;
+  gap: 4px !important;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame .btn-date-range-unified {
+  height: 33px !important;
+  padding: 0 9px 0 6px !important;
+  gap: 5px !important;
+  min-width: 0 !important;
+  font-size: 12.2px !important;
+  border-radius: 9px !important;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame .btn-date-range-unified .cal-icon-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame .btn-date-range-unified .cal-svg-icon {
+  width: 13px;
+  height: 13px;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame #btnRefresh {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding: 0 10px !important;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame #btnSettings {
+  padding: 0 10px !important;
+  min-width: 0 !important;
+}
+
+html:not(.is-mobile-pwa) .date-control-frame .refresh-icon {
+  font-size: 13.5px;
 }

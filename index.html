@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.1017" />
+  <link rel="stylesheet" href="styles.css?v=8.6.1018" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -188,7 +188,7 @@
             <span id="btnFilterAllOrdersText">Lọc đơn</span>
           </button>
           <button type="button" id="btnOdExportShip" class="rounded-btn od-export-ship-btn" title="Lên đơn hàng loạt (J&amp;T Express &amp; HN/VP)">Lên đơn</button>
-          <button type="button" id="btnVtpStatusModal" class="rounded-btn od-sync-vtp-btn" title="Kiểm tra trạng thái thực tế từ Viettel Post và cập nhật lên Google Sheet">Update trạng thái đơn</button>
+          <button type="button" id="btnVtpStatusModal" class="rounded-btn od-sync-vtp-btn" title="Kiểm tra trạng thái thực tế từ Viettel Post và cập nhật lên Google Sheet">Update trạng thái</button>
           <button type="button" id="btnExportDataModal" class="rounded-btn od-export-data-btn" title="Xuất báo cáo dữ liệu ra file Excel (.xlsx) theo bảng và khoảng thời gian">Xuất dữ liệu</button>
           <button type="button" id="btnAccountingModal" class="rounded-btn od-accounting-btn" title="Kế toán: Lấy mã vận đơn từ nhiều ảnh &amp; xuất file Excel (.xlsx)">Kế toán</button>
           <button type="button" id="btnSaleReportModal" class="rounded-btn od-sale-report-btn" title="Xem bảng Báo cáo Sale (chỉ tải dữ liệu khi bấm mở)">Báo cáo Sale</button>
@@ -495,7 +495,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.1017</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.1018</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -794,9 +794,10 @@
   </div>
 
   <!-- Closing Rate Detail Popup -->
-  <div id="closingRatePopup" class="popup-panel all-codes-popup cr-compact-popup hidden" role="dialog" aria-label="Chi tiết tỷ lệ chốt">
-    <div class="ac-header" style="justify-content: flex-end; padding: 6px 8px 0; border-bottom: none; margin-bottom: 4px;">
-      <button type="button" id="btnCloseClosingRate" class="ac-close cr-popup-close-float" aria-label="Close" title="Đóng">✕</button>
+  <div id="closingRatePopup" class="popup-panel all-codes-popup cr-compact-popup act-compact-popup hidden" role="dialog" aria-label="Chi tiết tỷ lệ chốt">
+    <div class="act-popup-header">
+      <span class="act-popup-title">TỈ LỆ CHỐT MKT</span>
+      <button type="button" id="btnCloseClosingRate" class="ac-close act-popup-close" aria-label="Close" title="Đóng">✕</button>
     </div>
     <div class="ac-scroll cr-popup-scroll">
       <table class="ac-table cr-compact-table">
@@ -1913,7 +1914,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1017</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1018</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -2126,6 +2127,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.1017" defer></script>
+  <script src="app.js?v=8.6.1018" defer></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1017";
+const APP_FRONTEND_VERSION = "8.6.1018";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -5409,7 +5409,10 @@ function render_closing_rate_popup_table() {
   Object.keys(cr.by_mkt || {}).forEach((k) => mktSet.add(k));
 
   const rows = Array.from(mktSet)
-    .filter((m) => m !== "KHÁC" || (cr.by_mkt[m]?.dem || 0) > 0)
+    .filter((m) => {
+      const mn = bo_dau_tieng_viet(String(m || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+      return mn !== "KHAC" && mn !== "DUN";
+    })
     .map((m) => ({
       mkt: m,
       chot: cr.by_mkt[m]?.chot || 0,
@@ -16160,7 +16163,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1017";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1018";
   let winSizeMb = "";
   let macSizeMb = "";
 
