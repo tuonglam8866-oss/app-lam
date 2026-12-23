@@ -17331,43 +17331,31 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-carrier-pill {
 }
 
 
-/* === REDESIGNED MONTHLY CARRIER RETURN CARD (v8.6.1024) === */
-.crr-month-badge {
-  display: inline-flex;
+/* === REDESIGNED MONTHLY CARRIER RETURN CARD (v8.6.1025) === */
+.crr-month-label {
+  font-weight: 700;
+  color: #7A5C4B;
+}
+
+[data-theme="dark"] .crr-month-label {
+  color: #C7B29F;
+}
+
+.crr-pills-clean {
+  flex-direction: row;
   align-items: center;
-  margin-left: 5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.2px;
-  color: #6B421D;
-  background: rgba(139, 90, 43, 0.13);
-  border: 1px solid rgba(139, 90, 43, 0.22);
-  white-space: nowrap;
-  line-height: 1.25;
+  gap: 6px;
 }
 
-[data-theme="dark"] .crr-month-badge {
-  color: #E8C5A0;
-  background: rgba(212, 163, 115, 0.18);
-  border-color: rgba(212, 163, 115, 0.3);
-}
-
-.crr-pills-vertical {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 3px;
-}
-
-.crr-pills-vertical .crr-carrier-pill {
-  font-size: 10.5px !important;
+html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
+  font-size: 11.8px !important;
   font-weight: 800 !important;
-  padding: 1.5px 7px !important;
-  border-radius: 7px !important;
-  line-height: 1.25 !important;
+  padding: 4.5px 9px !important;
+  border-radius: 9px !important;
+  line-height: 1.15 !important;
+  min-width: 72px;
   text-align: center;
   justify-content: center;
-  min-width: 64px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 4px rgba(61, 35, 20, 0.06);
 }
