@@ -1321,11 +1321,13 @@ async function handle(req, res, body) {
       let jwt = await getVtpPartnerJwt(false);
       if (!jwt) return J(res, 200, { ok: false, message: 'Chưa cấu hình hoặc Token Viettel Post không hợp lệ' });
 
+      const includeTimes = Boolean(reqObj && reqObj.includeTimes);
       const results = [];
       let nextIdx = 0;
-      const workerCount = Math.min(8, Math.max(1, mvds.length));
+      let authExpiredFlag = false;
+      const workerCount = Math.min(includeTimes ? 18 : 8, Math.max(1, mvds.length));
       await Promise.all(Array.from({ length: workerCount }, async () => {
-        while (nextIdx < mvds.length) {
+        while (nextIdx < mvds.length && !authExpiredFlag) {
           const curMvd = mvds[nextIdx++];
           try {
             const url = 'https://partner.viettelpost.vn/v2/order/detail-v2?o=' + encodeURIComponent(curMvd);
@@ -1335,6 +1337,10 @@ async function handle(req, res, body) {
               if (refreshed) {
                 jwt = refreshed;
                 respStr = await vtpHttpCall(url, 'GET', null, jwt);
+              }
+              if (respStr && (respStr.includes('"status":201') || respStr.includes('"status":202') || respStr.includes('"status": 201'))) {
+                authExpiredFlag = true;
+                return;
               }
             }
             if (!respStr) continue;
@@ -1348,11 +1354,20 @@ async function handle(req, res, body) {
             const ordNote = dataMap.ORDER_NOTE != null ? String(dataMap.ORDER_NOTE) : '';
             const mcNum = Number(dataMap.MONEY_COLLECTION);
             const moneyCol = Number.isFinite(mcNum) && mcNum > 0 ? Math.round(mcNum) : 0;
-            results.push({ mvd: curMvd, orderStatus: ordStatus, serviceAdd: svcAdd, note: ordNote, qty: prodQty, moneyCollection: moneyCol });
+            const rec = { mvd: curMvd, orderStatus: ordStatus, serviceAdd: svcAdd, note: ordNote, qty: prodQty, moneyCollection: moneyCol };
+            if (includeTimes) {
+              rec.acceptDate = dataMap.ORDER_ACCEPTDATE != null ? String(dataMap.ORDER_ACCEPTDATE) : '';
+              rec.collectedDate = dataMap.COLLECTED_DATE != null ? String(dataMap.COLLECTED_DATE) : '';
+              rec.systemDate = dataMap.ORDER_SYSTEMDATE != null ? String(dataMap.ORDER_SYSTEMDATE) : '';
+              rec.successDate = dataMap.ORDER_SUCCESSDATE != null ? String(dataMap.ORDER_SUCCESSDATE) : '';
+              rec.statusDate = dataMap.ORDER_STATUSDATE != null ? String(dataMap.ORDER_STATUSDATE) : '';
+              rec.receiverProvince = parseInt(dataMap.RECEIVER_PROVINCE, 10) || 0;
+            }
+            results.push(rec);
           } catch {}
         }
       }));
-      return J(res, 200, { ok: true, results });
+      return J(res, 200, authExpiredFlag ? { ok: results.length > 0, authExpired: true, results } : { ok: true, results });
     } catch (ex) {
       return J(res, 500, { ok: false, message: ex.message });
     }

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1012";
+const APP_FRONTEND_VERSION = "8.6.1013";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12733,14 +12733,79 @@ async function fetch_vtp_delivery_times_batch(mvds, runId, onBatchDone) {
   if (!["localhost", "127.0.0.1"].includes(location.hostname)) return;
 
   _dtVtpAuthError = false;
-  let authFailed = false;
+  let batchSupported = true;
   let doneCount = 0;
+  const CHUNK_BATCH = 60;
+
+  // 1. Ưu tiên gọi lô /api/vtp-batch-status (18 luồng trực tiếp trong C#/Electron, không vướng trần 6 kết nối trình duyệt)
+  for (let i = 0; i < list.length && batchSupported && runId === _dtRunSeq; i += CHUNK_BATCH) {
+    const chunk = list.slice(i, i + CHUNK_BATCH);
+    try {
+      const resp = await fetch("/api/vtp-batch-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mvds: chunk, includeTimes: true }),
+      });
+      const j = resp.ok ? await resp.json().catch(() => null) : null;
+      if (!j || (!j.ok && !Array.isArray(j.results))) {
+        if (j && (j.authExpired || /không hợp lệ|chưa cấu hình|token/i.test(String(j.message || "")))) {
+          _dtVtpAuthError = true;
+          return;
+        }
+        batchSupported = false;
+        break;
+      }
+      if (j.authExpired) _dtVtpAuthError = true;
+      const recs = Array.isArray(j.results) ? j.results : [];
+      // EXE cũ chưa hỗ trợ includeTimes -> không có trường acceptDate/successDate -> rơi về fallback proxy
+      if (recs.length > 0 && recs[0].acceptDate === undefined && recs[0].successDate === undefined) {
+        batchSupported = false;
+        break;
+      }
+      let added = 0;
+      for (const r of recs) {
+        const mvd = String((r && r.mvd) || "").trim().toUpperCase();
+        if (!mvd) continue;
+        const acceptMs = parse_vtp_datetime_ms(r.acceptDate || r.collectedDate || r.systemDate);
+        const signMs = parse_vtp_datetime_ms(r.successDate || r.statusDate);
+        const createMs = parse_vtp_datetime_ms(r.systemDate);
+        if (acceptMs && signMs && signMs > acceptMs) {
+          _dtCacheMap[mvd] = {
+            c: acceptMs,
+            s: signMs,
+            cr: createMs || 0,
+            p: "",
+            vtpId: Number(r.receiverProvince) || 0,
+            k: "vtp",
+            v: 1,
+          };
+          added += 1;
+        }
+      }
+      if (added > 0) save_delivery_time_cache_debounced();
+      doneCount = Math.min(i + chunk.length, list.length);
+      if (typeof onBatchDone === "function" && runId === _dtRunSeq) {
+        onBatchDone(doneCount, list.length, "VTP");
+      }
+      if (_dtVtpAuthError) return;
+    } catch (e) {
+      batchSupported = false;
+      break;
+    }
+  }
+
+  // 2. Fallback tương thích ngược nếu đang chạy bản EXE cũ chưa có includeTimes
+  const remaining = list.filter((m) => !_dtCacheMap[m] || !_dtCacheMap[m].c || !_dtCacheMap[m].s);
+  if (batchSupported || remaining.length === 0 || _dtVtpAuthError || runId !== _dtRunSeq) return;
+
+  let authFailed = false;
+  let fbDone = list.length - remaining.length;
   const CONCURRENCY = 6;
   let cursor = 0;
 
   const worker = async () => {
-    while (cursor < list.length && !authFailed && runId === _dtRunSeq) {
-      const mvd = list[cursor++];
+    while (cursor < remaining.length && !authFailed && runId === _dtRunSeq) {
+      const mvd = remaining[cursor++];
       try {
         const resp = await fetch("/api/vtp-proxy", {
           method: "POST",
@@ -12751,7 +12816,7 @@ async function fetch_vtp_delivery_times_batch(mvds, runId, onBatchDone) {
           }),
         });
         const j = resp.ok ? await resp.json().catch(() => null) : null;
-        if (j && (Number(j.status) === 201 || Number(j.status) === 202 || j.error === true && /token|đăng nhập|login/i.test(String(j.message || "")))) {
+        if (j && (Number(j.status) === 201 || Number(j.status) === 202 || (j.error === true && /token|đăng nhập|login/i.test(String(j.message || ""))))) {
           authFailed = true;
           _dtVtpAuthError = true;
           break;
@@ -12775,20 +12840,16 @@ async function fetch_vtp_delivery_times_batch(mvds, runId, onBatchDone) {
           }
         }
       } catch (e) {}
-      doneCount += 1;
-      if (doneCount % 12 === 0 || doneCount === list.length) {
+      fbDone += 1;
+      if (fbDone % 12 === 0 || fbDone === list.length) {
         if (typeof onBatchDone === "function" && runId === _dtRunSeq) {
-          onBatchDone(doneCount, list.length, "VTP");
+          onBatchDone(fbDone, list.length, "VTP");
         }
       }
     }
   };
 
-  const workers = [];
-  for (let i = 0; i < Math.min(CONCURRENCY, list.length); i++) {
-    workers.push(worker());
-  }
-  await Promise.all(workers);
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, remaining.length) }, () => worker()));
 }
 
 async function load_and_render_delivery_time_modal(forceReload = false) {
@@ -12837,22 +12898,33 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
     }
 
     const totalNeed = missingJnt.length + missingVtp.length;
-    if (missingJnt.length > 0) {
-      set_delivery_time_progress(true, 0, totalNeed, `Đang đo thời gian giao 0/${missingJnt.length} đơn J&T...`);
-      await fetch_jnt_delivery_times_batch(missingJnt, runId, (done, total, srcName) => {
+    if (totalNeed > 0) {
+      let doneJnt = 0;
+      let doneVtp = 0;
+      const updateUnifiedProgress = () => {
         if (runId !== _dtRunSeq) return;
-        set_delivery_time_progress(true, done, totalNeed, `Đang đo ${done}/${total} đơn (${srcName})...`);
+        const doneAll = doneJnt + doneVtp;
+        const labelParts = [];
+        if (missingJnt.length > 0) labelParts.push(`J&T ${doneJnt}/${missingJnt.length}`);
+        if (missingVtp.length > 0) labelParts.push(`VTP ${doneVtp}/${missingVtp.length}`);
+        set_delivery_time_progress(true, doneAll, totalNeed, `Đang đo song song: ${labelParts.join(" • ")}...`);
         render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
-      });
-    }
-
-    if (runId === _dtRunSeq && missingVtp.length > 0) {
-      set_delivery_time_progress(true, missingJnt.length, totalNeed, `Đang đo 0/${missingVtp.length} đơn Viettel Post...`);
-      await fetch_vtp_delivery_times_batch(missingVtp, runId, (done, total) => {
-        if (runId !== _dtRunSeq) return;
-        set_delivery_time_progress(true, missingJnt.length + done, totalNeed, `Đang đo ${done}/${total} đơn Viettel Post...`);
-        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
-      });
+      };
+      updateUnifiedProgress();
+      await Promise.all([
+        missingJnt.length > 0
+          ? fetch_jnt_delivery_times_batch(missingJnt, runId, (done) => {
+              doneJnt = done;
+              updateUnifiedProgress();
+            })
+          : Promise.resolve(),
+        missingVtp.length > 0
+          ? fetch_vtp_delivery_times_batch(missingVtp, runId, (done) => {
+              doneVtp = done;
+              updateUnifiedProgress();
+            })
+          : Promise.resolve(),
+      ]);
     }
 
     if (runId === _dtRunSeq) {
@@ -15990,7 +16062,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1012";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1013";
   let winSizeMb = "";
   let macSizeMb = "";
 
