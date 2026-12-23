@@ -8508,6 +8508,60 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
   border-color: rgba(250, 243, 232, 0.2);
 }
 
+.dt-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid rgba(139, 90, 43, 0.12);
+  background: rgba(255, 251, 245, 0.85);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+[data-theme="dark"] .dt-filter-row {
+  background: rgba(38, 28, 21, 0.78);
+  border-bottom-color: rgba(250, 243, 232, 0.1);
+}
+
+.dt-carrier-pill {
+  height: 29px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(139, 90, 43, 0.24);
+  background: #FFFDF9;
+  color: #5C4030;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s ease;
+}
+
+.dt-carrier-pill:hover {
+  border-color: rgba(15, 118, 110, 0.5);
+  color: #0F766E;
+}
+
+.dt-carrier-pill.active {
+  background: linear-gradient(135deg, #0F766E 0%, #115E59 100%);
+  border-color: #0F766E;
+  color: #FFFDF9;
+  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.22);
+}
+
+[data-theme="dark"] .dt-carrier-pill {
+  background: #2C1F18;
+  border-color: rgba(250, 243, 232, 0.16);
+  color: #D9C6B4;
+}
+
+[data-theme="dark"] .dt-carrier-pill.active {
+  background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
+  border-color: #2DD4BF;
+  color: #FFFFFF;
+}
+
 .dt-progress-wrap {
   padding: 8px 16px 6px;
   background: rgba(240, 249, 247, 0.82);

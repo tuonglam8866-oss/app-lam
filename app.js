@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1010";
+const APP_FRONTEND_VERSION = "8.6.1011";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12222,12 +12222,38 @@ let delivery_time_modal_date_start = "";
 let delivery_time_modal_date_end = "";
 let delivery_time_modal_custom_range = false;
 let _dtActiveRegion = "bac";
+let _dtActiveCarrier = "all";
+let _dtVtpAuthError = false;
 let _dtCacheHydrated = false;
 let _dtCacheMap = {};
 let _dtRunSeq = 0;
 let _dtLastStats = null;
 let _dtLastOrders = [];
 let _dtIsScanning = false;
+
+function parse_vtp_datetime_ms(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return 0;
+  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) {
+    const dd = Number(m[1]);
+    const mm = Number(m[2]) - 1;
+    const yy = Number(m[3]);
+    const hh = Number(m[4] || 0);
+    const mi = Number(m[5] || 0);
+    const ss = Number(m[6] || 0);
+    return Date.UTC(yy, mm, dd, hh - 7, mi, ss);
+  }
+  return parse_jnt_datetime_ms(s);
+}
+
+function get_vn_province_by_vtp_id(vtpId) {
+  const id = Number(vtpId);
+  if (!id || !VN_PROVINCE_REGION_BY_VTP_ID[id]) return null;
+  const cat = (typeof VN_PROVINCES_CATALOG !== "undefined" ? VN_PROVINCES_CATALOG : []).find((p) => Number(p.vtpId) === id);
+  if (!cat) return null;
+  return { vtpId: id, name: String(cat.name || "").trim(), region: VN_PROVINCE_REGION_BY_VTP_ID[id] };
+}
 
 function parse_jnt_datetime_ms(raw) {
   const s = String(raw || "").trim();
@@ -12246,7 +12272,7 @@ function parse_jnt_datetime_ms(raw) {
   return Number.isNaN(dt.getTime()) ? 0 : dt.getTime();
 }
 
-function resolve_vn_province_and_region(addrRaw, fallbackAddrRaw = "") {
+function resolve_vn_province_and_region(addrRaw, fallbackAddrRaw = "", fallbackVtpId = 0) {
   const candidates = [addrRaw, fallbackAddrRaw].map((x) => String(x || "").trim()).filter(Boolean);
   for (const cand of candidates) {
     if (typeof detect_vn_province_info === "function") {
@@ -12260,10 +12286,13 @@ function resolve_vn_province_and_region(addrRaw, fallbackAddrRaw = "") {
       }
     }
   }
+  if (fallbackVtpId) {
+    return get_vn_province_by_vtp_id(fallbackVtpId);
+  }
   return null;
 }
 
-function compute_delivery_time_stats(deliveredOrders, cacheObj) {
+function compute_delivery_time_stats(deliveredOrders, cacheObj, carrierFilter = "all") {
   const mkRegion = (key) => ({
     key,
     label: DT_REGION_LABELS[key] || key,
@@ -12282,7 +12311,9 @@ function compute_delivery_time_stats(deliveredOrders, cacheObj) {
   });
   const regions = { bac: mkRegion("bac"), nam: mkRegion("nam"), trung: mkRegion("trung") };
   let totalJnt = 0;
+  let measuredJnt = 0;
   let totalVtp = 0;
+  let measuredVtp = 0;
   let totalMeasured = 0;
   let unknownProvCount = 0;
   const seenMvd = new Set();
@@ -12294,16 +12325,25 @@ function compute_delivery_time_stats(deliveredOrders, cacheObj) {
     const isJnt = /^8\d{11}$/.test(mvd);
     if (isJnt) totalJnt += 1;
     else totalVtp += 1;
+
     const hit = cacheObj && cacheObj[mvd];
     if (!hit || !hit.c || !hit.s) continue;
     const hours = (Number(hit.s) - Number(hit.c)) / 3600000;
     if (!Number.isFinite(hours) || hours <= 0 || hours > 720) continue;
 
-    const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", hit.p || "");
+    const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", hit.p || "", hit.vtpId || 0);
     if (!loc) {
-      unknownProvCount += 1;
+      if (carrierFilter === "all" || (carrierFilter === "jnt" && isJnt) || (carrierFilter === "vtp" && !isJnt)) {
+        unknownProvCount += 1;
+      }
       continue;
     }
+
+    if (isJnt) measuredJnt += 1;
+    else measuredVtp += 1;
+    if (carrierFilter === "jnt" && !isJnt) continue;
+    if (carrierFilter === "vtp" && isJnt) continue;
+
     totalMeasured += 1;
     const reg = regions[loc.region];
     if (!reg) continue;
@@ -12350,7 +12390,7 @@ function compute_delivery_time_stats(deliveredOrders, cacheObj) {
     });
   }
 
-  return { regions, totalMeasured, totalJnt, totalVtp, unknownProvCount };
+  return { regions, totalMeasured, totalJnt, measuredJnt, totalVtp, measuredVtp, unknownProvCount, carrierFilter };
 }
 
 function fmt_dt_days(days) {
@@ -12433,7 +12473,12 @@ function render_delivery_time_provinces(stats) {
   });
 
   if (rows.length === 0) {
-    listEl.innerHTML = `<div class="dt-empty-state">${qNorm ? "Không tìm thấy tỉnh phù hợp." : "Chưa có đơn J&T giao thành công ở khu vực này trong khoảng ngày đang chọn."}</div>`;
+    const emptyMsg = qNorm
+      ? "Không tìm thấy tỉnh phù hợp."
+      : (_dtActiveCarrier === "vtp" && _dtVtpAuthError
+        ? "Chưa đo được đơn Viettel Post (hãy đăng nhập lại VTP trong Cài đặt)."
+        : "Chưa có đơn giao thành công đo được ở khu vực này trong khoảng ngày đang chọn.");
+    listEl.innerHTML = `<div class="dt-empty-state">${emptyMsg}</div>`;
     return;
   }
 
@@ -12469,9 +12514,10 @@ function render_delivery_time_modal(stats) {
   if (!grid || !stats) return;
 
   if (metaEl) {
-    metaEl.textContent = stats.totalJnt > 0
-      ? `Đã đo ${stats.totalMeasured}/${stats.totalJnt} đơn J&T`
-      : "0 đơn J&T";
+    const parts = [];
+    if (stats.totalJnt > 0) parts.push(`${stats.measuredJnt}/${stats.totalJnt} J&T`);
+    if (stats.totalVtp > 0) parts.push(`${stats.measuredVtp}/${stats.totalVtp} VTP`);
+    metaEl.textContent = parts.length > 0 ? `Đã đo ${parts.join(" • ")}` : "0 đơn đã giao";
   }
 
   const renderCard = (key, isSecondary) => {
@@ -12526,8 +12572,10 @@ function render_delivery_time_modal(stats) {
     const notes = [
       "Miền Bắc (25 tỉnh Bắc Bộ) & Miền Nam (19 tỉnh Nam Bộ) được tách riêng khỏi Miền Trung & Tây Nguyên (19 tỉnh) để số trung bình không bị lệch.",
     ];
-    if (stats.totalVtp > 0) {
-      notes.push(`Có ${stats.totalVtp} đơn Viettel Post đã giao trong khoảng ngày này (chưa hỗ trợ đo tự động mốc giờ giao VTP).`);
+    if (_dtVtpAuthError && stats.totalVtp > 0) {
+      notes.push("Phiên Viettel Post hết hạn hoặc chưa đăng nhập — vào Cài đặt đăng nhập lại VTP để đo thêm đơn Viettel Post.");
+    } else if (stats.totalVtp > 0 && stats.measuredVtp === 0 && !["localhost", "127.0.0.1"].includes(location.hostname)) {
+      notes.push(`Có ${stats.totalVtp} đơn Viettel Post (hãy mở APPLAM Desktop để đo mốc giờ giao VTP).`);
     }
     if (stats.unknownProvCount > 0) {
       notes.push(`${stats.unknownProvCount} đơn chưa nhận diện được tỉnh từ địa chỉ.`);
@@ -12686,11 +12734,76 @@ async function fetch_jnt_delivery_times_batch(mvds, runId, onBatchDone) {
   }
 }
 
+async function fetch_vtp_delivery_times_batch(mvds, runId, onBatchDone) {
+  const list = Array.from(new Set(mvds.map((x) => String(x || "").trim().toUpperCase()).filter((x) => x && !/^8\d{11}$/.test(x))));
+  if (list.length === 0) return;
+  if (!["localhost", "127.0.0.1"].includes(location.hostname)) return;
+
+  _dtVtpAuthError = false;
+  let authFailed = false;
+  let doneCount = 0;
+  const CONCURRENCY = 6;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < list.length && !authFailed && runId === _dtRunSeq) {
+      const mvd = list[cursor++];
+      try {
+        const resp = await fetch("/api/vtp-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: `/v2/order/detail-v2?o=${encodeURIComponent(mvd)}`,
+            method: "GET",
+          }),
+        });
+        const j = resp.ok ? await resp.json().catch(() => null) : null;
+        if (j && (Number(j.status) === 201 || Number(j.status) === 202 || j.error === true && /token|đăng nhập|login/i.test(String(j.message || "")))) {
+          authFailed = true;
+          _dtVtpAuthError = true;
+          break;
+        }
+        const d = j && Number(j.status) === 200 && j.data ? j.data : null;
+        if (d) {
+          const acceptMs = parse_vtp_datetime_ms(d.ORDER_ACCEPTDATE || d.COLLECTED_DATE || d.ORDER_SYSTEMDATE);
+          const signMs = parse_vtp_datetime_ms(d.ORDER_SUCCESSDATE || d.ORDER_STATUSDATE);
+          const createMs = parse_vtp_datetime_ms(d.ORDER_SYSTEMDATE);
+          if (acceptMs && signMs && signMs > acceptMs) {
+            _dtCacheMap[mvd] = {
+              c: acceptMs,
+              s: signMs,
+              cr: createMs || 0,
+              p: "",
+              vtpId: Number(d.RECEIVER_PROVINCE) || 0,
+              k: "vtp",
+              v: 1,
+            };
+            save_delivery_time_cache_debounced();
+          }
+        }
+      } catch (e) {}
+      doneCount += 1;
+      if (doneCount % 12 === 0 || doneCount === list.length) {
+        if (typeof onBatchDone === "function" && runId === _dtRunSeq) {
+          onBatchDone(doneCount, list.length, "VTP");
+        }
+      }
+    }
+  };
+
+  const workers = [];
+  for (let i = 0; i < Math.min(CONCURRENCY, list.length); i++) {
+    workers.push(worker());
+  }
+  await Promise.all(workers);
+}
+
 async function load_and_render_delivery_time_modal(forceReload = false) {
   const modal = document.getElementById("deliveryTimeModal");
   if (!modal || modal.classList.contains("hidden")) return;
   const runId = ++_dtRunSeq;
   _dtIsScanning = true;
+  _dtVtpAuthError = false;
   const refBtn = document.getElementById("btnDeliveryTimeRefresh");
   if (refBtn) refBtn.disabled = true;
 
@@ -12715,32 +12828,42 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
     }
 
     _dtLastOrders = get_delivered_orders_in_range(st, en);
-    const initialStats = compute_delivery_time_stats(_dtLastOrders, _dtCacheMap);
-    render_delivery_time_modal(initialStats);
+    render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
 
     const missingJnt = [];
+    const missingVtp = [];
     const seenMiss = new Set();
     for (const o of _dtLastOrders) {
       const mvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim().toUpperCase();
-      if (!/^8\d{11}$/.test(mvd) || seenMiss.has(mvd)) continue;
+      if (!mvd || mvd === "-" || mvd === "—" || seenMiss.has(mvd)) continue;
       seenMiss.add(mvd);
       const hit = _dtCacheMap[mvd];
-      if (forceReload || !hit || !hit.c || !hit.s) {
-        missingJnt.push(mvd);
-      }
+      if (!forceReload && hit && hit.c && hit.s) continue;
+      if (/^8\d{11}$/.test(mvd)) missingJnt.push(mvd);
+      else missingVtp.push(mvd);
     }
 
+    const totalNeed = missingJnt.length + missingVtp.length;
     if (missingJnt.length > 0) {
-      set_delivery_time_progress(true, 0, missingJnt.length, `Đang đo thời gian giao 0/${missingJnt.length} đơn J&T...`);
+      set_delivery_time_progress(true, 0, totalNeed, `Đang đo thời gian giao 0/${missingJnt.length} đơn J&T...`);
       await fetch_jnt_delivery_times_batch(missingJnt, runId, (done, total, srcName) => {
         if (runId !== _dtRunSeq) return;
-        set_delivery_time_progress(true, done, total, `Đang đo ${done}/${total} đơn (${srcName})...`);
-        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap));
+        set_delivery_time_progress(true, done, totalNeed, `Đang đo ${done}/${total} đơn (${srcName})...`);
+        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
+      });
+    }
+
+    if (runId === _dtRunSeq && missingVtp.length > 0) {
+      set_delivery_time_progress(true, missingJnt.length, totalNeed, `Đang đo 0/${missingVtp.length} đơn Viettel Post...`);
+      await fetch_vtp_delivery_times_batch(missingVtp, runId, (done, total) => {
+        if (runId !== _dtRunSeq) return;
+        set_delivery_time_progress(true, missingJnt.length + done, totalNeed, `Đang đo ${done}/${total} đơn Viettel Post...`);
+        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
       });
     }
 
     if (runId === _dtRunSeq) {
-      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap));
+      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
     }
   } catch (err) {
     const grid = document.getElementById("deliveryTimeRegionGrid");
@@ -12820,6 +12943,16 @@ function init_delivery_time_modal() {
   });
   document.getElementById("deliveryTimeProvinceSort")?.addEventListener("change", () => {
     if (_dtLastStats) render_delivery_time_provinces(_dtLastStats);
+  });
+  document.querySelectorAll("#deliveryTimeCarrierTabs .dt-carrier-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const c = pill.getAttribute("data-dt-carrier") || "all";
+      _dtActiveCarrier = c;
+      document.querySelectorAll("#deliveryTimeCarrierTabs .dt-carrier-pill").forEach((p) => {
+        p.classList.toggle("active", p.getAttribute("data-dt-carrier") === c);
+      });
+      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
+    });
   });
   document.addEventListener("click", (e) => {
     if (
@@ -15830,7 +15963,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1010";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1011";
   let winSizeMb = "";
   let macSizeMb = "";
 
