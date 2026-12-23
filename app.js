@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1008";
+const APP_FRONTEND_VERSION = "8.6.1009";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12390,15 +12390,8 @@ function update_delivery_time_date_btn_ui() {
   const badge = document.getElementById("deliveryTimeDayCountBadge");
   const st = delivery_time_modal_date_start || current_start_date;
   const en = delivery_time_modal_date_end || st || current_end_date;
-  if (txt) {
-    txt.textContent = st && en
-      ? (st === en ? format_vn_short(st) : `${format_vn_short(st)} → ${format_vn_short(en)}`)
-      : "--/--/----";
-  }
-  if (badge && st && en) {
-    const diff = Math.max(1, Math.round((parse_ymd_date(en).getTime() - parse_ymd_date(st).getTime()) / 86400000) + 1);
-    badge.textContent = `${diff} ngày`;
-  }
+  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
+  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
 }
 
 function set_delivery_time_progress(show, done, total, label) {
@@ -12701,55 +12694,65 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
   const refBtn = document.getElementById("btnDeliveryTimeRefresh");
   if (refBtn) refBtn.disabled = true;
 
-  const st = delivery_time_modal_date_start || current_start_date;
-  const en = delivery_time_modal_date_end || st || current_end_date;
-  update_delivery_time_date_btn_ui();
-  await hydrate_delivery_time_cache();
-  if (runId !== _dtRunSeq) return;
-
-  // Đảm bảo đã có toàn bộ đơn của khoảng ngày trong RAM
-  const rangeCovered = Boolean(
-    thong_ke_loaded_start &&
-    thong_ke_loaded_end &&
-    (!st || thong_ke_loaded_start <= st) &&
-    (!en || thong_ke_loaded_end >= en)
-  );
-  if (!rangeCovered && typeof tai_du_lieu_google_sheets === "function") {
-    set_delivery_time_progress(true, 0, 100, "Đang tải danh sách đơn đã giao từ Google Sheet...");
-    await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
+  try {
+    const st = delivery_time_modal_date_start || current_start_date;
+    const en = delivery_time_modal_date_end || st || current_end_date;
+    update_delivery_time_date_btn_ui();
+    await hydrate_delivery_time_cache();
     if (runId !== _dtRunSeq) return;
-  }
 
-  _dtLastOrders = get_delivered_orders_in_range(st, en);
-  const initialStats = compute_delivery_time_stats(_dtLastOrders, _dtCacheMap);
-  render_delivery_time_modal(initialStats);
-
-  const missingJnt = [];
-  const seenMiss = new Set();
-  for (const o of _dtLastOrders) {
-    const mvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim().toUpperCase();
-    if (!/^8\d{11}$/.test(mvd) || seenMiss.has(mvd)) continue;
-    seenMiss.add(mvd);
-    const hit = _dtCacheMap[mvd];
-    if (forceReload || !hit || !hit.c || !hit.s) {
-      missingJnt.push(mvd);
-    }
-  }
-
-  if (missingJnt.length > 0) {
-    set_delivery_time_progress(true, 0, missingJnt.length, `Đang đo thời gian giao 0/${missingJnt.length} đơn J&T...`);
-    await fetch_jnt_delivery_times_batch(missingJnt, runId, (done, total, srcName) => {
+    // Đảm bảo đã có toàn bộ đơn của khoảng ngày trong RAM
+    const rangeCovered = Boolean(
+      thong_ke_loaded_start &&
+      thong_ke_loaded_end &&
+      (!st || thong_ke_loaded_start <= st) &&
+      (!en || thong_ke_loaded_end >= en)
+    );
+    if (!rangeCovered && typeof tai_du_lieu_google_sheets === "function") {
+      set_delivery_time_progress(true, 0, 100, "Đang tải danh sách đơn đã giao từ Google Sheet...");
+      await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
       if (runId !== _dtRunSeq) return;
-      set_delivery_time_progress(true, done, total, `Đang đo ${done}/${total} đơn (${srcName})...`);
-      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap));
-    });
-  }
+    }
 
-  if (runId === _dtRunSeq) {
-    _dtIsScanning = false;
-    if (refBtn) refBtn.disabled = false;
-    set_delivery_time_progress(false, 0, 0, "");
-    render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap));
+    _dtLastOrders = get_delivered_orders_in_range(st, en);
+    const initialStats = compute_delivery_time_stats(_dtLastOrders, _dtCacheMap);
+    render_delivery_time_modal(initialStats);
+
+    const missingJnt = [];
+    const seenMiss = new Set();
+    for (const o of _dtLastOrders) {
+      const mvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim().toUpperCase();
+      if (!/^8\d{11}$/.test(mvd) || seenMiss.has(mvd)) continue;
+      seenMiss.add(mvd);
+      const hit = _dtCacheMap[mvd];
+      if (forceReload || !hit || !hit.c || !hit.s) {
+        missingJnt.push(mvd);
+      }
+    }
+
+    if (missingJnt.length > 0) {
+      set_delivery_time_progress(true, 0, missingJnt.length, `Đang đo thời gian giao 0/${missingJnt.length} đơn J&T...`);
+      await fetch_jnt_delivery_times_batch(missingJnt, runId, (done, total, srcName) => {
+        if (runId !== _dtRunSeq) return;
+        set_delivery_time_progress(true, done, total, `Đang đo ${done}/${total} đơn (${srcName})...`);
+        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap));
+      });
+    }
+
+    if (runId === _dtRunSeq) {
+      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap));
+    }
+  } catch (err) {
+    const grid = document.getElementById("deliveryTimeRegionGrid");
+    if (grid && runId === _dtRunSeq) {
+      grid.innerHTML = `<div class="dt-empty-state" style="grid-column:1/-1">Không thể tải dữ liệu thời gian giao: ${escape_html((err && err.message) || "Lỗi không xác định")}</div>`;
+    }
+  } finally {
+    if (runId === _dtRunSeq) {
+      _dtIsScanning = false;
+      if (refBtn) refBtn.disabled = false;
+      set_delivery_time_progress(false, 0, 0, "");
+    }
   }
 }
 
@@ -15827,7 +15830,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1008";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1009";
   let winSizeMb = "";
   let macSizeMb = "";
 
