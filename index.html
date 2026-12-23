@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.1023" />
+  <link rel="stylesheet" href="styles.css?v=8.6.1024" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -116,7 +116,8 @@
           >
             <div class="cr-title-stack">
               <div class="cr-title-group">
-                <span class="cr-badge-title" id="crrBadgeTitle">TỈ LỆ HOÀN ĐVVC</span>
+                <span class="cr-badge-title" id="crrBadgeTitle">TỈ LỆ HOÀN</span>
+                <span class="crr-month-badge" id="crrMonthBadge">Tháng --</span>
               </div>
               <div class="cr-desc-row">
                 <span class="cr-badge-desc" id="crrDescText">J&amp;T &amp; VTP</span>
@@ -124,7 +125,7 @@
               </div>
             </div>
             <div class="cr-divider-v"></div>
-            <div class="crr-pills-wrap">
+            <div class="crr-pills-wrap crr-pills-vertical">
               <span class="cpds-pill val-muted crr-carrier-pill" id="crrValJnt">J&amp;T 0%</span>
               <span class="cpds-pill val-muted crr-carrier-pill" id="crrValVtp">VTP 0%</span>
             </div>
@@ -495,7 +496,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.1023</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.1024</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -826,7 +827,7 @@
   <!-- Carrier Return Rate Breakdown Popup (J&T / VTP) -->
   <div id="carrierReturnPopup" class="popup-panel all-codes-popup cr-compact-popup act-compact-popup crr-compact-popup hidden" role="dialog" aria-label="Chi tiết tỉ lệ hoàn theo ĐVVC">
     <div class="act-popup-header">
-      <span class="act-popup-title">TỈ LỆ HOÀN ĐVVC</span>
+      <span class="act-popup-title" id="carrierReturnPopupTitle">TỈ LỆ HOÀN THÁNG</span>
       <button type="button" id="btnCloseCarrierReturn" class="ac-close act-popup-close" aria-label="Close" title="Đóng">✕</button>
     </div>
     <div class="ac-scroll cr-popup-scroll act-popup-scroll">
@@ -1912,7 +1913,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1023</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1024</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -2125,6 +2126,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.1023" defer></script>
+  <script src="app.js?v=8.6.1024" defer></script>
 </body>
 </html>

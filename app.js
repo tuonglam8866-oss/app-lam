@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1023";
+const APP_FRONTEND_VERSION = "8.6.1024";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -5599,10 +5599,71 @@ function format_carrier_return_pct(hoan, valid) {
   return `${Number.isInteger(pctDisp) ? pct.toFixed(0) : pct.toFixed(1)}%`;
 }
 
+let _crrMonthFetchInFlight = false;
+let _crrLastFetchedMonthKey = "";
+
+function get_carrier_return_month_range() {
+  const refStr = String(current_end_date || current_start_date || format_ymd_date(new Date())).trim();
+  const todayYmd = format_ymd_date(new Date());
+  const baseYmd = /^\d{4}-\d{2}-\d{2}/.test(refStr) ? refStr.slice(0, 10) : todayYmd;
+  const yearNum = parseInt(baseYmd.slice(0, 4), 10) || new Date().getFullYear();
+  const monthNum = parseInt(baseYmd.slice(5, 7), 10) || (new Date().getMonth() + 1);
+  const mm = String(monthNum).padStart(2, "0");
+  const monthStart = `${yearNum}-${mm}-01`;
+  const lastDay = new Date(yearNum, monthNum, 0).getDate();
+  const monthEndRaw = `${yearNum}-${mm}-${String(lastDay).padStart(2, "0")}`;
+  const monthEnd = monthEndRaw > todayYmd ? todayYmd : monthEndRaw;
+  return { monthStart, monthEnd, monthNum, yearNum, label: `Tháng ${monthNum}` };
+}
+
+function compute_monthly_carrier_return_stats() {
+  const range = get_carrier_return_month_range();
+  const emptyBc = { jnt: { valid: 0, hoan: 0, total_all: 0 }, vtp: { valid: 0, hoan: 0, total_all: 0 } };
+  if (!Array.isArray(data_hien_tai) || data_hien_tai.length <= 1 || typeof dem_don_chi_tiet_theo_ngay !== "function") {
+    return { range, by_carrier: emptyBc };
+  }
+  const prevRetStats = last_return_rate_stats;
+  let monthBc = emptyBc;
+  try {
+    dem_don_chi_tiet_theo_ngay(range.monthStart, range.monthEnd);
+    monthBc = (last_return_rate_stats && last_return_rate_stats.by_carrier) || emptyBc;
+  } finally {
+    last_return_rate_stats = prevRetStats;
+  }
+  return { range, by_carrier: monthBc };
+}
+
+function ensure_monthly_carrier_return_data(range) {
+  if (!range || _crrMonthFetchInFlight || typeof tai_du_lieu_google_sheets !== "function") return;
+  const key = `${range.monthStart}|${range.monthEnd}`;
+  const covered = Boolean(
+    thong_ke_loaded_start &&
+    thong_ke_loaded_end &&
+    thong_ke_loaded_start <= range.monthStart &&
+    thong_ke_loaded_end >= range.monthEnd
+  );
+  if (covered || _crrLastFetchedMonthKey === key) return;
+  _crrLastFetchedMonthKey = key;
+  _crrMonthFetchInFlight = true;
+  tai_du_lieu_google_sheets(false, range.monthStart, range.monthEnd, true)
+    .catch(() => false)
+    .finally(() => {
+      _crrMonthFetchInFlight = false;
+      render_carrier_return_rate_card();
+    });
+}
+
 function render_carrier_return_rate_card(byCarrier) {
-  const bc = byCarrier || (last_return_rate_stats && last_return_rate_stats.by_carrier) || {};
+  const monthly = byCarrier ? { range: get_carrier_return_month_range(), by_carrier: byCarrier } : compute_monthly_carrier_return_stats();
+  const range = monthly.range;
+  const bc = monthly.by_carrier || {};
   const jnt = bc.jnt || { valid: 0, hoan: 0, total_all: 0 };
   const vtp = bc.vtp || { valid: 0, hoan: 0, total_all: 0 };
+
+  if (!byCarrier) ensure_monthly_carrier_return_data(range);
+
+  const monthBadgeEl = document.getElementById("crrMonthBadge");
+  if (monthBadgeEl) monthBadgeEl.textContent = range.label;
 
   const jntEl = document.getElementById("crrValJnt");
   const vtpEl = document.getElementById("crrValVtp");
@@ -5614,8 +5675,8 @@ function render_carrier_return_rate_card(byCarrier) {
     jntEl.textContent = `J&T ${format_carrier_return_pct(jnt.hoan, jnt.valid)}`;
     const jntTong = jnt.valid + jnt.hoan;
     jntEl.title = jntTong > 0
-      ? `J&T Express: ${jnt.hoan} hoàn / ${jntTong} đơn đã giao & hoàn (${format_carrier_return_pct(jnt.hoan, jnt.valid)})`
-      : "J&T Express: chưa có đơn đã giao hoặc hoàn";
+      ? `J&T Express (${range.label}): ${jnt.hoan} hoàn / ${jntTong} đơn đã giao & hoàn (${format_carrier_return_pct(jnt.hoan, jnt.valid)})`
+      : `J&T Express (${range.label}): chưa có đơn đã giao hoặc hoàn`;
   }
   if (vtpEl) {
     const vtpCls = get_carrier_return_pill_cls(vtp.hoan, vtp.valid);
@@ -5623,13 +5684,13 @@ function render_carrier_return_rate_card(byCarrier) {
     vtpEl.textContent = `VTP ${format_carrier_return_pct(vtp.hoan, vtp.valid)}`;
     const vtpTong = vtp.valid + vtp.hoan;
     vtpEl.title = vtpTong > 0
-      ? `Viettel Post: ${vtp.hoan} hoàn / ${vtpTong} đơn đã giao & hoàn (${format_carrier_return_pct(vtp.hoan, vtp.valid)})`
-      : "Viettel Post: chưa có đơn đã giao hoặc hoàn";
+      ? `Viettel Post (${range.label}): ${vtp.hoan} hoàn / ${vtpTong} đơn đã giao & hoàn (${format_carrier_return_pct(vtp.hoan, vtp.valid)})`
+      : `Viettel Post (${range.label}): chưa có đơn đã giao hoặc hoàn`;
   }
   if (cardEl) {
     const jTong = jnt.valid + jnt.hoan;
     const vTong = vtp.valid + vtp.hoan;
-    cardEl.title = `J&T: ${jnt.hoan}/${jTong} hoàn (${format_carrier_return_pct(jnt.hoan, jnt.valid)}) • VTP: ${vtp.hoan}/${vTong} hoàn (${format_carrier_return_pct(vtp.hoan, vtp.valid)}) • Bấm xem chi tiết`;
+    cardEl.title = `${range.label} • J&T: ${jnt.hoan}/${jTong} hoàn (${format_carrier_return_pct(jnt.hoan, jnt.valid)}) • VTP: ${vtp.hoan}/${vTong} hoàn (${format_carrier_return_pct(vtp.hoan, vtp.valid)}) • Bấm xem chi tiết`;
   }
   const pop = document.getElementById("carrierReturnPopup");
   if (pop && !pop.classList.contains("hidden")) {
@@ -5650,9 +5711,12 @@ function render_carrier_return_popup_table() {
   const thead = document.getElementById("carrierReturnHead");
   const tbody = document.getElementById("carrierReturnBody");
   const tfoot = document.getElementById("carrierReturnFoot");
+  const titleEl = document.getElementById("carrierReturnPopupTitle");
   if (!thead || !tbody || !tfoot) return;
 
-  const bc = (last_return_rate_stats && last_return_rate_stats.by_carrier) || {};
+  const monthly = compute_monthly_carrier_return_stats();
+  if (titleEl) titleEl.textContent = `TỈ LỆ HOÀN ${monthly.range.label.toUpperCase()}`;
+  const bc = monthly.by_carrier || {};
   const jnt = bc.jnt || { valid: 0, hoan: 0, total_all: 0 };
   const vtp = bc.vtp || { valid: 0, hoan: 0, total_all: 0 };
 
@@ -11582,7 +11646,7 @@ function ve_noi_dung_dashboard(start_str, end_str, fb_chi_tiet_map, fb_tong_map)
 
   // 1b. Bảng Tỷ lệ chốt & Tỉ lệ hoàn ĐVVC (trên nút Cập nhật & Cài đặt)
   render_closing_rate_card(tinh_ty_le_chot_theo_ngay(start_str, end_str));
-  render_carrier_return_rate_card(last_return_rate_stats && last_return_rate_stats.by_carrier);
+  render_carrier_return_rate_card();
 
   // 2. Cột MKT (Danh sách hoặc Chi tiết)
   const colMkt = document.getElementById("colMkt");
@@ -16149,7 +16213,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1023";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1024";
   let winSizeMb = "";
   let macSizeMb = "";
 
