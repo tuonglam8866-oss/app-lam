@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1011";
+const APP_FRONTEND_VERSION = "8.6.1012";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12223,6 +12223,7 @@ let delivery_time_modal_date_end = "";
 let delivery_time_modal_custom_range = false;
 let _dtActiveRegion = "bac";
 let _dtActiveCarrier = "all";
+let _dtActiveSort = "slow";
 let _dtVtpAuthError = false;
 let _dtCacheHydrated = false;
 let _dtCacheMap = {};
@@ -12460,7 +12461,7 @@ function render_delivery_time_provinces(stats) {
 
   const qRaw = String(document.getElementById("deliveryTimeProvinceSearch")?.value || "").trim();
   const qNorm = bo_dau_tieng_viet(qRaw).toLowerCase();
-  const sortMode = String(document.getElementById("deliveryTimeProvinceSort")?.value || "slow");
+  const sortMode = _dtActiveSort || "slow";
 
   let rows = reg.provinces.slice();
   if (qNorm) {
@@ -12491,12 +12492,12 @@ function render_delivery_time_provinces(stats) {
   </div>`;
   const bodyHtml = rows.map((p) => {
     const tone = dt_tone_class(p.avgDays);
-    const barPct = Math.max(6, Math.min(100, Math.round((p.avgDays / maxBarDays) * 100)));
+    const barPct = Math.max(8, Math.min(100, Math.round((p.avgDays / maxBarDays) * 100)));
     const rangeTxt = p.count > 1 ? `${p.minDays.toFixed(1)} – ${p.maxDays.toFixed(1)} ngày` : "1 đơn";
     return `<div class="dt-prov-row">
       <span class="dt-prov-name">${escape_html(p.name)}</span>
       <span class="dt-prov-count">${p.count}</span>
-      <span class="dt-prov-avg"><strong class="${tone}">${fmt_dt_days(p.avgDays)}</strong><span>~${fmt_dt_hours(p.avgHours)}</span></span>
+      <span class="dt-prov-avg"><strong class="${tone}">${fmt_dt_days(p.avgDays)}</strong></span>
       <span class="dt-prov-bar-col">
         <span class="dt-prov-bar-track"><span class="dt-prov-bar-fill ${tone}" style="width:${barPct}%"></span></span>
         <span class="dt-prov-range">${rangeTxt}</span>
@@ -12526,10 +12527,6 @@ function render_delivery_time_modal(stats) {
     const secCls = isSecondary ? " is-secondary" : "";
     const tone = dt_tone_class(reg.avgDays);
     const avgTxt = reg.count > 0 ? fmt_dt_days(reg.avgDays) : "--";
-    const hrsTxt = reg.count > 0 ? `~${fmt_dt_hours(reg.avgHours)}` : "Chưa có dữ liệu";
-    const metaTxt = reg.count > 0
-      ? `${reg.minDays.toFixed(1)}–${reg.maxDays.toFixed(1)} ngày • ≤2 ngày: ${reg.under48Pct}%`
-      : "Bấm để xem";
     if (isSecondary) {
       return `<button type="button" class="dt-region-card${activeCls}${secCls}" data-dt-region="${key}">
         <div class="dt-reg-top" style="gap:10px">
@@ -12538,7 +12535,6 @@ function render_delivery_time_modal(stats) {
         </div>
         <div class="dt-reg-main-row">
           <span class="dt-reg-avg ${tone}">${avgTxt}</span>
-          <span class="dt-reg-hours">${hrsTxt}</span>
         </div>
       </button>`;
     }
@@ -12549,10 +12545,7 @@ function render_delivery_time_modal(stats) {
       </div>
       <div class="dt-reg-main-row">
         <span class="dt-reg-avg ${tone}">${avgTxt}</span>
-        <span class="dt-reg-hours">${hrsTxt}</span>
       </div>
-      <div class="dt-reg-meta">${metaTxt}</div>
-      <div class="dt-reg-cta">${_dtActiveRegion === key ? "Đang xem danh sách tỉnh ↓" : "Bấm xem từng tỉnh →"}</div>
     </button>`;
   };
 
@@ -12941,8 +12934,42 @@ function init_delivery_time_modal() {
   document.getElementById("deliveryTimeProvinceSearch")?.addEventListener("input", () => {
     if (_dtLastStats) render_delivery_time_provinces(_dtLastStats);
   });
-  document.getElementById("deliveryTimeProvinceSort")?.addEventListener("change", () => {
-    if (_dtLastStats) render_delivery_time_provinces(_dtLastStats);
+  const sortBtn = document.getElementById("deliveryTimeProvinceSortBtn");
+  const sortMenu = document.getElementById("deliveryTimeProvinceSortMenu");
+  const sortLabel = document.getElementById("deliveryTimeProvinceSortLabel");
+  const closeSortMenu = () => {
+    sortMenu?.classList.add("hidden");
+    sortBtn?.classList.remove("is-open");
+    sortBtn?.setAttribute("aria-expanded", "false");
+  };
+  sortBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = sortMenu && !sortMenu.classList.contains("hidden");
+    if (isOpen) {
+      closeSortMenu();
+    } else {
+      sortMenu?.classList.remove("hidden");
+      sortBtn.classList.add("is-open");
+      sortBtn.setAttribute("aria-expanded", "true");
+    }
+  });
+  sortMenu?.querySelectorAll(".dt-sort-option").forEach((opt) => {
+    opt.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const val = opt.getAttribute("data-dt-sort") || "slow";
+      _dtActiveSort = val;
+      if (sortLabel) sortLabel.textContent = opt.textContent || "Chậm nhất trước";
+      sortMenu.querySelectorAll(".dt-sort-option").forEach((o) => {
+        o.classList.toggle("is-active", o.getAttribute("data-dt-sort") === val);
+      });
+      closeSortMenu();
+      if (_dtLastStats) render_delivery_time_provinces(_dtLastStats);
+    });
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#deliveryTimeSortDropdown")) {
+      closeSortMenu();
+    }
   });
   document.querySelectorAll("#deliveryTimeCarrierTabs .dt-carrier-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
@@ -15963,7 +15990,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1011";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1012";
   let winSizeMb = "";
   let macSizeMb = "";
 
