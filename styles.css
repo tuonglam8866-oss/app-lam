@@ -17266,3 +17266,66 @@ html:not(.is-mobile-pwa) .date-control-frame #btnSettings {
 html:not(.is-mobile-pwa) .date-control-frame .refresh-icon {
   font-size: 13.5px;
 }
+
+
+/* === COMPACT TOP HEADER CARDS (v8.6.1023) === */
+html:not(.is-mobile-pwa) .main-title-card {
+  height: 48px;
+  padding: 0 9px;
+  gap: 8px;
+  border-radius: 13px;
+}
+
+html:not(.is-mobile-pwa) .main-title-card .app-logo-badge {
+  width: 30px;
+  height: 30px;
+  font-size: 15.5px;
+  border-radius: 8px;
+}
+
+html:not(.is-mobile-pwa) .main-title-card h1 {
+  font-size: 15px;
+}
+
+html:not(.is-mobile-pwa) .main-title-card .last-sync-text {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 10.5px;
+}
+
+html:not(.is-mobile-pwa) .main-title-card .header-logout-btn {
+  height: 27px;
+  padding: 0 9px 0 8px;
+  font-size: 10.8px;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+html:not(.is-mobile-pwa) .header-kpi-group {
+  gap: 7px;
+}
+
+html:not(.is-mobile-pwa) .closing-rate-card {
+  height: 48px;
+  padding: 0 10px 0 12px;
+  gap: 9px;
+  border-radius: 13px;
+}
+
+html:not(.is-mobile-pwa) .closing-rate-card .cr-divider-v {
+  height: 26px;
+}
+
+html:not(.is-mobile-pwa) .closing-rate-card .cr-rate-pill {
+  font-size: 13.5px;
+  padding: 4px 10px;
+  min-width: 64px;
+  border-radius: 9px;
+}
+
+html:not(.is-mobile-pwa) .closing-rate-card .crr-carrier-pill {
+  font-size: 11px !important;
+  padding: 3px 7px !important;
+  border-radius: 8px !important;
+}
