@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1016";
+const APP_FRONTEND_VERSION = "8.6.1017";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12923,22 +12923,24 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
     const rangeKey = `${st}|${en}`;
     update_delivery_time_date_btn_ui();
 
-    // Hiển thị ngay dữ liệu sẵn có hoặc trạng thái tải gọn gàng (tránh nháy khung trắng trống)
+    // Luôn dựng sẵn bảng 3 miền + danh sách tỉnh (từ cache/RAM hiện có), tuyệt đối không hiện hộp chờ trắng/spinner
     const preCovered = is_delivery_time_range_covered(st, en);
-    if (_dtCacheHydrated && preCovered) {
-      _dtLastOrders = get_delivered_orders_in_range(st, en);
-      _dtLastRangeKey = rangeKey;
-      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
-    } else if (_dtLastStats && _dtLastRangeKey === rangeKey) {
-      // Giữ số liệu cũ đang có trong lúc làm mới
-    } else {
-      show_delivery_time_loading_state(
-        !preCovered ? "Đang tải danh sách đơn đã giao từ Google Sheet..." : "Đang tải dữ liệu thời gian giao..."
-      );
+    if (_dtCacheHydrated) {
+      const quickOrders = get_delivered_orders_in_range(st, en);
+      if (preCovered || !_dtLastStats || _dtLastRangeKey !== rangeKey) {
+        _dtLastOrders = quickOrders;
+        _dtLastRangeKey = rangeKey;
+        render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
+      }
     }
 
     await hydrate_delivery_time_cache();
     if (runId !== _dtRunSeq) return;
+
+    // Dựng ngay số liệu từ cache IndexedDB trước khi tải thêm từ Sheet hoặc quét ĐVVC
+    _dtLastOrders = get_delivered_orders_in_range(st, en);
+    _dtLastRangeKey = rangeKey;
+    render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
 
     // Đảm bảo đã có toàn bộ đơn của khoảng ngày trong RAM
     const rangeCovered = is_delivery_time_range_covered(st, en);
@@ -12946,11 +12948,10 @@ async function load_and_render_delivery_time_modal(forceReload = false) {
       set_delivery_time_progress(true, 0, 100, "Đang tải danh sách đơn đã giao từ Google Sheet...");
       await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
       if (runId !== _dtRunSeq) return;
+      _dtLastOrders = get_delivered_orders_in_range(st, en);
+      _dtLastRangeKey = rangeKey;
+      render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
     }
-
-    _dtLastOrders = get_delivered_orders_in_range(st, en);
-    _dtLastRangeKey = rangeKey;
-    render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
 
     const missingJnt = [];
     const missingVtp = [];
@@ -13042,7 +13043,7 @@ function ap_dung_khoang_ngay_delivery_time_modal(st, en) {
   load_and_render_delivery_time_modal(false);
 }
 
-function open_delivery_time_modal() {
+async function open_delivery_time_modal() {
   const modal = document.getElementById("deliveryTimeModal");
   if (!modal) return;
   if (!delivery_time_modal_custom_range || !delivery_time_modal_date_start || !delivery_time_modal_date_end) {
@@ -13054,16 +13055,12 @@ function open_delivery_time_modal() {
   const en = delivery_time_modal_date_end || st || current_end_date;
   const rangeKey = `${st}|${en}`;
   update_delivery_time_date_btn_ui();
-  const preCovered = is_delivery_time_range_covered(st, en);
-  if (_dtCacheHydrated && preCovered) {
-    _dtLastOrders = get_delivered_orders_in_range(st, en);
-    _dtLastRangeKey = rangeKey;
-    render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
-  } else if (!(_dtLastStats && _dtLastRangeKey === rangeKey)) {
-    show_delivery_time_loading_state(
-      !preCovered ? "Đang tải danh sách đơn đã giao từ Google Sheet..." : "Đang tải dữ liệu thời gian giao..."
-    );
+  if (!_dtCacheHydrated) {
+    await hydrate_delivery_time_cache().catch(() => {});
   }
+  _dtLastOrders = get_delivered_orders_in_range(st, en);
+  _dtLastRangeKey = rangeKey;
+  render_delivery_time_modal(compute_delivery_time_stats(_dtLastOrders, _dtCacheMap, _dtActiveCarrier));
   modal.classList.remove("hidden");
   load_and_render_delivery_time_modal(false);
 }
@@ -13088,6 +13085,10 @@ function close_delivery_time_modal() {
 function init_delivery_time_modal() {
   const modal = document.getElementById("deliveryTimeModal");
   const btnDate = document.getElementById("btnDeliveryTimeDateRange");
+  // Nạp sẵn cache thời gian giao từ IndexedDB ở nền sau khi dashboard mở xong (~0.8s, 0 request mạng)
+  setTimeout(() => {
+    hydrate_delivery_time_cache().catch(() => {});
+  }, 800);
   document.getElementById("btnDeliveryTimeModal")?.addEventListener("click", open_delivery_time_modal);
   document.getElementById("btnCloseDeliveryTime")?.addEventListener("click", close_delivery_time_modal);
   document.getElementById("btnDeliveryTimeRefresh")?.addEventListener("click", () => {
@@ -16159,7 +16160,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1016";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1017";
   let winSizeMb = "";
   let macSizeMb = "";
 
