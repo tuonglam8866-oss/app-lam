@@ -1,8 +1,7 @@
 #!/bin/bash
 set -e
 
-ZIP_URL="https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_macOS.zip"
-RAW_BASE="https://raw.githubusercontent.com/tuonglam8866-oss/app-lam/main"
+ZIP_URL="https://github.com/tuonglam8866-oss/app-lam/releases/download/v8.6.731/APPLAM_macOS.zip"
 OUT_PKG="$HOME/Desktop/APPLAM_Setup.pkg"
 WORK="$(mktemp -d /tmp/applam_pkg_build.XXXXXX)"
 cleanup() {
@@ -17,6 +16,7 @@ echo "============================================"
 
 echo "1/5 Dang tai nen Electron APPLAM_macOS.zip..."
 curl -fL --progress-bar "$ZIP_URL" -o "$WORK/APPLAM_macOS.zip"
+echo "9b9d368b0f6d0daf2d390bb1eb6c4fe144dea5d54597dcdf63a018ad4e1dcb6f  $WORK/APPLAM_macOS.zip" | shasum -a 256 -c -
 
 echo "2/5 Dang giai nen, nap loi OTA macOS & chuan hoa APPLAM.app..."
 mkdir -p "$WORK/extract" "$WORK/payload" "$WORK/scripts"
@@ -31,27 +31,17 @@ fi
 /usr/bin/ditto "$APP_SRC" "$WORK/payload/APPLAM.app"
 
 APP_RES="$WORK/payload/APPLAM.app/Contents/Resources/app"
-if [ -d "$APP_RES" ]; then
-  TS="$(date +%s)"
-  curl -fsSL "$RAW_BASE/mac-loader.js?t=$TS" -o "$APP_RES/loader.js"
-  curl -fsSL "$RAW_BASE/mac-main.js?t=$TS" -o "$APP_RES/main.js"
-  curl -fsSL "$RAW_BASE/mac-vtp-preload.js?t=$TS" -o "$APP_RES/vtp-preload.js"
-  curl -fsSL "$RAW_BASE/mac-jnt-preload.js?t=$TS" -o "$APP_RES/jnt-preload.js"
-  curl -fsSL "$RAW_BASE/mac-overlay-preload.js?t=$TS" -o "$APP_RES/overlay-preload.js"
-  mkdir -p "$APP_RES/web"
-  curl -fsSL "$RAW_BASE/index.html?t=$TS" -o "$APP_RES/web/index.html"
-  curl -fsSL "$RAW_BASE/styles.css?t=$TS" -o "$APP_RES/web/styles.css"
-  curl -fsSL "$RAW_BASE/app.js?t=$TS" -o "$APP_RES/web/app.js"
-fi
-
-APP_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$WORK/payload/APPLAM.app/Contents/Info.plist" 2>/dev/null || echo '8.6.732')"
-if grep -q "APP_VERSION = '" "$APP_RES/main.js" 2>/dev/null; then
-  JS_VER="$(sed -n "s/.*APP_VERSION = '\([^']*\)'.*/\1/p" "$APP_RES/main.js" | head -n 1)"
-  if [ -n "$JS_VER" ]; then
-    APP_VER="$JS_VER"
-  fi
-fi
-
+WEB="$(cd "$(dirname "$0")" && pwd)"
+test -f "$APP_RES/package.json"
+mkdir -p "$APP_RES/web"
+for f in loader main vtp-preload jnt-preload overlay-preload; do
+  cp "$WEB/mac-$f.js" "$APP_RES/$f.js"
+done
+for f in index.html styles.css app.js; do cp "$WEB/$f" "$APP_RES/web/$f"; done
+APP_VER="$(sed -n 's/^const APP_FRONTEND_VERSION = "\([0-9.]*\)";.*/\1/p' "$WEB/app.js" | head -n 1)"
+test -n "$APP_VER"
+sed -i '' -E "s/^const APP_VERSION = '[0-9.]+';/const APP_VERSION = '$APP_VER';/" "$APP_RES/main.js"
+grep -Fq "const APP_VERSION = '$APP_VER';" "$APP_RES/main.js"
 if [ -f "$APP_RES/package.json" ]; then
   /usr/bin/python3 -c "import json,sys; p=sys.argv[1]; v=sys.argv[2]; d=json.load(open(p,'r',encoding='utf-8')); d['main']='loader.js'; d['version']=v; json.dump(d,open(p,'w',encoding='utf-8'),indent=2)" "$APP_RES/package.json" "$APP_VER" 2>/dev/null || \
     sed -i '' -e 's/"main": *"main.js"/"main": "loader.js"/' -e "s/\"version\": *\"[^\"]*\"/\"version\": \"$APP_VER\"/" "$APP_RES/package.json"
@@ -60,7 +50,8 @@ fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_VER" "$WORK/payload/APPLAM.app/Contents/Info.plist" 2>/dev/null || true
 
 xattr -cr "$WORK/payload/APPLAM.app" 2>/dev/null || true
-codesign --force --deep --sign - "$WORK/payload/APPLAM.app" 2>/dev/null || true
+codesign --force --deep --sign - "$WORK/payload/APPLAM.app"
+codesign --verify --deep "$WORK/payload/APPLAM.app"
 
 echo "3/5 Dang tao preinstall & postinstall..."
 cat << 'EOF' > "$WORK/scripts/preinstall"
@@ -92,7 +83,7 @@ echo "4/5 Dang tao file APPLAM_Setup.pkg v$APP_VER (khong relocate)..."
 pkgbuild --analyze --root "$WORK/payload" "$WORK/comp.plist" >/dev/null
 /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$WORK/comp.plist" 2>/dev/null || true
 
-rm -f "$OUT_PKG"
+if [ -e "$OUT_PKG" ]; then mv "$OUT_PKG" "$OUT_PKG.$(date +%s).bak"; fi
 pkgbuild \
   --root "$WORK/payload" \
   --component-plist "$WORK/comp.plist" \

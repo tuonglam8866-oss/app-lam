@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1006";
+const APP_FRONTEND_VERSION = "8.6.1007";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -209,7 +209,7 @@ function parse_pancake_utc_to_vn(isoStr) {
   };
 }
 
-const PANCAKE_CONV_CACHE_IDB_KEY = "pancake_conv_map_v4";
+const PANCAKE_CONV_CACHE_IDB_KEY = "pancake_conv_map_v5";
 
 function get_pancake_phone_info(conv, msgs = null, msgJson = null) {
   const valid = [];
@@ -286,6 +286,34 @@ function get_pancake_conv_tags_norm(conv) {
   return out;
 }
 
+function is_pancake_cancelled_tag(tagNorm) {
+  const tg = String(tagNorm || "").trim();
+  if (!tg) return false;
+  return (
+    /\bHUY\b/.test(tg) ||
+    tg.includes("BOOM") ||
+    tg.includes("KHONG MUA") ||
+    tg.includes("TRA HANG") ||
+    tg.includes("HOAN HANG")
+  );
+}
+
+function is_pancake_order_tag(tagNorm) {
+  const tg = String(tagNorm || "").trim();
+  if (!tg) return false;
+  if (/CHUA\s+(?:CHOT|XAC NHAN|LEN DON)|CHO\s+CHOT|KHONG\s+CHOT|DA\s+HUY/.test(tg)) return false;
+  return (
+    tg.includes("MUA HANG") ||
+    tg.includes("HOA TOC") ||
+    tg.includes("CHOT DON") ||
+    tg.includes("DA CHOT") ||
+    tg.includes("LEN DON") ||
+    tg.includes("DA XAC NHAN") ||
+    tg.includes("XAC NHAN DON") ||
+    /\bCHOT\b/.test(tg)
+  );
+}
+
 async function fetch_json_with_timeout(url, timeoutMs = 10000, maxRetries = 4) {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
@@ -322,6 +350,18 @@ function parse_gia_tin_nhan_pancake(raw) {
   // Loại bỏ URL, email và chuỗi >= 7 chữ số (ID bài viết FB, comment_id, SĐT, mã vận đơn)
   s = s.replace(/https?:\/\/\S+/gi, " ").replace(/\b\d{7,}\b/g, " ");
   let best = 0;
+  const reTr = /(\d+)\s*tr(?:iệu|ieu)?\s*(\d{1,3})?\s*k?\b/gi;
+  let mTr;
+  while ((mTr = reTr.exec(s)) !== null) {
+    const trPart = parseInt(mTr[1], 10);
+    let subPart = 0;
+    if (mTr[2]) {
+      const subStr = mTr[2].padEnd(3, "0").slice(0, 3);
+      subPart = parseInt(subStr, 10) * 1000;
+    }
+    const v = trPart * 1000000 + subPart;
+    if (!Number.isNaN(v) && v >= 100000 && v <= 10000000 && v > best) best = v;
+  }
   const reK = /(\d+(?:[.,]\d+)?)\s*k\b/gi;
   let mK;
   while ((mK = reK.exec(s)) !== null) {
@@ -529,12 +569,17 @@ function extract_confirmed_pancake_orders(conv, msgs, pageCfg, msgJson = null) {
       continue;
     }
 
-    const isQuestionOrReturn = /\?|được không|không ạ|nếu không thì|hoàn lại tiền|gửi về địa chỉ|xin lại mvđ|hủy đơn/i.test(txt);
-    if (
-      !isQuestionOrReturn &&
-      /em lên đơn cho mình|em đã lên đơn|đã lên đơn cho mình|em book ship|ship lấy hàng rồi|đã đặt ship|gửi hỏa tốc|cảm ơn.*đã đặt hàng|em xác nhận lại cho mình/i.test(txt)
-    ) {
-      expressHit = { ...tInfo, snippet: txt };
+    const isAskingForInfoOrReturn =
+      /xin\s+(?:lại\s+)?(?:thông\s+tin|địa\s+chỉ|sđt|số\s+điện\s+thoại)|để\s+lại\s+(?:giúp\s+em\s+)?(?:thông\s+tin|sđt|số\s+điện\s+thoại)|ưng\s+ý\s+để\s+lại|hoàn\s+lại\s+tiền|xin\s+lại\s+mvđ|hủy\s+đơn|đổi\s+size|gửi\s+lại\s+shop|chưa\s+thanh\s+toán\s+cho\s+shipper|nếu\s+không\s+thì|được\s+không/i.test(txt);
+    const isStrongConfirmMsg =
+      /(?:em|bên\s+em|shop)\s+(?:đã\s+)?(?:lên|tạo|chốt)(?:\s+lại|\s+luôn)?\s+đơn(?:\s+hàng)?|đã\s+(?:lên|tạo|chốt)(?:\s+lại)?\s+đơn(?:\s+hàng)?|để\s+em\s+(?:lên|chốt)\s+đơn\s+luôn|(?:em\s+)?xác\s+nhận(?:\s+lại)?\s+đơn(?:\s+hàng)?\s*(?:của\s+mình|cho\s+mình|là|:)|tổng\s+đơn\s+(?:của\s+mình\s+)?(?:là\s+)?\d|em\s+book\s+ship|ship\s+lấy\s+hàng\s+rồi|đã\s+đặt\s+ship|gửi\s+hỏa\s+tốc|cảm\s+ơn.*đã\s+đặt\s+hàng|em\s+xác\s+nhận\s+lại\s+cho\s+mình/i.test(txt);
+    const isBlockedQuestion =
+      /\?/.test(txt) &&
+      !/(?:em\s+)?xác\s+nhận(?:\s+lại)?\s+đơn|tổng\s+đơn\s+(?:của\s+mình\s+)?(?:là\s+)?\d|đã\s+(?:lên|tạo|chốt)(?:\s+lại)?\s+đơn/i.test(txt);
+    if (!isAskingForInfoOrReturn && isStrongConfirmMsg && !isBlockedQuestion) {
+      if (!expressHit || (tInfo.timeMs || 0) >= (expressHit.timeMs || 0)) {
+        expressHit = { ...tInfo, snippet: txt };
+      }
     }
   }
 
@@ -560,7 +605,7 @@ function extract_confirmed_pancake_orders(conv, msgs, pageCfg, msgJson = null) {
   };
   const results = [];
   const convTags = get_pancake_conv_tags_norm(conv);
-  const isCancelledTag = convTags.some((tg) => /\bHUY\b/.test(tg) || tg.includes("BOOM") || tg.includes("KHONG MUA"));
+  const isCancelledTag = convTags.some((tg) => is_pancake_cancelled_tag(tg));
   const allCustomers = [
     ...(Array.isArray(conv && conv.customers) ? conv.customers : []),
     ...(Array.isArray(msgJson && msgJson.customers) ? msgJson.customers : []),
@@ -582,7 +627,7 @@ function extract_confirmed_pancake_orders(conv, msgs, pageCfg, msgJson = null) {
     !isCancelledTag &&
     !hasPriorCompletedOrder &&
     (
-      convTags.some((tg) => tg.includes("MUA HANG") || tg.includes("HOA TOC")) ||
+      convTags.some((tg) => is_pancake_order_tag(tg)) ||
       Number((conv && conv.order_count) || 0) > 0 ||
       Boolean(conv && conv.has_order) ||
       hasPendingFirstOrder ||
@@ -832,7 +877,7 @@ async function tai_du_lieu_pancake(force = false) {
 
       const phoneConvs = convs.filter((c) =>
         get_pancake_valid_phones(c, true).length > 0 ||
-        get_pancake_conv_tags_norm(c).some((tg) => tg.includes("MUA HANG") || tg.includes("HOA TOC")) ||
+        get_pancake_conv_tags_norm(c).some((tg) => is_pancake_order_tag(tg)) ||
         Number((c && c.order_count) || 0) > 0 ||
         Boolean(c && c.has_order)
       );
@@ -6982,7 +7027,7 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
 
     const matchedRows = Array.from(matchedMap.values());
     if (matchedRows.length === 0) {
-      if (isPkMultiSrc) continue;
+      if (isPkMultiSrc && pk.isDraftTagOrder) continue;
       const dedupKey = pk.pkeCode || `${pk.convId}|${pk.ymd}`;
       if (addedSyntheticKeys.has(dedupKey)) continue;
       addedSyntheticKeys.add(dedupKey);
@@ -6992,9 +7037,12 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
       const extraOrderPhones = (Array.isArray(pk.orderLinkedPhones) ? pk.orderLinkedPhones : []).filter((p) => p && p !== primarySdt);
       const orderPhoneNote = extraOrderPhones.length > 0 ? ` • SĐT đơn Pancake: ${extraOrderPhones.join(", ")}` : "";
       const badPhoneNote = pk.hasInvalidPhone && primarySdt ? ` • SĐT thiếu/lệch: ${primarySdt}` : "";
+      const srcMktList = isPkMultiSrc ? Array.from(srcIdx.getSourceMkts(pkPrimaryPh, pk.diaChi)).join(" / ") : "";
+      const multiSrcNote = srcMktList ? ` • Trùng nguồn MKT (${srcMktList})` : "";
       results.push({
         row_num: syntheticId,
         group_id: syntheticId,
+        _is_unentered_pancake: !pk.isDraftTagOrder,
         thoi_gian: pk.dmy || pk.ymd,
         ngay_only: pk.dmy || pk.ymd,
         ma_van_don: pk.pkeCode || "",
@@ -7020,7 +7068,7 @@ function lay_danh_sach_don_pancake_loi_mkt(cachedSrcIdx = null, cachedDupRowNums
           ? `Đơn POS trên Pancake Page ${pk.mktSheet} nhưng chưa vào bảng TH`
           : pk.isDraftTagOrder
           ? `Đơn Mới / Tag Mua hàng trên Pancake Page ${pk.mktSheet} chưa xác nhận vào bảng TH`
-          : `Khách chốt trên Pancake Page ${pk.mktSheet} nhưng chưa vào bảng TH`) + orderPhoneNote + badPhoneNote,
+          : `Khách chốt trên Pancake Page ${pk.mktSheet} nhưng chưa vào bảng TH`) + orderPhoneNote + badPhoneNote + multiSrcNote,
       });
       continue;
     }
@@ -7513,7 +7561,7 @@ function lay_danh_sach_don_loi_vao_don() {
   }
 
   const loiRes = Array.from(byRowNum.values())
-    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || row._is_dup_mvd || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
+    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || row._is_dup_mvd || row._is_unentered_pancake || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
     .sort((a, b) => {
       const ya = parse_order_ymd(a) || "";
       const yb = parse_order_ymd(b) || "";
@@ -15113,7 +15161,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1006";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1007";
   let winSizeMb = "";
   let macSizeMb = "";
 
