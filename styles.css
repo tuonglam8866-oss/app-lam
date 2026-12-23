@@ -8503,8 +8503,8 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 
 /* Modal Thời gian giao hàng */
 .dt-modal-card {
-  width: min(680px, calc(100vw - 24px)) !important;
-  max-width: 680px !important;
+  width: min(560px, calc(100vw - 24px)) !important;
+  max-width: 560px !important;
   max-height: min(88vh, 800px);
   display: flex;
   flex-direction: column;
@@ -9005,10 +9005,10 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 
 .dt-prov-row {
   display: grid;
-  grid-template-columns: minmax(130px, 1.3fr) 68px minmax(105px, 1fr) minmax(100px, 1.05fr);
+  grid-template-columns: minmax(0, 1.5fr) 92px 124px;
   align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
+  gap: 12px;
+  padding: 10px 18px;
   border-bottom: 1px solid rgba(139, 90, 43, 0.1);
   font-size: 12.5px;
 }
@@ -9061,6 +9061,8 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
 .dt-prov-avg {
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
   gap: 1px;
   font-variant-numeric: tabular-nums;
 }
@@ -9190,7 +9192,7 @@ body.app-opening-ready .skeleton-card:nth-child(3) {
     align-items: flex-start;
   }
   .dt-prov-row {
-    grid-template-columns: 1.2fr 52px 1fr;
+    grid-template-columns: minmax(0, 1.3fr) 68px 96px;
   }
   .dt-prov-bar-col,
   .dt-prov-head-bar {

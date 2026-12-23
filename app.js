@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1021";
+const APP_FRONTEND_VERSION = "8.6.1022";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -12509,25 +12509,17 @@ function render_delivery_time_provinces(stats) {
     return;
   }
 
-  const maxBarDays = Math.max(4, ...rows.map((r) => r.avgDays));
   const headHtml = `<div class="dt-prov-row dt-prov-head">
     <span>Tỉnh / Thành</span>
     <span style="text-align:center">Số đơn</span>
-    <span>Trung bình</span>
-    <span class="dt-prov-head-bar">Nhanh – Chậm</span>
+    <span style="text-align:right">Trung bình</span>
   </div>`;
   const bodyHtml = rows.map((p) => {
     const tone = dt_tone_class(p.avgDays);
-    const barPct = Math.max(8, Math.min(100, Math.round((p.avgDays / maxBarDays) * 100)));
-    const rangeTxt = p.count > 1 ? `${p.minDays.toFixed(1)} – ${p.maxDays.toFixed(1)} ngày` : "1 đơn";
     return `<div class="dt-prov-row">
       <span class="dt-prov-name">${escape_html(p.name)}</span>
       <span class="dt-prov-count">${p.count}</span>
       <span class="dt-prov-avg"><strong class="${tone}">${fmt_dt_days(p.avgDays)}</strong></span>
-      <span class="dt-prov-bar-col">
-        <span class="dt-prov-bar-track"><span class="dt-prov-bar-fill ${tone}" style="width:${barPct}%"></span></span>
-        <span class="dt-prov-range">${rangeTxt}</span>
-      </span>
     </div>`;
   }).join("");
   listEl.innerHTML = headHtml + bodyHtml;
@@ -16162,7 +16154,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1021";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1022";
   let winSizeMb = "";
   let macSizeMb = "";
 
