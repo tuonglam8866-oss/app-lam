@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1037";
+const APP_FRONTEND_VERSION = "8.6.1038";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -7556,6 +7556,7 @@ function lay_danh_sach_don_thieu_mvd_tag_can_xu_ly(sourceRows, refTodayYmd = "")
   if (!rows.length) return [];
   const baseDate = refTodayYmd ? parse_ymd_date(refTodayYmd) : new Date();
   const safeBase = baseDate instanceof Date && !Number.isNaN(baseDate.getTime()) ? baseDate : new Date();
+  const todayYmd = format_ymd_date(safeBase);
   const yestDate = new Date(safeBase.getFullYear(), safeBase.getMonth(), safeBase.getDate() - 1);
   const yesterdayYmd = format_ymd_date(yestDate);
 
@@ -7574,6 +7575,9 @@ function lay_danh_sach_don_thieu_mvd_tag_can_xu_ly(sourceRows, refTodayYmd = "")
     ) {
       continue;
     }
+    // Bỏ qua đơn gắn tag LÊN APP JT chưa có MVĐ trong hôm nay (từ hôm qua/quá khứ vẫn hiện)
+    const isLenAppJt = stNorm.replace(/[\s&]+/g, "").includes("LENAPPJT");
+    if (isLenAppJt && ymd === todayYmd) continue;
     const rawTag = String(row.trang_thai || "").trim();
     const badge = "THIẾU MVĐ";
     const reason = rawTag ? `Không có mã vận đơn (${rawTag})` : "Không có mã vận đơn";
@@ -13858,7 +13862,7 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
   for (const o of Array.isArray(orders) ? orders : []) {
     if (!o || !o._isJnt) continue;
     const state = classify_sheet_order_state(o.trang_thai);
-    if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done") continue;
+    if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done" || state === "returning") continue;
 
     const intel = intelCache && intelCache[o._mvd];
     const lastCodeUp = String((intel && intel.lastCode) || "").trim().toUpperCase();
@@ -13884,7 +13888,8 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
     const lastScanMs = intel ? Number(intel.lastScanMs || 0) : 0;
     const idleHrs = lastScanMs > 0 ? Math.max(0, (nowMs - lastScanMs) / 3600000) : 0;
     const waitHrs = createdMs > 0 ? Math.max(0, (nowMs - createdMs) / 3600000) : 0;
-    const lastIsReturning = state === "returning" || RETURN_CODES.has(lastCodeUp) || Boolean(intel && intel.returnStartMs > 0);
+    const lastIsReturning = state === "returning" || RETURN_CODES.has(lastCodeUp) || Boolean(intel && intel.returnStartMs > 0) || lastNameNorm.includes("CHUYEN HOAN");
+    if (lastIsReturning) continue;
     const lastIsProblem = PROBLEM_CODES.has(lastCodeUp) || lastNameNorm.includes("VAN DE") || lastNameNorm.includes("THAT BAI") || lastNameNorm.includes("KHONG THANH CONG");
     const isProblemNow = !lastIsReturning && (lastIsProblem || state === "problem");
 
@@ -13910,13 +13915,11 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
       badgeText = `Ngâm kho ${fmt_duration_hours_vi(idleHrs)}`;
       detailNote = (intel && (intel.lastDesc || intel.lastName)) || "Chưa có cập nhật hành trình mới";
       countStuck += 1;
-    } else if (lastIsReturning || isProblemNow) {
-      // 3. Giao lỗi / Đang chuyển hoàn thực sự
+    } else if (isProblemNow) {
+      // 3. Giao lỗi / Kiện vấn đề (chưa chuyển hoàn, vẫn cứu được)
       alertType = "fail_risk";
-      severity = lastIsReturning ? 4 : 3;
-      if (lastIsReturning) {
-        badgeText = "Đang chuyển hoàn";
-      } else if (failCount >= 2) {
+      severity = 3;
+      if (failCount >= 2) {
         badgeText = `Giao lỗi lần ${failCount} (nguy cơ hoàn)`;
       } else if (failCount === 1) {
         badgeText = "Giao lỗi lần 1";
@@ -14072,7 +14075,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
     for (const o of _oaLastOrders) {
       if (!o._isJnt) continue;
       const state = classify_sheet_order_state(o.trang_thai);
-      if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done") continue;
+      if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done" || state === "returning") continue;
       const hit = _jtiCacheMap[o._mvd];
       if (!forceReload && hit && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
       toScan.push(o._mvd);
@@ -17807,7 +17810,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1037";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1038";
   let winSizeMb = "";
   let macSizeMb = "";
 
