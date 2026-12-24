@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1031";
+const APP_FRONTEND_VERSION = "8.6.1032";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13328,6 +13328,16 @@ function save_jnt_trace_intel_cache_debounced(immediate = false) {
   }, 1200);
 }
 
+function extract_jnt_bracket_reason(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  const mBr = raw.match(/【([^】]{2,120})】/);
+  if (mBr && mBr[1]) return mBr[1].trim();
+  const mNn = raw.match(/nguyên\s*nhân\s*[:\-]\s*([^.;\n]{3,120})/i);
+  if (mNn && mNn[1]) return mNn[1].replace(/^[\s【\[]+|[\s】\]]+$/g, "").trim();
+  return "";
+}
+
 function extract_jnt_trace_intel(item) {
   if (!item || typeof item !== "object") return null;
   const detailsRaw = Array.isArray(item.details) ? item.details : [];
@@ -13357,12 +13367,27 @@ function extract_jnt_trace_intel(item) {
   let lastProv = "";
   const failDescs = [];
   const seenFailDesc = new Set();
+  const bracketReasons = [];
+  const seenBracket = new Set();
+
+  const pushBracket = (txt) => {
+    const b = extract_jnt_bracket_reason(txt);
+    if (b && !seenBracket.has(b) && bracketReasons.length < 4) {
+      seenBracket.add(b);
+      bracketReasons.push(b);
+    }
+  };
 
   for (const d of details) {
     const nm = bo_dau_tieng_viet(d.name).toUpperCase();
     const c = d.code;
     if (d.hub) lastHub = d.hub;
     if (d.prov) lastProv = d.prov;
+    if (d.desc) pushBracket(d.desc);
+    if (d.problemType && !seenBracket.has(d.problemType) && bracketReasons.length < 4) {
+      seenBracket.add(d.problemType);
+      bracketReasons.push(d.problemType);
+    }
 
     if (c === "103" || nm.includes("DAT HANG") || nm.includes("ORDER PLACED")) {
       if (d.ms && (!orderMs || d.ms < orderMs)) orderMs = d.ms;
@@ -13382,7 +13407,7 @@ function extract_jnt_trace_intel(item) {
       if (d.ms && (!returnStartMs || d.ms < returnStartMs)) returnStartMs = d.ms;
       if (d.hub && !deliveryHub) deliveryHub = d.hub;
       const txt = [d.problemType, d.desc, d.name].filter(Boolean).join(" — ").trim();
-      if (txt && !seenFailDesc.has(txt) && failDescs.length < 3) {
+      if (txt && !seenFailDesc.has(txt) && failDescs.length < 4) {
         seenFailDesc.add(txt);
         failDescs.push(txt);
       }
@@ -13390,7 +13415,7 @@ function extract_jnt_trace_intel(item) {
       failCount += 1;
       if (d.hub) deliveryHub = d.hub;
       const txt = [d.problemType, d.desc, d.name].filter(Boolean).join(" — ").trim();
-      if (txt && !seenFailDesc.has(txt) && failDescs.length < 3) {
+      if (txt && !seenFailDesc.has(txt) && failDescs.length < 4) {
         seenFailDesc.add(txt);
         failDescs.push(txt);
       }
@@ -13405,6 +13430,7 @@ function extract_jnt_trace_intel(item) {
   const firstTrySuccess = Boolean(signMs > 0 && failCount === 0 && deliveryAttempts <= 1);
 
   return {
+    v: 2,
     fetchedAt: Date.now(),
     final: isFinal,
     n: details.length,
@@ -13424,6 +13450,7 @@ function extract_jnt_trace_intel(item) {
     failCount,
     firstTrySuccess,
     failDescs,
+    bracketReasons,
   };
 }
 
@@ -13433,79 +13460,97 @@ async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone) 
   );
   if (list.length === 0 || typeof window.call_jnt_open_apps_script !== "function") return;
   const CHUNK = 30;
-  const CONCURRENCY = 4;
+  const CONCURRENCY = 6;
   const chunks = [];
   for (let i = 0; i < list.length; i += CHUNK) {
     chunks.push(list.slice(i, i + CHUNK));
   }
+  let nextIdx = 0;
   let doneCount = 0;
-  let failedCount = 0;
-  for (let w = 0; w < chunks.length; w += CONCURRENCY) {
-    if (runId !== getRunSeq()) return;
-    const wave = chunks.slice(w, w + CONCURRENCY);
-    await Promise.all(
-      wave.map(async (chunk) => {
-        if (runId !== getRunSeq()) return;
-        const res = await window.call_jnt_open_apps_script("jnt_open_trace", { billCodes: chunk }).catch(() => null);
-        if (runId !== getRunSeq()) return;
-        doneCount += chunk.length;
-        if (!res || !res.ok) {
-          failedCount += 1;
-          if (typeof onBatchDone === "function") onBatchDone(Math.min(doneCount, list.length), list.length);
-          return;
-        }
-        const items = Array.isArray(res.data) ? res.data : [];
-        const gotSet = new Set();
-        let added = 0;
-        let addedDt = 0;
-        for (const item of items) {
-          const mvd = String((item && (item.billCode || item.mailNo || item.waybillId)) || "").trim().toUpperCase();
-          if (!mvd) continue;
-          gotSet.add(mvd);
-          const intel = extract_jnt_trace_intel(item);
-          if (intel) {
-            _jtiCacheMap[mvd] = intel;
-            added += 1;
-            const startMs = intel.pickMs || intel.orderMs;
-            if (startMs && intel.signMs && intel.signMs > startMs && (!_dtCacheMap[mvd] || !_dtCacheMap[mvd].s)) {
-              _dtCacheMap[mvd] = { c: startMs, s: intel.signMs, cr: intel.orderMs || 0, p: intel.lastProv || "", k: "jnt", v: 1 };
-              addedDt += 1;
-            }
-          }
-        }
-        for (const m of chunk) {
-          if (!gotSet.has(m)) {
-            _jtiCacheMap[m] = {
-              fetchedAt: Date.now(),
-              final: false,
-              n: 0,
-              orderMs: 0,
-              pickMs: 0,
-              signMs: 0,
-              returnStartMs: 0,
-              returnSignMs: 0,
-              lastScanMs: 0,
-              lastCode: "",
-              lastName: "",
-              lastDesc: "",
-              lastHub: "",
-              deliveryHub: "",
-              lastProv: "",
-              deliveryAttempts: 0,
-              failCount: 0,
-              firstTrySuccess: false,
-              failDescs: [],
-            };
-            added += 1;
-          }
-        }
-        if (added > 0) save_jnt_trace_intel_cache_debounced();
-        if (addedDt > 0) save_delivery_time_cache_debounced();
+  let consecutiveFails = 0;
+  const worker = async () => {
+    while (nextIdx < chunks.length) {
+      if (runId !== getRunSeq() || consecutiveFails >= 4) return;
+      const chunk = chunks[nextIdx++];
+      const res = await window.call_jnt_open_apps_script("jnt_open_trace", { billCodes: chunk }).catch(() => null);
+      if (runId !== getRunSeq()) return;
+      doneCount += chunk.length;
+      if (!res || !res.ok) {
+        consecutiveFails += 1;
         if (typeof onBatchDone === "function") onBatchDone(Math.min(doneCount, list.length), list.length);
-      })
-    );
-    if (failedCount >= wave.length && wave.length >= 2) break;
-  }
+        continue;
+      }
+      consecutiveFails = 0;
+      const items = Array.isArray(res.data) ? res.data : [];
+      const gotSet = new Set();
+      let added = 0;
+      let addedDt = 0;
+      for (const item of items) {
+        const mvd = String((item && (item.billCode || item.mailNo || item.waybillId)) || "").trim().toUpperCase();
+        if (!mvd) continue;
+        gotSet.add(mvd);
+        const intel = extract_jnt_trace_intel(item);
+        if (intel) {
+          _jtiCacheMap[mvd] = intel;
+          added += 1;
+          const startMs = intel.pickMs || intel.orderMs;
+          if (startMs && intel.signMs && intel.signMs > startMs && (!_dtCacheMap[mvd] || !_dtCacheMap[mvd].s)) {
+            _dtCacheMap[mvd] = { c: startMs, s: intel.signMs, cr: intel.orderMs || 0, p: intel.lastProv || "", k: "jnt", v: 1 };
+            addedDt += 1;
+          }
+        }
+      }
+      for (const m of chunk) {
+        if (!gotSet.has(m)) {
+          _jtiCacheMap[m] = {
+            v: 2, fetchedAt: Date.now(), final: false, n: 0,
+            orderMs: 0, pickMs: 0, signMs: 0, returnStartMs: 0, returnSignMs: 0, lastScanMs: 0,
+            lastCode: "", lastName: "", lastDesc: "", lastHub: "", deliveryHub: "", lastProv: "",
+            deliveryAttempts: 0, failCount: 0, firstTrySuccess: false, failDescs: [], bracketReasons: [],
+          };
+          added += 1;
+        }
+      }
+      if (added > 0) save_jnt_trace_intel_cache_debounced();
+      if (addedDt > 0) save_delivery_time_cache_debounced();
+      if (typeof onBatchDone === "function") onBatchDone(Math.min(doneCount, list.length), list.length);
+    }
+  };
+  const workers = [];
+  const nWorkers = Math.min(CONCURRENCY, chunks.length);
+  for (let w = 0; w < nWorkers; w++) workers.push(worker());
+  await Promise.all(workers);
+}
+
+let _jtiPrewarmStarted = false;
+async function prewarm_jnt_trace_intel_background() {
+  if (_jtiPrewarmStarted) return;
+  _jtiPrewarmStarted = true;
+  try {
+    await hydrate_jnt_trace_intel_cache();
+    if (!Array.isArray(data_hien_tai) || data_hien_tai.length === 0) return;
+    const defAlert = get_order_alerts_default_range();
+    const defMonth = get_delivery_time_default_range();
+    const st = defMonth.start < defAlert.start ? defMonth.start : defAlert.start;
+    const en = defAlert.end > defMonth.end ? defAlert.end : defMonth.end;
+    const orders = get_unique_shipped_orders_in_range(st, en);
+    const nowMs = Date.now();
+    const targets = [];
+    for (const o of orders) {
+      if (!o._isJnt) continue;
+      const state = classify_sheet_order_state(o.trang_thai);
+      if (state === "ignore" || state === "cancelled" || state === "delivered") continue;
+      const hit = _jtiCacheMap[o._mvd];
+      if (hit && hit.v === 2 && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
+      targets.push(o._mvd);
+      if (targets.length >= 180) break;
+    }
+    if (targets.length > 0) {
+      let seq = 1;
+      await fetch_jnt_trace_intel_batch(targets, 1, () => seq, null);
+      save_jnt_trace_intel_cache_debounced(true);
+    }
+  } catch (e) {}
 }
 
 function get_unique_shipped_orders_in_range(startYmd, endYmd) {
@@ -13962,22 +14007,29 @@ function close_order_alerts_modal() {
 // -------------------------------------------------------------------------
 const JNT_RETURN_REASON_DEFS = [
   { key: "no_contact", label: "Không liên lạc được / Không nghe máy", owner: "Khách khó liên lạc", color: "#B45309" },
-  { key: "refused", label: "Khách từ chối nhận / Hủy / Boom", owner: "Khách boom / Sale cần lọc lại", color: "#DC2626" },
-  { key: "reschedule", label: "Hẹn lại nhiều lần / Không có nhà", owner: "Khách hẹn lại", color: "#D97706" },
-  { key: "wrong_addr", label: "Sai địa chỉ / Sai SĐT / Thiếu thông tin", owner: "Lỗi nhập liệu Sale", color: "#7C3AED" },
-  { key: "inspect_mismatch", label: "Đòi kiểm hàng / Sai mẫu / Chê giá", owner: "Tư vấn Sale / SP", color: "#0369A1" },
-  { key: "carrier_issue", label: "Chậm giao / Lưu kho quá hạn / Lỗi ĐVVC", owner: "Tuyến bưu cục", color: "#4B5563" },
-  { key: "other", label: "Lý do khác / Chưa rõ mô tả", owner: "Cần xem chi tiết", color: "#8C6F5A" },
+  { key: "refused", label: "Khách từ chối nhận / Hủy / Boom", owner: "Khách boom / Sale lọc lại", color: "#DC2626" },
+  { key: "reschedule", label: "Khách hẹn giao lại / Không có nhà", owner: "Khách hẹn lại", color: "#D97706" },
+  { key: "wrong_addr", label: "Sai địa chỉ / Sai SĐT / Thiếu thông tin", owner: "Lỗi nhập liệu", color: "#7C3AED" },
+  { key: "inspect_mismatch", label: "Đòi kiểm hàng / Sai mẫu / Chê giá", owner: "Tư vấn / Sản phẩm", color: "#0369A1" },
+  { key: "changed_mind", label: "Khách đổi ý / Không có tiền / Đặt nhầm", owner: "Khách đổi ý", color: "#BE185D" },
+  { key: "shop_request", label: "Hoàn theo yêu cầu shop / người gửi", owner: "Shop yêu cầu hoàn", color: "#6D28D9" },
+  { key: "carrier_issue", label: "Lưu kho quá hạn / Chậm giao / Lỗi ĐVVC", owner: "Tuyến bưu cục", color: "#4B5563" },
 ];
 const JNT_RETURN_REASON_BY_KEY = Object.fromEntries(JNT_RETURN_REASON_DEFS.map((r) => [r.key, r]));
 
 function classify_jnt_return_reason(textRaw) {
   const s = bo_dau_tieng_viet(String(textRaw || "")).toUpperCase().replace(/\s+/g, " ").trim();
-  if (!s) return "other";
+  if (!s) return "";
+  if (/(YEU CAU NGUOI GUI|NGUOI GUI YEU CAU|YEU CAU SHOP|SHOP BAO HOAN|CHU DONG HOAN|HOAN THEO YEU CAU|SENDER REQUEST)/.test(s)) {
+    return "shop_request";
+  }
   if (/(KHONG LIEN LAC|KHONG NGHE MAY|KHONG NGHE|KHONG NHAC MAY|KHONG LIEN HE|THUE BAO|TAT MAY|KHOA MAY|KHONG BAT MAY|KHONG GOI DUOC|SAI SO|NHAM SO|SO DIEN THOAI KHONG DUNG|NO ANSWER|UNREACHABLE|POWER OFF)/.test(s)) {
     return "no_contact";
   }
-  if (/(TU CHOI|KHONG NHAN|HUY DON|KHONG DAT|BOM HANG|KHONG MUON NHAN|KHACH HUY|KHACH BAO HUY|DOI Y|KHONG CO TIEN|KHONG DU TIEN|DA MUA CHO KHAC|REFUS|REJECT|CANCEL)/.test(s)) {
+  if (/(DOI Y|KHONG CO TIEN|KHONG DU TIEN|DAT NHAM|TRUNG DON|DA MUA CHO KHAC|KHONG CON NHU CAU)/.test(s)) {
+    return "changed_mind";
+  }
+  if (/(TU CHOI|KHONG NHAN|HUY DON|KHONG DAT|BOM HANG|KHONG MUON NHAN|KHACH HUY|KHACH BAO HUY|REFUS|REJECT|CANCEL)/.test(s)) {
     return "refused";
   }
   if (/(HEN LAI|HEN GIAO|KHONG CO NHA|KHONG CO O NHA|DI VANG|DI CONG TAC|KHONG GAP|DOI NGAY|CHUA NHAN|KHONG O NHA|RESCHEDUL|POSTPON|NOT AT HOME)/.test(s)) {
@@ -13989,10 +14041,34 @@ function classify_jnt_return_reason(textRaw) {
   if (/(KIEM HANG|SAI MAU|SAI SIZE|KHONG DUNG|CHE GIA|DOI HANG|COD CAO|SAI TIEN|KHONG GIONG|XEM HANG)/.test(s)) {
     return "inspect_mismatch";
   }
-  if (/(QUA HAN|LUU KHO|CHAM GIAO|THAT LAC|HU HONG|VO HANG|TAI NAN|THOI TIET|LOI VAN CHUYEN|CHUYEN HOAN THEO YEU CAU|OVERDUE|STORAGE)/.test(s)) {
+  if (/(QUA HAN|LUU KHO|CHAM GIAO|THAT LAC|HU HONG|VO HANG|TAI NAN|THOI TIET|LOI VAN CHUYEN|OVERDUE|STORAGE)/.test(s)) {
     return "carrier_issue";
   }
-  return "other";
+  return "";
+}
+
+function resolve_concrete_jnt_return_reason(intel, o) {
+  const brackets = intel && Array.isArray(intel.bracketReasons) ? intel.bracketReasons.filter(Boolean) : [];
+  const failJoined = intel && Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "";
+  const lastDesc = (intel && intel.lastDesc) || "";
+  const note = (o && o.ghi_chu) ? String(o.ghi_chu).trim() : "";
+  const fullText = [brackets.join(" | "), failJoined, lastDesc, note].filter(Boolean).join(" | ");
+  const matchedKey = classify_jnt_return_reason(fullText);
+  if (matchedKey && JNT_RETURN_REASON_BY_KEY[matchedKey]) {
+    const def = JNT_RETURN_REASON_BY_KEY[matchedKey];
+    return { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: brackets[brackets.length - 1] || failJoined || lastDesc || note || def.label };
+  }
+  // Nếu J&T có ghi lý do cụ thể trong 【...】 nhưng chưa nằm trong 8 nhóm chuẩn → tách thành nhóm lý do cụ thể riêng
+  const concreteBracket = brackets.find((b) => !/^(chuyen hoan|dang chuyen hoan|ky nhan chuyen hoan|quet kien van de)$/i.test(bo_dau_tieng_viet(b).trim()));
+  if (concreteBracket) {
+    const dynKey = "dyn_" + bo_dau_tieng_viet(concreteBracket).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
+    return { key: dynKey, label: concreteBracket, owner: "Mô tả từ J&T", color: "#8C5A38", rawDesc: failJoined || concreteBracket };
+  }
+  if (note && note.length >= 3) {
+    const dynKey = "note_" + bo_dau_tieng_viet(note).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
+    return { key: dynKey, label: note, owner: "Ghi chú trên Sheet", color: "#8C5A38", rawDesc: note };
+  }
+  return null;
 }
 
 let return_reasons_date_start = "";
@@ -14029,126 +14105,113 @@ function set_return_reasons_progress(show, done, total, label) {
 
 function compute_return_reasons_stats(orders, intelCache) {
   const reasonMap = {};
-  for (const r of JNT_RETURN_REASON_DEFS) {
-    reasonMap[r.key] = { ...r, count: 0, cod: 0, samples: [] };
-  }
-  const bySale = new Map();
-  const byMkt = new Map();
   const byProv = new Map();
   const byProd = new Map();
 
-  const touchGroup = (map, key, isReturn, reasonKey, cod) => {
+  const touchGroup = (map, key, isReturn, resolved, cod) => {
     const k = String(key || "Chưa rõ").trim() || "Chưa rõ";
     let g = map.get(k);
     if (!g) {
-      g = { name: k, totalClosed: 0, returns: 0, codReturned: 0, reasons: {} };
+      g = { name: k, totalClosed: 0, returns: 0, codReturned: 0, reasons: {}, reasonLabels: {} };
       map.set(k, g);
     }
     g.totalClosed += 1;
     if (isReturn) {
       g.returns += 1;
       g.codReturned += cod || 0;
-      g.reasons[reasonKey] = (g.reasons[reasonKey] || 0) + 1;
+      if (resolved && resolved.key) {
+        g.reasons[resolved.key] = (g.reasons[resolved.key] || 0) + 1;
+        g.reasonLabels[resolved.key] = resolved.label;
+      }
     }
   };
 
   let totalReturned = 0;
+  let totalClassified = 0;
   let totalReturnedJnt = 0;
   let scannedReturnedJnt = 0;
   let totalCodReturned = 0;
 
   for (const o of Array.isArray(orders) ? orders : []) {
-    if (!o) continue;
+    if (!o || !o._isJnt) continue;
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
     const isRet = state === "returned_done" || state === "returning";
     const isClosed = isRet || state === "delivered";
     if (!isClosed) continue;
 
-    const intel = o._isJnt && intelCache ? intelCache[o._mvd] : null;
+    const intel = intelCache ? intelCache[o._mvd] : null;
     const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", (intel && intel.lastProv) || "", 0);
     const provName = loc ? loc.name : "Chưa rõ tỉnh";
     const saleName = String(o.sale || "Chưa rõ").trim();
-    const mktName = String(o.mkt || "Chưa rõ").trim();
     const prodName = String((o._spList && o._spList[0]) || o.dong_sp || "Chưa rõ").trim().toUpperCase();
 
-    let reasonKey = "other";
+    let resolved = null;
     if (isRet) {
       totalReturned += 1;
+      totalReturnedJnt += 1;
       totalCodReturned += o._totalCod || 0;
-      if (o._isJnt) {
-        totalReturnedJnt += 1;
-        if (intel) scannedReturnedJnt += 1;
+      if (intel) scannedReturnedJnt += 1;
+      resolved = resolve_concrete_jnt_return_reason(intel, o);
+      if (resolved) {
+        totalClassified += 1;
+        if (!reasonMap[resolved.key]) {
+          reasonMap[resolved.key] = { key: resolved.key, label: resolved.label, owner: resolved.owner, color: resolved.color, count: 0, cod: 0, samples: [] };
+        }
+        reasonMap[resolved.key].count += 1;
+        reasonMap[resolved.key].cod += o._totalCod || 0;
+        reasonMap[resolved.key].samples.push({
+          mvd: o._mvd,
+          hoTen: String(o.ho_ten || "Khách lẻ").trim(),
+          sale: saleName,
+          prov: provName,
+          cod: o._totalCod || 0,
+          rawDesc: resolved.rawDesc,
+        });
       }
-      const descJoined = [
-        intel && Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "",
-        intel && intel.lastDesc ? intel.lastDesc : "",
-        o.ghi_chu || "",
-        o.trang_thai || "",
-      ]
-        .filter(Boolean)
-        .join(" | ");
-      reasonKey = classify_jnt_return_reason(descJoined);
-      reasonMap[reasonKey].count += 1;
-      reasonMap[reasonKey].cod += o._totalCod || 0;
-      const rawTraceNote =
-        (intel && Array.isArray(intel.failDescs) && intel.failDescs.length > 0 ? intel.failDescs.join(" • ") : "") ||
-        (intel && intel.lastDesc ? intel.lastDesc : "") ||
-        (o.ghi_chu ? String(o.ghi_chu).trim() : "") ||
-        (o._isJnt ? (intel ? "J&T không ghi chi tiết lý do trên hành trình" : "Đang chờ đọc hành trình J&T...") : "Đơn Viettel Post (không có mô tả chi tiết J&T)");
-      reasonMap[reasonKey].samples.push({
-        mvd: o._mvd,
-        hoTen: String(o.ho_ten || "Khách lẻ").trim(),
-        sale: saleName,
-        prov: provName,
-        cod: o._totalCod || 0,
-        isJnt: o._isJnt,
-        rawDesc: rawTraceNote,
-      });
     }
 
-    touchGroup(bySale, saleName, isRet, reasonKey, o._totalCod || 0);
-    touchGroup(byMkt, mktName, isRet, reasonKey, o._totalCod || 0);
-    touchGroup(byProv, provName, isRet, reasonKey, o._totalCod || 0);
-    touchGroup(byProd, prodName, isRet, reasonKey, o._totalCod || 0);
+    touchGroup(byProv, provName, isRet, resolved, o._totalCod || 0);
+    touchGroup(byProd, prodName, isRet, resolved, o._totalCod || 0);
   }
 
   const finalizeGroup = (map) =>
     Array.from(map.values())
-      .filter((g) => g.returns > 0)
+      .filter((g) => g.returns > 0 && Object.keys(g.reasons).length > 0)
       .map((g) => {
-        let topKey = "other";
+        let topKey = "";
         let topCnt = 0;
+        let classifiedTotal = 0;
         for (const [rk, cnt] of Object.entries(g.reasons)) {
+          classifiedTotal += cnt;
           if (cnt > topCnt) {
             topCnt = cnt;
             topKey = rk;
           }
         }
         const rate = g.totalClosed > 0 ? (g.returns / g.totalClosed) * 100 : 0;
-        const topPct = g.returns > 0 ? Math.round((topCnt / g.returns) * 100) : 0;
+        const topPct = classifiedTotal > 0 ? Math.round((topCnt / classifiedTotal) * 100) : 0;
         return {
           ...g,
           returnRate: rate,
           topReasonKey: topKey,
-          topReasonLabel: (JNT_RETURN_REASON_BY_KEY[topKey] || JNT_RETURN_REASON_BY_KEY.other).label,
+          topReasonLabel: g.reasonLabels[topKey] || "",
           topReasonPct: topPct,
         };
       })
       .sort((a, b) => b.returns - a.returns || b.returnRate - a.returnRate);
 
   const reasons = Object.values(reasonMap)
-    .map((r) => ({ ...r, pct: totalReturned > 0 ? (r.count / totalReturned) * 100 : 0 }))
+    .map((r) => ({ ...r, pct: totalClassified > 0 ? (r.count / totalClassified) * 100 : 0 }))
     .sort((a, b) => b.count - a.count);
 
   return {
     totalReturned,
+    totalClassified,
     totalReturnedJnt,
     scannedReturnedJnt,
     totalCodReturned,
     reasons,
-    bySale: finalizeGroup(bySale),
-    byMkt: finalizeGroup(byMkt),
     byProv: finalizeGroup(byProv),
     byProd: finalizeGroup(byProd),
   };
@@ -14157,15 +14220,14 @@ function compute_return_reasons_stats(orders, intelCache) {
 function render_return_reasons_modal(stats) {
   _rrLastStats = stats;
   const body = document.getElementById("returnReasonsContent");
-  const metaEl = document.getElementById("returnReasonsMeta");
   if (!body) return;
 
-  if (metaEl) {
-    metaEl.textContent = `${stats.totalReturned} đơn hoàn • COD ${format_tien_vnd(stats.totalCodReturned)} • Đã đọc trace ${stats.scannedReturnedJnt}/${stats.totalReturnedJnt} đơn J&T`;
-  }
-
-  if (stats.totalReturned === 0) {
-    body.innerHTML = `<div class="jops-empty">Không có đơn hoàn / đang chuyển hoàn nào trong khoảng ngày đã chọn.</div>`;
+  if (stats.reasons.length === 0) {
+    body.innerHTML = `<div class="jops-empty">${
+      stats.totalReturned === 0
+        ? "Không có đơn hoàn J&amp;T nào trong khoảng ngày đã chọn."
+        : "Đang tải mô tả nguyên nhân hoàn cụ thể từ J&amp;T..."
+    }</div>`;
     return;
   }
 
@@ -14173,7 +14235,11 @@ function render_return_reasons_modal(stats) {
   const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
 
   if (_rrActiveTab === "overview") {
-    const activeReasons = stats.reasons.filter((r) => r.count > 0);
+    const activeReasons = stats.reasons.filter((r) => r.count > 0 && (!q || bo_dau_tieng_viet(`${r.label} ${r.owner}`).toLowerCase().includes(q)));
+    if (activeReasons.length === 0) {
+      body.innerHTML = `<div class="jops-empty">Không tìm thấy lý do nào khớp "${escape_html(qRaw)}".</div>`;
+      return;
+    }
     body.innerHTML = `
       <div class="rr-reason-list">
         ${activeReasons
@@ -14181,7 +14247,6 @@ function render_return_reasons_modal(stats) {
             const isExp = _rrExpandedReasonKey === r.key;
             const samplesHtml = isExp
               ? `<div class="rr-samples-box">${r.samples
-                  .slice(0, 60)
                   .map(
                     (sp) => `
                     <div class="rr-sample-row">
@@ -14194,7 +14259,7 @@ function render_return_reasons_modal(stats) {
                       <div class="rr-sample-desc">${escape_html(sp.rawDesc)}</div>
                     </div>`
                   )
-                  .join("")}${r.samples.length > 60 ? `<div class="jops-muted" style="padding:4px 8px">Đang hiện 60/${r.samples.length} đơn...</div>` : ""}</div>`
+                  .join("")}</div>`
               : "";
             return `
           <div class="rr-reason-row${isExp ? " is-expanded" : ""}">
@@ -14250,7 +14315,6 @@ function render_return_reasons_modal(stats) {
     <div class="jops-table-wrap">
       <div class="jops-table-head rr-grid-cols">
         <span>${escape_html(cfg.title)}</span>
-        <span class="t-center">Đơn hoàn</span>
         <span class="t-center">Tỉ lệ hoàn</span>
         <span>Nguyên nhân chính</span>
       </div>
@@ -14260,7 +14324,6 @@ function render_return_reasons_modal(stats) {
           return `
             <div class="jops-table-row rr-grid-cols">
               <span class="jops-cell-main">${escape_html(r.name)}</span>
-              <span class="t-center"><b>${r.returns}</b><small class="jops-muted">/${r.totalClosed}</small></span>
               <span class="t-center"><span class="jops-rate-pill ${rateCls}">${r.returnRate.toFixed(1)}%</span></span>
               <span class="rr-top-reason">${escape_html(r.topReasonLabel)} <b>(${r.topReasonPct}%)</b></span>
             </div>`;
@@ -14304,7 +14367,7 @@ async function load_and_render_return_reasons_modal(forceReload = false) {
       const state = classify_sheet_order_state(o.trang_thai);
       if (state !== "returned_done" && state !== "returning") continue;
       const hit = _jtiCacheMap[o._mvd];
-      if (!forceReload && hit && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
+      if (!forceReload && hit && hit.v === 2 && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
       toScan.push(o._mvd);
     }
 
@@ -14314,7 +14377,7 @@ async function load_and_render_return_reasons_modal(forceReload = false) {
       await fetch_jnt_trace_intel_batch(toScan, runId, () => _rrRunSeq, (done, total) => {
         set_return_reasons_progress(true, done, total, `Đang đọc lý do hoàn J&T (${done}/${total})...`);
         const t = Date.now();
-        if (t - lastDraw >= 400 || done >= total) {
+        if (t - lastDraw >= 350 || done >= total) {
           lastDraw = t;
           render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
         }
@@ -14384,7 +14447,10 @@ function close_return_reasons_modal() {
 function init_jnt_ops_modals() {
   setTimeout(() => {
     hydrate_jnt_trace_intel_cache().catch(() => {});
-  }, 1200);
+  }, 900);
+  setTimeout(() => {
+    prewarm_jnt_trace_intel_background().catch(() => {});
+  }, 4500);
 
   document.getElementById("btnOrderAlertsModal")?.addEventListener("click", open_order_alerts_modal);
   document.getElementById("btnCloseOrderAlerts")?.addEventListener("click", close_order_alerts_modal);
@@ -17524,7 +17590,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1031";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1032";
   let winSizeMb = "";
   let macSizeMb = "";
 

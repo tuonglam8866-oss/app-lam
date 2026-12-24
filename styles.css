@@ -17763,7 +17763,7 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
 .jops-table-row:last-child { border-bottom: none; }
 .jops-table-row:hover { background: #FCF6EE; }
 
-.rr-grid-cols { grid-template-columns: minmax(0, 1.15fr) 82px 86px minmax(0, 1.55fr); }
+.rr-grid-cols { grid-template-columns: minmax(0, 1.15fr) 96px minmax(0, 1.75fr); }
 .dp-prov-cols { grid-template-columns: minmax(0, 1.2fr) 118px 82px 118px 104px; }
 .dp-hub-cols { grid-template-columns: minmax(0, 1.6fr) 64px 78px 82px 82px; }
 
