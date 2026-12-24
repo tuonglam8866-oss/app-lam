@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1038";
+const APP_FRONTEND_VERSION = "8.6.1039";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13746,7 +13746,7 @@ function classify_sheet_order_state(trangThaiRaw) {
   let res = "active";
   if (tt.includes("DON TEST") || tt.includes("CHUA LEN DON")) res = "ignore";
   else if (tt === "HUY" || tt.includes("HUY DON") || tt.includes("DA HUY") || tt.includes("KHACH HUY")) res = "cancelled";
-  else if (tt.includes("GIAO THANH CONG") || tt.includes("GIAO 1 PHAN")) res = "delivered";
+  else if (tt.includes("GIAO THANH CONG") || tt.includes("GIAO 1 PHAN") || tt.includes("GIAO XONG") || (tt.includes("DA GIAO") && !tt.includes("CHUA") && !tt.includes("KHONG") && !tt.includes("LOI") && !tt.includes("HOAN") && !tt.includes("THAT BAI")) || (tt.includes("KY NHAN") && !tt.includes("HOAN") && !tt.includes("TRA"))) res = "delivered";
   else if (tt.includes("KY NHAN CHUYEN HOAN") || tt.includes("HOAN THANH CONG") || tt.includes("DA HOAN")) res = "returned_done";
   else if (tt.includes("CHUYEN HOAN") || tt.includes("HOAN HANG") || tt.includes("TRA HANG")) res = "returning";
   else if (tt.includes("KIEN VAN DE") || tt.includes("GIAO THAT BAI") || tt.includes("KHONG THANH CONG")) res = "problem";
@@ -14314,11 +14314,11 @@ function compute_return_reasons_stats(orders, intelCache) {
     if (!o || !o._isJnt) continue;
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
-    const isRet = state === "returned_done" || state === "returning";
-    const isClosed = isRet || state === "delivered";
-    if (!isClosed) continue;
-
     const intel = intelCache ? intelCache[o._mvd] : null;
+    const isRet = state === "returned_done" || state === "returning";
+    const isDelByTrace = Boolean(!isRet && intel && intel.signMs > 0);
+    const isClosed = isRet || state === "delivered" || isDelByTrace;
+    if (!isClosed) continue;
     const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", (intel && intel.lastProv) || "", 0);
     const provName = loc ? loc.name : "Chưa rõ tỉnh";
     const saleName = String(o.sale || "Chưa rõ").trim();
@@ -14485,6 +14485,7 @@ function render_return_reasons_modal(stats) {
     <div class="jops-table-wrap">
       <div class="jops-table-head rr-grid-cols">
         <span>${escape_html(cfg.title)}</span>
+        <span class="t-center">Số đơn</span>
         <span class="t-center">Tỉ lệ hoàn</span>
         <span>Nguyên nhân chính</span>
       </div>
@@ -14494,6 +14495,7 @@ function render_return_reasons_modal(stats) {
           return `
             <div class="jops-table-row rr-grid-cols">
               <span class="jops-cell-main">${escape_html(r.name)}</span>
+              <span class="t-center"><b>${r.returns}</b><small class="jops-muted">/${r.totalClosed}</small></span>
               <span class="t-center"><span class="jops-rate-pill ${rateCls}">${r.returnRate.toFixed(1)}%</span></span>
               <span class="rr-top-reason">${escape_html(r.topReasonLabel)} <b>(${r.topReasonPct}%)</b></span>
             </div>`;
@@ -17810,7 +17812,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1038";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1039";
   let winSizeMb = "";
   let macSizeMb = "";
 
