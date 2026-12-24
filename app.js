@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1042";
+const APP_FRONTEND_VERSION = "8.6.1043";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14312,6 +14312,7 @@ let return_reasons_custom_range = false;
 let _rrRunSeq = 0;
 let _rrIsScanning = false;
 let _rrActiveTab = "overview";
+let _rrSaleFilter = "all";
 let _rrExpandedReasonKey = "";
 let _rrLastOrders = [];
 let _rrLastStats = null;
@@ -14338,10 +14339,11 @@ function set_return_reasons_progress(show, done, total, label) {
   if (text) text.textContent = label || `Đang phân tích hành trình hoàn (${done}/${total})...`;
 }
 
-function compute_return_reasons_stats(orders, intelCache) {
+function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
   const reasonMap = {};
   const byProv = new Map();
   const byProd = new Map();
+  const activeSale = saleFilter && saleFilter !== "all" ? String(saleFilter).trim() : "";
 
   const touchGroup = (map, key, isReturn, isJnt, resolved, cod) => {
     const k = String(key || "Chưa rõ").trim() || "Chưa rõ";
@@ -14370,6 +14372,7 @@ function compute_return_reasons_stats(orders, intelCache) {
 
   for (const o of Array.isArray(orders) ? orders : []) {
     if (!o) continue;
+    if (activeSale && String(o.sale || "Chưa rõ").trim() !== activeSale) continue;
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
     const intel = o._isJnt && intelCache ? intelCache[o._mvd] : null;
@@ -14463,6 +14466,20 @@ function compute_return_reasons_stats(orders, intelCache) {
     byProv: finalizeGroup(byProv),
     byProd: finalizeGroup(byProd),
   };
+}
+
+function _rr_sync_and_compute(orders, intelCache) {
+  const list = Array.isArray(orders) ? orders : [];
+  const sales = [];
+  for (const o of list) {
+    if (!o) continue;
+    const state = classify_sheet_order_state(o.trang_thai);
+    if (state === "ignore" || state === "cancelled") continue;
+    const s = String(o.sale || "").trim();
+    if (s) sales.push(s);
+  }
+  _rrSaleFilter = sync_order_alerts_filter_dropdown("returnReasonsSaleMenu", "returnReasonsSaleLabel", "data-rr-sale", sales, _rrSaleFilter);
+  return compute_return_reasons_stats(list, intelCache, _rrSaleFilter);
 }
 
 function render_return_reasons_modal(stats) {
@@ -14593,7 +14610,7 @@ async function load_and_render_return_reasons_modal(forceReload = false, opts) {
 
     if (!(opts && opts.skipInitialRender) || !_rrLastOrders || _rrLastOrders.length === 0) {
       _rrLastOrders = get_unique_shipped_orders_in_range(st, en);
-      render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+      render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
     }
 
     if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
@@ -14601,7 +14618,7 @@ async function load_and_render_return_reasons_modal(forceReload = false, opts) {
       await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
       if (runId !== _rrRunSeq) return;
       _rrLastOrders = get_unique_shipped_orders_in_range(st, en);
-      render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+      render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
     }
 
     const nowMs = Date.now();
@@ -14623,7 +14640,7 @@ async function load_and_render_return_reasons_modal(forceReload = false, opts) {
         const t = Date.now();
         if (t - lastDraw >= 350 || done >= total) {
           lastDraw = t;
-          render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+          render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
         }
       });
       if (runId !== _rrRunSeq) return;
@@ -14631,7 +14648,7 @@ async function load_and_render_return_reasons_modal(forceReload = false, opts) {
     }
     set_return_reasons_progress(false, 0, 0, "");
     if (toScan.length > 0 || !(opts && opts.skipInitialRender)) {
-      render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+      render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
     }
   } finally {
     if (runId === _rrRunSeq) {
@@ -14710,7 +14727,7 @@ function init_jnt_ops_modals() {
         const defRr = get_delivery_time_default_range();
         if (!return_reasons_custom_range) { return_reasons_date_start = defRr.start; return_reasons_date_end = defRr.end; }
         _rrLastOrders = get_unique_shipped_orders_in_range(return_reasons_date_start, return_reasons_date_end);
-        render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+        render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
       }
     } catch (e) {}
   }, 2000);
@@ -14793,6 +14810,10 @@ function init_jnt_ops_modals() {
   bindOaDynamicDropdown("orderAlertsMktDropdown", "orderAlertsMktBtn", "orderAlertsMktMenu", "data-oa-mkt", (val) => {
     _oaMktFilter = val;
     if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
+  });
+  bindOaDynamicDropdown("returnReasonsSaleDropdown", "returnReasonsSaleBtn", "returnReasonsSaleMenu", "data-rr-sale", (val) => {
+    _rrSaleFilter = val;
+    render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
   });
 
   document.getElementById("btnReturnReasonsModal")?.addEventListener("click", open_return_reasons_modal);
@@ -17887,7 +17908,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1042";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1043";
   let winSizeMb = "";
   let macSizeMb = "";
 
