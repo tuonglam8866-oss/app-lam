@@ -18013,3 +18013,48 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   background: linear-gradient(135deg, #9A6744 0%, #74492C 100%);
   color: #FFFDF9;
 }
+
+
+/* Smooth 60fps open & scroll for Cảnh báo đơn / Nguyên nhân hoàn (v8.6.1035) */
+.jops-modal-card {
+  will-change: transform, opacity;
+}
+.jops-list-scroll {
+  contain: layout style;
+}
+.oa-item-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 78px;
+}
+.rr-sample-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+}
+.jops-table-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 42px;
+}
+.oa-load-more-btn {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 10px 12px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1.5px solid #D3BBA2;
+  background: linear-gradient(180deg, #FFFDF9 0%, #F4E8D8 100%);
+  color: #4A2D1A;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.oa-load-more-btn:hover {
+  background: linear-gradient(180deg, #FAF1E4 0%, #ECDDCA 100%);
+  border-color: #9A7050;
+}
+[data-theme="dark"] .oa-load-more-btn {
+  border-color: #5C4435;
+  background: linear-gradient(180deg, #32241C 0%, #271C16 100%);
+  color: #F3E9DC;
+}

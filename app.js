@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1034";
+const APP_FRONTEND_VERSION = "8.6.1035";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13659,8 +13659,29 @@ async function prewarm_jnt_trace_intel_background() {
   } catch (e) {}
 }
 
-function get_unique_shipped_orders_in_range(startYmd, endYmd) {
+function _jops_get_all_orders_cached() {
+  const curRows = typeof data_hien_tai !== "undefined" ? data_hien_tai : null;
+  const curLen = Array.isArray(curRows) ? curRows.length : -1;
+  const c = _jops_get_all_orders_cached._cache;
+  if (curRows && c && c.ref === curRows && c.len === curLen) return c.all;
   const all = typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function" ? lay_tat_ca_don_hang_tu_bang_a_den_p(false) : [];
+  if (curRows) _jops_get_all_orders_cached._cache = { ref: curRows, len: curLen, all };
+  return all;
+}
+
+function get_unique_shipped_orders_in_range(startYmd, endYmd) {
+  const curRows = typeof data_hien_tai !== "undefined" ? data_hien_tai : null;
+  const curLen = Array.isArray(curRows) ? curRows.length : -1;
+  const rKey = `${startYmd || ""}|${endYmd || ""}`;
+  if (!get_unique_shipped_orders_in_range._cache) get_unique_shipped_orders_in_range._cache = new Map();
+  const rc = get_unique_shipped_orders_in_range._cache;
+  if (curRows) {
+    const hit = rc.get(rKey);
+    if (hit && hit.ref === curRows && hit.len === curLen) return hit.list;
+  }
+  const all = typeof _jops_get_all_orders_cached === "function"
+    ? _jops_get_all_orders_cached()
+    : (typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function" ? lay_tat_ca_don_hang_tu_bang_a_den_p(false) : []);
   const byMvd = new Map();
   for (const o of all) {
     if (!o) continue;
@@ -13693,18 +13714,30 @@ function get_unique_shipped_orders_in_range(startYmd, endYmd) {
       if (!existing.mkt && o.mkt) existing.mkt = o.mkt;
     }
   }
-  return Array.from(byMvd.values());
+  const list = Array.from(byMvd.values());
+  if (curRows) {
+    if (rc.size > 16) rc.clear();
+    rc.set(rKey, { ref: curRows, len: curLen, list });
+  }
+  return list;
 }
 
 function classify_sheet_order_state(trangThaiRaw) {
-  const tt = bo_dau_tieng_viet(String(trangThaiRaw || "")).toUpperCase().replace(/\s+/g, " ").trim();
-  if (tt.includes("DON TEST") || tt.includes("CHUA LEN DON")) return "ignore";
-  if (tt === "HUY" || tt.includes("HUY DON") || tt.includes("DA HUY") || tt.includes("KHACH HUY")) return "cancelled";
-  if (tt.includes("GIAO THANH CONG") || tt.includes("GIAO 1 PHAN")) return "delivered";
-  if (tt.includes("KY NHAN CHUYEN HOAN") || tt.includes("HOAN THANH CONG") || tt.includes("DA HOAN")) return "returned_done";
-  if (tt.includes("CHUYEN HOAN") || tt.includes("HOAN HANG") || tt.includes("TRA HANG")) return "returning";
-  if (tt.includes("KIEN VAN DE") || tt.includes("GIAO THAT BAI") || tt.includes("KHONG THANH CONG")) return "problem";
-  return "active";
+  const key = String(trangThaiRaw || "");
+  if (!classify_sheet_order_state._cache) classify_sheet_order_state._cache = new Map();
+  const cache = classify_sheet_order_state._cache;
+  if (cache.has(key)) return cache.get(key);
+  const tt = bo_dau_tieng_viet(key).toUpperCase().replace(/\s+/g, " ").trim();
+  let res = "active";
+  if (tt.includes("DON TEST") || tt.includes("CHUA LEN DON")) res = "ignore";
+  else if (tt === "HUY" || tt.includes("HUY DON") || tt.includes("DA HUY") || tt.includes("KHACH HUY")) res = "cancelled";
+  else if (tt.includes("GIAO THANH CONG") || tt.includes("GIAO 1 PHAN")) res = "delivered";
+  else if (tt.includes("KY NHAN CHUYEN HOAN") || tt.includes("HOAN THANH CONG") || tt.includes("DA HOAN")) res = "returned_done";
+  else if (tt.includes("CHUYEN HOAN") || tt.includes("HOAN HANG") || tt.includes("TRA HANG")) res = "returning";
+  else if (tt.includes("KIEN VAN DE") || tt.includes("GIAO THAT BAI") || tt.includes("KHONG THANH CONG")) res = "problem";
+  if (cache.size > 500) cache.clear();
+  cache.set(key, res);
+  return res;
 }
 
 function parse_order_created_ms(o) {
@@ -13765,6 +13798,9 @@ let _oaPickupThresholdHrs = 24;
 let _oaStuckThresholdHrs = 48;
 let _oaLastOrders = [];
 let _oaLastStats = null;
+let _oaRenderLimit = 80;
+let _oaSearchTimer = null;
+let _rrSearchTimer = null;
 
 function get_order_alerts_default_range() {
   const now = new Date();
@@ -13884,6 +13920,7 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
       durationHrs,
       failCount,
       detailNote,
+      _searchHay: bo_dau_tieng_viet(`${o._mvd} ${o.ho_ten || ""} ${o.sdt || ""} ${o.sale || ""} ${o.mkt || ""} ${(o._spList && o._spList.length > 0 ? o._spList.join(", ") : o.dong_sp || "")} ${(intel && (intel.deliveryHub || intel.lastHub)) || ""} ${loc ? loc.name : ""} ${detailNote}`).toLowerCase(),
     });
   }
 
@@ -13906,8 +13943,10 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
   };
 }
 
-function render_order_alerts_modal(stats) {
+function render_order_alerts_modal(stats, opts) {
   _oaLastStats = stats;
+  const keepLimit = Boolean(opts && opts.keepLimit);
+  if (!keepLimit) _oaRenderLimit = 80;
   const kpiWrap = document.getElementById("orderAlertsKpiGrid");
   const listEl = document.getElementById("orderAlertsList");
   const metaEl = document.getElementById("orderAlertsMeta");
@@ -13929,12 +13968,6 @@ function render_order_alerts_modal(stats) {
       </button>`
     )
     .join("");
-  kpiWrap.querySelectorAll("[data-oa-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      _oaActiveFilter = btn.getAttribute("data-oa-filter") || "all";
-      if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
-    });
-  });
 
   if (metaEl) {
     metaEl.textContent = `Đã rà ${stats.scannedJnt}/${stats.totalActiveJnt} đơn J&T đang chạy`;
@@ -13945,8 +13978,7 @@ function render_order_alerts_modal(stats) {
   const filtered = stats.alerts.filter((a) => {
     if (_oaActiveFilter !== "all" && a.alertType !== _oaActiveFilter) return false;
     if (!q) return true;
-    const hay = bo_dau_tieng_viet(`${a.mvd} ${a.hoTen} ${a.sdt} ${a.sale} ${a.mkt} ${a.sp} ${a.hub} ${a.province} ${a.detailNote}`).toLowerCase();
-    return hay.includes(q);
+    return (a._searchHay || bo_dau_tieng_viet(`${a.mvd} ${a.hoTen} ${a.sdt} ${a.sale} ${a.mkt} ${a.sp} ${a.hub} ${a.province} ${a.detailNote}`).toLowerCase()).includes(q);
   });
 
   if (filtered.length === 0) {
@@ -13958,8 +13990,9 @@ function render_order_alerts_modal(stats) {
     return;
   }
 
-  listEl.innerHTML = filtered
-    .slice(0, 250)
+  const visible = filtered.slice(0, _oaRenderLimit);
+  const remain = filtered.length - visible.length;
+  listEl.innerHTML = visible
     .map((a) => {
       const pillCls =
         a.alertType === "fail_risk"
@@ -13990,14 +14023,10 @@ function render_order_alerts_modal(stats) {
           <div class="oa-item-desc">${escape_html(a.detailNote)}</div>
         </div>`;
     })
-    .join("");
-
-  listEl.querySelectorAll("[data-copy-val]").forEach((btn) => {
-    btn.addEventListener("click", () => copy_quick_text_with_feedback(btn, btn.getAttribute("data-copy-val")));
-  });
+    .join("") + (remain > 0 ? `<button type="button" class="oa-load-more-btn" data-oa-more="1">Xem thêm ${remain} cảnh báo</button>` : "");
 }
 
-async function load_and_render_order_alerts_modal(forceReload = false) {
+async function load_and_render_order_alerts_modal(forceReload = false, opts) {
   const modal = document.getElementById("orderAlertsModal");
   if (!modal || modal.classList.contains("hidden")) return;
   const runId = ++_oaRunSeq;
@@ -14013,8 +14042,10 @@ async function load_and_render_order_alerts_modal(forceReload = false) {
     await hydrate_jnt_trace_intel_cache();
     if (runId !== _oaRunSeq) return;
 
-    _oaLastOrders = get_unique_shipped_orders_in_range(st, en);
-    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+    if (!(opts && opts.skipInitialRender) || !_oaLastOrders || _oaLastOrders.length === 0) {
+      _oaLastOrders = get_unique_shipped_orders_in_range(st, en);
+      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+    }
 
     if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
       set_order_alerts_progress(true, 0, 100, "Đang tải danh sách đơn từ Google Sheet...");
@@ -14060,7 +14091,9 @@ async function load_and_render_order_alerts_modal(forceReload = false) {
       save_jnt_trace_intel_cache_debounced(true);
     }
     set_order_alerts_progress(false, 0, 0, "");
-    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+    if (traceTargets.length > 0 || !(opts && opts.skipInitialRender)) {
+      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+    }
   } finally {
     if (runId === _oaRunSeq) {
       _oaIsScanning = false;
@@ -14099,7 +14132,12 @@ async function open_order_alerts_modal() {
   _oaLastOrders = get_unique_shipped_orders_in_range(order_alerts_date_start, order_alerts_date_end);
   render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
   modal.classList.remove("hidden");
-  load_and_render_order_alerts_modal(false);
+  const oaOpenSeq = _oaRunSeq;
+  requestAnimationFrame(() => setTimeout(() => {
+    if (oaOpenSeq === _oaRunSeq && !modal.classList.contains("hidden")) {
+      load_and_render_order_alerts_modal(false, { skipInitialRender: true });
+    }
+  }, 0));
 }
 
 function close_order_alerts_modal() {
@@ -14165,6 +14203,11 @@ function classify_jnt_return_reason(textRaw) {
 }
 
 function resolve_concrete_jnt_return_reason(intel, o) {
+  const _noteTrim = (o && o.ghi_chu) ? String(o.ghi_chu).trim() : "";
+  if (intel && !_noteTrim) {
+    if (!resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm = new WeakMap();
+    if (resolve_concrete_jnt_return_reason._wm.has(intel)) return resolve_concrete_jnt_return_reason._wm.get(intel);
+  }
   const brackets = intel && Array.isArray(intel.bracketReasons) ? intel.bracketReasons.filter(Boolean) : [];
   const failJoined = intel && Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "";
   const lastDesc = (intel && intel.lastDesc) || "";
@@ -14173,7 +14216,9 @@ function resolve_concrete_jnt_return_reason(intel, o) {
   const matchedKey = classify_jnt_return_reason(fullText);
   if (matchedKey && JNT_RETURN_REASON_BY_KEY[matchedKey]) {
     const def = JNT_RETURN_REASON_BY_KEY[matchedKey];
-    return { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: brackets[brackets.length - 1] || failJoined || lastDesc || note || def.label };
+    const _r = { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: brackets[brackets.length - 1] || failJoined || lastDesc || note || def.label };
+    if (intel && !_noteTrim && resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm.set(intel, _r);
+    return _r;
   }
   // Nếu J&T có ghi lý do cụ thể trong 【...】 nhưng chưa nằm trong 8 nhóm chuẩn → tách thành nhóm lý do cụ thể riêng
   const concreteBracket = brackets.find((b) => !/^(chuyen hoan|dang chuyen hoan|ky nhan chuyen hoan|quet kien van de)$/i.test(bo_dau_tieng_viet(b).trim()));
@@ -14185,6 +14230,7 @@ function resolve_concrete_jnt_return_reason(intel, o) {
     const dynKey = "note_" + bo_dau_tieng_viet(note).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
     return { key: dynKey, label: note, owner: "Ghi chú trên Sheet", color: "#8C5A38", rawDesc: note };
   }
+  if (intel && !_noteTrim && resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm.set(intel, null);
   return null;
 }
 
@@ -14403,16 +14449,6 @@ function render_return_reasons_modal(stats) {
           })
           .join("")}
       </div>`;
-    body.querySelectorAll("[data-rr-expand]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const k = btn.getAttribute("data-rr-expand") || "";
-        _rrExpandedReasonKey = _rrExpandedReasonKey === k ? "" : k;
-        if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
-      });
-    });
-    body.querySelectorAll("[data-copy-val]").forEach((btn) => {
-      btn.addEventListener("click", () => copy_quick_text_with_feedback(btn, btn.getAttribute("data-copy-val")));
-    });
     return;
   }
 
@@ -14449,7 +14485,7 @@ function render_return_reasons_modal(stats) {
     </div>`;
 }
 
-async function load_and_render_return_reasons_modal(forceReload = false) {
+async function load_and_render_return_reasons_modal(forceReload = false, opts) {
   const modal = document.getElementById("returnReasonsModal");
   if (!modal || modal.classList.contains("hidden")) return;
   const runId = ++_rrRunSeq;
@@ -14466,8 +14502,10 @@ async function load_and_render_return_reasons_modal(forceReload = false) {
     await hydrate_jnt_trace_intel_cache();
     if (runId !== _rrRunSeq) return;
 
-    _rrLastOrders = get_unique_shipped_orders_in_range(st, en);
-    render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+    if (!(opts && opts.skipInitialRender) || !_rrLastOrders || _rrLastOrders.length === 0) {
+      _rrLastOrders = get_unique_shipped_orders_in_range(st, en);
+      render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+    }
 
     if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
       set_return_reasons_progress(true, 0, 100, "Đang tải đơn hoàn từ Google Sheet...");
@@ -14503,7 +14541,9 @@ async function load_and_render_return_reasons_modal(forceReload = false) {
       save_jnt_trace_intel_cache_debounced(true);
     }
     set_return_reasons_progress(false, 0, 0, "");
-    render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+    if (toScan.length > 0 || !(opts && opts.skipInitialRender)) {
+      render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+    }
   } finally {
     if (runId === _rrRunSeq) {
       _rrIsScanning = false;
@@ -14542,7 +14582,12 @@ async function open_return_reasons_modal() {
   _rrLastOrders = get_unique_shipped_orders_in_range(return_reasons_date_start, return_reasons_date_end);
   render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
   modal.classList.remove("hidden");
-  load_and_render_return_reasons_modal(false);
+  const rrOpenSeq = _rrRunSeq;
+  requestAnimationFrame(() => setTimeout(() => {
+    if (rrOpenSeq === _rrRunSeq && !modal.classList.contains("hidden")) {
+      load_and_render_return_reasons_modal(false, { skipInitialRender: true });
+    }
+  }, 0));
 }
 
 function close_return_reasons_modal() {
@@ -14583,8 +14628,28 @@ function init_jnt_ops_modals() {
     e.stopPropagation();
     toggle_calendar_popup("order_alerts", btnOaDate);
   });
-  document.getElementById("orderAlertsSearch")?.addEventListener("input", () => {
+  document.getElementById("orderAlertsKpiGrid")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-oa-filter]");
+    if (!btn) return;
+    _oaActiveFilter = btn.getAttribute("data-oa-filter") || "all";
     if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
+  });
+  document.getElementById("orderAlertsList")?.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest("[data-copy-val]");
+    if (copyBtn) {
+      copy_quick_text_with_feedback(copyBtn, copyBtn.getAttribute("data-copy-val"));
+      return;
+    }
+    if (e.target.closest("[data-oa-more]")) {
+      _oaRenderLimit += 120;
+      if (_oaLastStats) render_order_alerts_modal(_oaLastStats, { keepLimit: true });
+    }
+  });
+  document.getElementById("orderAlertsSearch")?.addEventListener("input", () => {
+    clearTimeout(_oaSearchTimer);
+    _oaSearchTimer = setTimeout(() => {
+      if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
+    }, 100);
   });
   const bindOaDropdown = (ddId, btnId, menuId, labelId, attrName, onPick) => {
     const btn = document.getElementById(btnId);
@@ -14627,10 +14692,6 @@ function init_jnt_ops_modals() {
     _oaStuckThresholdHrs = hrs;
     render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
   });
-  document.getElementById("orderAlertsStuckHrs")?.addEventListener("change", (e) => {
-    _oaStuckThresholdHrs = Math.max(12, Number(e.target.value) || 48);
-    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
-  });
 
   document.getElementById("btnReturnReasonsModal")?.addEventListener("click", open_return_reasons_modal);
   document.getElementById("btnCloseReturnReasons")?.addEventListener("click", close_return_reasons_modal);
@@ -14645,8 +14706,24 @@ function init_jnt_ops_modals() {
     e.stopPropagation();
     toggle_calendar_popup("return_reasons", btnRrDate);
   });
+  document.getElementById("returnReasonsContent")?.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest("[data-copy-val]");
+    if (copyBtn) {
+      copy_quick_text_with_feedback(copyBtn, copyBtn.getAttribute("data-copy-val"));
+      return;
+    }
+    const expBtn = e.target.closest("[data-rr-expand]");
+    if (expBtn) {
+      const k = expBtn.getAttribute("data-rr-expand") || "";
+      _rrExpandedReasonKey = _rrExpandedReasonKey === k ? "" : k;
+      if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
+    }
+  });
   document.getElementById("returnReasonsSearch")?.addEventListener("input", () => {
-    if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
+    clearTimeout(_rrSearchTimer);
+    _rrSearchTimer = setTimeout(() => {
+      if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
+    }, 100);
   });
   document.querySelectorAll("#returnReasonsTabs [data-rr-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -17708,7 +17785,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1034";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1035";
   let winSizeMb = "";
   let macSizeMb = "";
 
