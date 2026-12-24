@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1045";
+const APP_FRONTEND_VERSION = "8.6.1046";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14258,11 +14258,18 @@ function open_order_alerts_modal() {
 function close_order_alerts_modal() {
   _oaRunSeq += 1;
   _oaIsScanning = false;
+  clearTimeout(_oaSearchTimer);
+  _oaSearchTimer = null;
   document.getElementById("orderAlertsModal")?.classList.add("hidden");
   const card = document.getElementById("orderAlertsModalCard");
   if (card) card.style.transform = "";
   const refBtn = document.getElementById("btnOrderAlertsRefresh");
   if (refBtn) refBtn.disabled = false;
+  const searchInp = document.getElementById("orderAlertsSearch");
+  const hadSearch = Boolean(searchInp && searchInp.value);
+  if (searchInp) searchInp.value = "";
+  document.getElementById("btnClearOaSearch")?.classList.add("hidden");
+  if (hadSearch && _oaLastStats) render_order_alerts_modal(_oaLastStats);
   if (current_cal_target === "order_alerts") {
     const calPopup = document.getElementById("calendarPopup");
     calPopup?.classList.add("hidden");
@@ -17932,7 +17939,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1045";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1046";
   let winSizeMb = "";
   let macSizeMb = "";
 
