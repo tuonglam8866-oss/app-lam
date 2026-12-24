@@ -17967,6 +17967,13 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   gap: 2px;
   z-index: 40;
 }
+.jops-dd-menu-scroll {
+  min-width: 140px;
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #C7AD93 transparent;
+}
 .jops-dd-opt {
   width: 100%;
   padding: 6.5px 10px;
