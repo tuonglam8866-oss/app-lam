@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.1030" />
+  <link rel="stylesheet" href="styles.css?v=8.6.1031" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -497,7 +497,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.1030</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.1031</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1555,24 +1555,34 @@
         <div class="jops-kpi-grid jops-kpi-4" id="orderAlertsKpiGrid"></div>
         <div class="jops-filter-bar">
           <input type="text" id="orderAlertsSearch" class="dt-prov-search jops-search-flex" placeholder="Tìm MVĐ, khách, SĐT, Sale, bưu cục..." autocomplete="off" />
-          <label class="jops-select-wrap">
-            <span>Chậm lấy</span>
-            <select id="orderAlertsPickupHrs" class="jops-select">
-              <option value="12">&gt; 12h</option>
-              <option value="24" selected>&gt; 24h</option>
-              <option value="36">&gt; 36h</option>
-              <option value="48">&gt; 48h</option>
-            </select>
-          </label>
-          <label class="jops-select-wrap">
-            <span>Ngâm kho</span>
-            <select id="orderAlertsStuckHrs" class="jops-select">
-              <option value="24">&gt; 24h</option>
-              <option value="36">&gt; 36h</option>
-              <option value="48" selected>&gt; 48h</option>
-              <option value="72">&gt; 72h</option>
-            </select>
-          </label>
+          <div class="jops-dd-group">
+            <span class="jops-dd-prefix">Chậm lấy</span>
+            <div class="jops-dropdown" id="orderAlertsPickupDropdown">
+              <button type="button" id="orderAlertsPickupBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
+                <span id="orderAlertsPickupLabel">&gt; 1 ngày</span>
+                <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+              </button>
+              <div class="jops-dd-menu hidden" id="orderAlertsPickupMenu" role="listbox">
+                <button type="button" class="jops-dd-opt is-active" data-oa-pickup="24" role="option">&gt; 1 ngày</button>
+                <button type="button" class="jops-dd-opt" data-oa-pickup="48" role="option">&gt; 2 ngày</button>
+                <button type="button" class="jops-dd-opt" data-oa-pickup="72" role="option">&gt; 3 ngày</button>
+              </div>
+            </div>
+          </div>
+          <div class="jops-dd-group">
+            <span class="jops-dd-prefix">Ngâm kho</span>
+            <div class="jops-dropdown" id="orderAlertsStuckDropdown">
+              <button type="button" id="orderAlertsStuckBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
+                <span id="orderAlertsStuckLabel">&gt; 2 ngày</span>
+                <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+              </button>
+              <div class="jops-dd-menu hidden" id="orderAlertsStuckMenu" role="listbox">
+                <button type="button" class="jops-dd-opt" data-oa-stuck="24" role="option">&gt; 1 ngày</button>
+                <button type="button" class="jops-dd-opt is-active" data-oa-stuck="48" role="option">&gt; 2 ngày</button>
+                <button type="button" class="jops-dd-opt" data-oa-stuck="72" role="option">&gt; 3 ngày</button>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="jops-meta-line" id="orderAlertsMeta"></div>
         <div class="jops-list-scroll" id="orderAlertsList"></div>
@@ -1588,7 +1598,7 @@
           <div class="export-cp-title-wrap">
             <h2 class="export-cp-title">NGUYÊN NHÂN HOÀN HÀNG</h2>
           </div>
-          <div class="export-cp-subtitle">Tách lý do hoàn từ hành trình J&amp;T và gom theo Sale, MKT, Tỉnh, Sản phẩm</div>
+          <div class="export-cp-subtitle">Tách lý do hoàn từ hành trình J&amp;T và gom theo Tỉnh, Sản phẩm</div>
         </div>
         <button type="button" class="od-close-btn" id="btnCloseReturnReasons" title="Đóng">✕</button>
       </div>
@@ -1621,13 +1631,11 @@
       <div class="jops-body">
         <div class="jops-tabs-row" id="returnReasonsTabs">
           <button type="button" class="dt-carrier-pill active" data-rr-tab="overview">Tổng quan lý do</button>
-          <button type="button" class="dt-carrier-pill" data-rr-tab="sale">Theo Sale</button>
-          <button type="button" class="dt-carrier-pill" data-rr-tab="mkt">Theo MKT</button>
           <button type="button" class="dt-carrier-pill" data-rr-tab="province">Theo Tỉnh</button>
           <button type="button" class="dt-carrier-pill" data-rr-tab="product">Theo Sản phẩm</button>
         </div>
         <div class="jops-filter-bar">
-          <input type="text" id="returnReasonsSearch" class="dt-prov-search jops-search-flex" placeholder="Lọc theo Sale, MKT, Tỉnh, Sản phẩm..." autocomplete="off" />
+          <input type="text" id="returnReasonsSearch" class="dt-prov-search jops-search-flex" placeholder="Lọc theo Tỉnh, Sản phẩm..." autocomplete="off" />
           <span class="jops-meta-inline" id="returnReasonsMeta"></span>
         </div>
         <div class="jops-list-scroll" id="returnReasonsContent"></div>
@@ -2036,7 +2044,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1030</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1031</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -2249,6 +2257,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.1030" defer></script>
+  <script src="app.js?v=8.6.1031" defer></script>
 </body>
 </html>

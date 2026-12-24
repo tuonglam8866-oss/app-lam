@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1030";
+const APP_FRONTEND_VERSION = "8.6.1031";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13292,7 +13292,7 @@ function init_delivery_time_modal() {
 // J&T OPS ANALYTICS: CẢNH BÁO ĐƠN • NGUYÊN NHÂN HOÀN • HIỆU SUẤT GIAO (v8.6.1029)
 // =========================================================================
 const JNT_TRACE_INTEL_CACHE_IDB_KEY = "jnt_trace_intel_cache_v1";
-const JNT_TRACE_ACTIVE_TTL_MS = 15 * 60 * 1000; // 15 phút cho đơn đang chạy; đơn hoàn tất lưu vĩnh viễn
+const JNT_TRACE_ACTIVE_TTL_MS = 20 * 60 * 1000; // 15 phút cho đơn đang chạy; đơn hoàn tất lưu vĩnh viễn
 let _jtiCacheMap = {};
 let _jtiCacheHydrated = false;
 let _jtiHydratePromise = null;
@@ -13433,61 +13433,78 @@ async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone) 
   );
   if (list.length === 0 || typeof window.call_jnt_open_apps_script !== "function") return;
   const CHUNK = 30;
+  const CONCURRENCY = 4;
+  const chunks = [];
   for (let i = 0; i < list.length; i += CHUNK) {
+    chunks.push(list.slice(i, i + CHUNK));
+  }
+  let doneCount = 0;
+  let failedCount = 0;
+  for (let w = 0; w < chunks.length; w += CONCURRENCY) {
     if (runId !== getRunSeq()) return;
-    const chunk = list.slice(i, i + CHUNK);
-    const res = await window.call_jnt_open_apps_script("jnt_open_trace", { billCodes: chunk }).catch(() => null);
-    if (runId !== getRunSeq()) return;
-    if (!res || !res.ok) break;
-    const items = Array.isArray(res.data) ? res.data : [];
-    const gotSet = new Set();
-    let added = 0;
-    let addedDt = 0;
-    for (const item of items) {
-      const mvd = String((item && (item.billCode || item.mailNo || item.waybillId)) || "").trim().toUpperCase();
-      if (!mvd) continue;
-      gotSet.add(mvd);
-      const intel = extract_jnt_trace_intel(item);
-      if (intel) {
-        _jtiCacheMap[mvd] = intel;
-        added += 1;
-        const startMs = intel.pickMs || intel.orderMs;
-        if (startMs && intel.signMs && intel.signMs > startMs && (!_dtCacheMap[mvd] || !_dtCacheMap[mvd].s)) {
-          _dtCacheMap[mvd] = { c: startMs, s: intel.signMs, cr: intel.orderMs || 0, p: intel.lastProv || "", k: "jnt", v: 1 };
-          addedDt += 1;
+    const wave = chunks.slice(w, w + CONCURRENCY);
+    await Promise.all(
+      wave.map(async (chunk) => {
+        if (runId !== getRunSeq()) return;
+        const res = await window.call_jnt_open_apps_script("jnt_open_trace", { billCodes: chunk }).catch(() => null);
+        if (runId !== getRunSeq()) return;
+        doneCount += chunk.length;
+        if (!res || !res.ok) {
+          failedCount += 1;
+          if (typeof onBatchDone === "function") onBatchDone(Math.min(doneCount, list.length), list.length);
+          return;
         }
-      }
-    }
-    for (const m of chunk) {
-      if (!gotSet.has(m)) {
-        _jtiCacheMap[m] = {
-          fetchedAt: Date.now(),
-          final: false,
-          n: 0,
-          orderMs: 0,
-          pickMs: 0,
-          signMs: 0,
-          returnStartMs: 0,
-          returnSignMs: 0,
-          lastScanMs: 0,
-          lastCode: "",
-          lastName: "",
-          lastDesc: "",
-          lastHub: "",
-          deliveryHub: "",
-          lastProv: "",
-          deliveryAttempts: 0,
-          failCount: 0,
-          firstTrySuccess: false,
-          failDescs: [],
-        };
-        added += 1;
-      }
-    }
-    if (added > 0) save_jnt_trace_intel_cache_debounced();
-    if (addedDt > 0) save_delivery_time_cache_debounced();
-    if (typeof onBatchDone === "function") onBatchDone(Math.min(i + chunk.length, list.length), list.length);
-    if (i + CHUNK < list.length) await new Promise((r) => setTimeout(r, 100));
+        const items = Array.isArray(res.data) ? res.data : [];
+        const gotSet = new Set();
+        let added = 0;
+        let addedDt = 0;
+        for (const item of items) {
+          const mvd = String((item && (item.billCode || item.mailNo || item.waybillId)) || "").trim().toUpperCase();
+          if (!mvd) continue;
+          gotSet.add(mvd);
+          const intel = extract_jnt_trace_intel(item);
+          if (intel) {
+            _jtiCacheMap[mvd] = intel;
+            added += 1;
+            const startMs = intel.pickMs || intel.orderMs;
+            if (startMs && intel.signMs && intel.signMs > startMs && (!_dtCacheMap[mvd] || !_dtCacheMap[mvd].s)) {
+              _dtCacheMap[mvd] = { c: startMs, s: intel.signMs, cr: intel.orderMs || 0, p: intel.lastProv || "", k: "jnt", v: 1 };
+              addedDt += 1;
+            }
+          }
+        }
+        for (const m of chunk) {
+          if (!gotSet.has(m)) {
+            _jtiCacheMap[m] = {
+              fetchedAt: Date.now(),
+              final: false,
+              n: 0,
+              orderMs: 0,
+              pickMs: 0,
+              signMs: 0,
+              returnStartMs: 0,
+              returnSignMs: 0,
+              lastScanMs: 0,
+              lastCode: "",
+              lastName: "",
+              lastDesc: "",
+              lastHub: "",
+              deliveryHub: "",
+              lastProv: "",
+              deliveryAttempts: 0,
+              failCount: 0,
+              firstTrySuccess: false,
+              failDescs: [],
+            };
+            added += 1;
+          }
+        }
+        if (added > 0) save_jnt_trace_intel_cache_debounced();
+        if (addedDt > 0) save_delivery_time_cache_debounced();
+        if (typeof onBatchDone === "function") onBatchDone(Math.min(doneCount, list.length), list.length);
+      })
+    );
+    if (failedCount >= wave.length && wave.length >= 2) break;
   }
 }
 
@@ -13749,8 +13766,8 @@ function render_order_alerts_modal(stats) {
   const cards = [
     { key: "all", label: "Tất cả cảnh báo", count: c.all, cls: "oa-card-all" },
     { key: "fail_risk", label: "Giao lỗi / Sắp hoàn", count: c.fail_risk, cls: "oa-card-danger" },
-    { key: "stuck_hub", label: `Ngâm kho > ${_oaStuckThresholdHrs}h`, count: c.stuck_hub, cls: "oa-card-warn" },
-    { key: "slow_pickup", label: `Chậm lấy > ${_oaPickupThresholdHrs}h`, count: c.slow_pickup, cls: "oa-card-info" },
+    { key: "stuck_hub", label: `Ngâm kho > ${Math.max(1, Math.round(_oaStuckThresholdHrs / 24))} ngày`, count: c.stuck_hub, cls: "oa-card-warn" },
+    { key: "slow_pickup", label: `Chậm lấy > ${Math.max(1, Math.round(_oaPickupThresholdHrs / 24))} ngày`, count: c.slow_pickup, cls: "oa-card-info" },
   ];
   kpiWrap.innerHTML = cards
     .map(
@@ -14218,12 +14235,10 @@ function render_return_reasons_modal(stats) {
   }
 
   const rowsMap = {
-    sale: { title: "Sale", list: stats.bySale },
-    mkt: { title: "MKT", list: stats.byMkt },
     province: { title: "Tỉnh / Thành", list: stats.byProv },
     product: { title: "Sản phẩm", list: stats.byProd },
   };
-  const cfg = rowsMap[_rrActiveTab] || rowsMap.sale;
+  const cfg = rowsMap[_rrActiveTab] || rowsMap.province;
   const rows = cfg.list.filter((r) => !q || bo_dau_tieng_viet(`${r.name} ${r.topReasonLabel}`).toLowerCase().includes(q));
 
   if (rows.length === 0) {
@@ -14387,8 +14402,45 @@ function init_jnt_ops_modals() {
   document.getElementById("orderAlertsSearch")?.addEventListener("input", () => {
     if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
   });
-  document.getElementById("orderAlertsPickupHrs")?.addEventListener("change", (e) => {
-    _oaPickupThresholdHrs = Math.max(6, Number(e.target.value) || 24);
+  const bindOaDropdown = (ddId, btnId, menuId, labelId, attrName, onPick) => {
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    const lbl = document.getElementById(labelId);
+    const close = () => {
+      menu?.classList.add("hidden");
+      btn?.classList.remove("is-open");
+      btn?.setAttribute("aria-expanded", "false");
+    };
+    btn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasOpen = menu && !menu.classList.contains("hidden");
+      document.querySelectorAll(".jops-dd-menu").forEach((m) => m.classList.add("hidden"));
+      document.querySelectorAll(".jops-dd-btn").forEach((b) => { b.classList.remove("is-open"); b.setAttribute("aria-expanded", "false"); });
+      if (!wasOpen) {
+        menu?.classList.remove("hidden");
+        btn.classList.add("is-open");
+        btn.setAttribute("aria-expanded", "true");
+      }
+    });
+    menu?.querySelectorAll(".jops-dd-opt").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const val = Number(opt.getAttribute(attrName)) || 24;
+        if (lbl) lbl.textContent = opt.textContent || "";
+        menu.querySelectorAll(".jops-dd-opt").forEach((o) => o.classList.toggle("is-active", o === opt));
+        close();
+        onPick(val);
+      });
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#" + ddId)) close();
+    });
+  };
+  bindOaDropdown("orderAlertsPickupDropdown", "orderAlertsPickupBtn", "orderAlertsPickupMenu", "orderAlertsPickupLabel", "data-oa-pickup", (hrs) => {
+    _oaPickupThresholdHrs = hrs;
+    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+  });
+  bindOaDropdown("orderAlertsStuckDropdown", "orderAlertsStuckBtn", "orderAlertsStuckMenu", "orderAlertsStuckLabel", "data-oa-stuck", (hrs) => {
+    _oaStuckThresholdHrs = hrs;
     render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
   });
   document.getElementById("orderAlertsStuckHrs")?.addEventListener("change", (e) => {
@@ -17472,7 +17524,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1030";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1031";
   let winSizeMb = "";
   let macSizeMb = "";
 
