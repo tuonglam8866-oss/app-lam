@@ -17548,6 +17548,41 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   line-height: 1.2;
   letter-spacing: 0.4px;
 }
+#orderAlertsModal .export-cp-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.oa-header-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: 1px solid #FCA5A5;
+  white-space: nowrap;
+}
+.oa-header-count-badge.is-zero {
+  background: #F3E8DC;
+  color: #6B442A;
+  border-color: #D8C0A6;
+}
+[data-theme="dark"] .oa-header-count-badge {
+  background: rgba(220, 38, 38, 0.2);
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.42);
+}
+[data-theme="dark"] .oa-header-count-badge.is-zero {
+  background: #3A2B22;
+  color: #E8D7C5;
+  border-color: #5C4435;
+}
 .oa-filter-bar {
   justify-content: space-between;
   gap: 10px;

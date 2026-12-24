@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1043";
+const APP_FRONTEND_VERSION = "8.6.1044";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14059,12 +14059,24 @@ function render_order_alerts_modal(stats, opts) {
   });
 
   if (filtered.length === 0) {
+    const cntBadge = document.getElementById("orderAlertsCountBadge");
+    if (cntBadge) {
+      cntBadge.textContent = "0 đơn";
+      cntBadge.classList.remove("hidden");
+      cntBadge.classList.add("is-zero");
+    }
     listEl.innerHTML = `<div class="jops-empty">${
       stats.totalActiveJnt === 0
         ? "Không có đơn J&T đang chạy nào trong khoảng ngày đã chọn."
         : "Không có đơn nào cần cảnh báo theo bộ lọc hiện tại."
     }</div>`;
     return;
+  }
+
+  const cntBadge = document.getElementById("orderAlertsCountBadge");
+  if (cntBadge) {
+    cntBadge.textContent = `${filtered.length} đơn`;
+    cntBadge.classList.remove("hidden", "is-zero");
   }
 
   const visible = filtered.slice(0, _oaRenderLimit);
@@ -14345,17 +14357,16 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
   const byProd = new Map();
   const activeSale = saleFilter && saleFilter !== "all" ? String(saleFilter).trim() : "";
 
-  const touchGroup = (map, key, isReturn, isJnt, resolved, cod) => {
+  const touchGroup = (map, key, isReturn, resolved, cod) => {
     const k = String(key || "Chưa rõ").trim() || "Chưa rõ";
     let g = map.get(k);
     if (!g) {
-      g = { name: k, totalClosed: 0, returns: 0, vtpReturns: 0, codReturned: 0, reasons: {}, reasonLabels: {} };
+      g = { name: k, totalClosed: 0, returns: 0, codReturned: 0, reasons: {}, reasonLabels: {} };
       map.set(k, g);
     }
     g.totalClosed += 1;
     if (isReturn) {
       g.returns += 1;
-      if (!isJnt) g.vtpReturns += 1;
       g.codReturned += cod || 0;
       if (resolved && resolved.key) {
         g.reasons[resolved.key] = (g.reasons[resolved.key] || 0) + 1;
@@ -14366,16 +14377,15 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
 
   let totalReturned = 0;
   let totalClassified = 0;
-  let totalReturnedJnt = 0;
   let scannedReturnedJnt = 0;
   let totalCodReturned = 0;
 
   for (const o of Array.isArray(orders) ? orders : []) {
-    if (!o) continue;
+    if (!o || !o._isJnt) continue;
     if (activeSale && String(o.sale || "Chưa rõ").trim() !== activeSale) continue;
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
-    const intel = o._isJnt && intelCache ? intelCache[o._mvd] : null;
+    const intel = intelCache ? intelCache[o._mvd] : null;
     const isRet = state === "returned_done" || state === "returning";
     const isDelByTrace = Boolean(!isRet && intel && intel.signMs > 0);
     const isClosed = isRet || state === "delivered" || isDelByTrace;
@@ -14389,45 +14399,33 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
     if (isRet) {
       totalReturned += 1;
       totalCodReturned += o._totalCod || 0;
-      if (o._isJnt) {
-        totalReturnedJnt += 1;
-        if (intel) scannedReturnedJnt += 1;
-      }
+      if (intel) scannedReturnedJnt += 1;
       resolved = resolve_concrete_jnt_return_reason(intel);
       if (resolved) {
         totalClassified += 1;
-      }
-      const bucket =
-        resolved ||
-        (!o._isJnt
-          ? { key: "vtp_no_detail", label: "Đơn VTP (chưa có mô tả chi tiết)", owner: "Viettel Post", color: "#9C7A5B", rawDesc: "Viettel Post chưa trả mô tả lý do hoàn qua API." }
-          : intel
-          ? { key: "jnt_no_detail", label: "Đơn J&T chưa có mô tả lý do", owner: "J&T Express", color: "#A9896B", rawDesc: String(intel.lastDesc || "Hành trình J&T chưa ghi nhận lý do chi tiết.") }
-          : null);
-      if (bucket) {
-        if (!reasonMap[bucket.key]) {
-          reasonMap[bucket.key] = { key: bucket.key, label: bucket.label, owner: bucket.owner, color: bucket.color, count: 0, cod: 0, samples: [] };
+        if (!reasonMap[resolved.key]) {
+          reasonMap[resolved.key] = { key: resolved.key, label: resolved.label, owner: resolved.owner, color: resolved.color, count: 0, cod: 0, samples: [] };
         }
-        reasonMap[bucket.key].count += 1;
-        reasonMap[bucket.key].cod += o._totalCod || 0;
-        reasonMap[bucket.key].samples.push({
+        reasonMap[resolved.key].count += 1;
+        reasonMap[resolved.key].cod += o._totalCod || 0;
+        reasonMap[resolved.key].samples.push({
           mvd: o._mvd,
           hoTen: String(o.ho_ten || "Khách lẻ").trim(),
           sale: saleName,
           prov: provName,
           cod: o._totalCod || 0,
-          rawDesc: bucket.rawDesc,
+          rawDesc: resolved.rawDesc,
         });
       }
     }
 
-    touchGroup(byProv, provName, isRet, o._isJnt, resolved, o._totalCod || 0);
-    touchGroup(byProd, prodName, isRet, o._isJnt, resolved, o._totalCod || 0);
+    touchGroup(byProv, provName, isRet, resolved, o._totalCod || 0);
+    touchGroup(byProd, prodName, isRet, resolved, o._totalCod || 0);
   }
 
   const finalizeGroup = (map) =>
     Array.from(map.values())
-      .filter((g) => g.returns > 0)
+      .filter((g) => g.returns > 0 && Object.keys(g.reasons).length > 0)
       .map((g) => {
         let topKey = "";
         let topCnt = 0;
@@ -14445,21 +14443,20 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
           ...g,
           returnRate: rate,
           topReasonKey: topKey,
-          topReasonLabel: g.reasonLabels[topKey] || (g.vtpReturns > 0 ? "Đơn VTP (chưa có mô tả chi tiết)" : "Chưa có mô tả J&T"),
+          topReasonLabel: g.reasonLabels[topKey] || "",
           topReasonPct: topPct,
         };
       })
       .sort((a, b) => b.returnRate - a.returnRate || b.returns - a.returns);
 
-  const totalReasonCount = Object.values(reasonMap).reduce((sum, r) => sum + r.count, 0);
   const reasons = Object.values(reasonMap)
-    .map((r) => ({ ...r, pct: totalReasonCount > 0 ? (r.count / totalReasonCount) * 100 : 0 }))
+    .map((r) => ({ ...r, pct: totalClassified > 0 ? (r.count / totalClassified) * 100 : 0 }))
     .sort((a, b) => b.count - a.count);
 
   return {
     totalReturned,
     totalClassified,
-    totalReturnedJnt,
+    totalReturnedJnt: totalReturned,
     scannedReturnedJnt,
     totalCodReturned,
     reasons,
@@ -14472,7 +14469,7 @@ function _rr_sync_and_compute(orders, intelCache) {
   const list = Array.isArray(orders) ? orders : [];
   const sales = [];
   for (const o of list) {
-    if (!o) continue;
+    if (!o || !o._isJnt) continue;
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
     const s = String(o.sale || "").trim();
@@ -14489,10 +14486,10 @@ function render_return_reasons_modal(stats) {
   const body = document.getElementById("returnReasonsContent");
   if (!body) return;
 
-  if (stats.totalReturned === 0 || (_rrActiveTab === "overview" && stats.reasons.length === 0)) {
+  if (stats.reasons.length === 0) {
     body.innerHTML = `<div class="jops-empty">${
       stats.totalReturned === 0
-        ? "Không có đơn hoàn nào trong khoảng ngày đã chọn."
+        ? "Không có đơn hoàn J&amp;T nào có lý do hoàn trong khoảng ngày đã chọn."
         : "Đang tải mô tả nguyên nhân hoàn cụ thể từ J&amp;T..."
     }</div>`;
     return;
@@ -17908,7 +17905,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1043";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1044";
   let winSizeMb = "";
   let macSizeMb = "";
 
