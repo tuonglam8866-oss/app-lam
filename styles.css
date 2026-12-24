@@ -17538,14 +17538,24 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Cảnh báo hoàn header cân đối & thanh lọc gọn (v8.6.1042) */
+#orderAlertsModal .export-cp-header {
+  align-items: center;
+  padding: 15px 22px;
+}
+#orderAlertsModal .export-cp-title {
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: 0.4px;
+}
 .oa-filter-bar {
   justify-content: space-between;
   gap: 10px;
 }
 .oa-search-box {
-  flex: 1 1 220px;
-  max-width: 340px;
-  min-width: 150px;
+  flex: 0 1 240px;
+  max-width: 280px;
+  min-width: 180px;
   height: 32px;
 }
 .oa-search-box .od-search-input {

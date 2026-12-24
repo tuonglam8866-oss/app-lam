@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1041";
+const APP_FRONTEND_VERSION = "8.6.1042";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13884,10 +13884,14 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
   let totalActiveJnt = 0;
   let scannedJnt = 0;
   let countStuck = 0;
+  let countRefused = 0;
+  let countNoContact = 0;
   const FINAL_CODES = new Set(["113", "D203", "6", "117", "211", "208", "D208", "212", "213", "105", "D104", "121", "D209", "209", "D300", "300", "END", "FINISHED"]);
   const PICKED_CODES = new Set(["106", "D201", "201", "109", "110", "D207", "112", "D202", "202"]);
   const RETURN_CODES = new Set(["116", "206", "D206", "207"]);
   const DEST_HUB_CODES = new Set(["112", "D202", "202", "118", "120", "D204", "204"]);
+  const REFUSED_RE = /(TU CHOI|KHONG NHAN|KHONG MUON NHAN|DOI Y|KHONG DAT|KHACH HUY|KHACH BAO HUY|HUY DON|BOM HANG|DA MUA CHO KHAC|KHONG CON NHU CAU|REFUS|REJECT)/;
+  const NO_CONTACT_RE = /(KHONG LIEN LAC|KHONG NGHE MAY|KHONG NGHE|KHONG NHAC MAY|KHONG LIEN HE|THUE BAO|TAT MAY|KHOA MAY|KHONG BAT MAY|KHONG GOI DUOC|NO ANSWER|UNREACHABLE|POWER OFF)/;
   const minHrs = Number(destHubHrs) > 0 ? Number(destHubHrs) : ORDER_ALERTS_DEST_HUB_HOURS;
 
   for (const o of Array.isArray(orders) ? orders : []) {
@@ -13922,6 +13926,15 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
     );
     if (!hasPicked) continue;
 
+    const failTextNorm = bo_dau_tieng_viet([
+      Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "",
+      Array.isArray(intel.bracketReasons) ? intel.bracketReasons.join(" | ") : "",
+      intel.lastDesc || "",
+      intel.lastName || "",
+    ].filter(Boolean).join(" | ")).toUpperCase();
+    const isRefused = REFUSED_RE.test(failTextNorm);
+    const isNoContact = NO_CONTACT_RE.test(failTextNorm);
+
     const hubTxt = String(intel.deliveryHub || intel.lastHub || "").trim();
     const lastHubIsTransit = typeof intel.lastHubIsTransit === "boolean" ? intel.lastHubIsTransit : is_jnt_transit_hub_name(intel.lastHub || hubTxt);
     const hasDeliveryEvidence = Boolean(
@@ -13932,11 +13945,12 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
       (intel.destHubArrMs > 0 && !lastHubIsTransit) ||
       hasDeliveryEvidence ||
       (hubTxt && !lastHubIsTransit && (lastCodeUp === "110" || lastCodeUp === "D207" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL")));
-    if (!inDestHub) continue;
 
     const refMs = Number(intel.destHubArrMs || 0) > 0 ? Number(intel.destHubArrMs) : Number(intel.lastScanMs || 0);
     const hubHrs = refMs > 0 ? Math.max(0, (nowMs - refMs) / 3600000) : 0;
-    if (hubHrs < minHrs) continue;
+    const isStuckDest = Boolean(inDestHub && hubHrs >= minHrs);
+
+    if (!isRefused && !isNoContact && !isStuckDest) continue;
 
     const failCount = Number(intel.failCount || 0);
     const latestDesc =
@@ -13945,9 +13959,23 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
       intel.lastName ||
       "Đang nằm tại bưu cục đích chưa giao";
     const detailNote = failCount > 0 ? `Giao lỗi ${failCount} lần • ${latestDesc}` : latestDesc;
-    const badgeText = `Ngâm bưu cục ${fmt_duration_hours_vi(hubHrs)}`;
-    const severity = hubHrs >= 72 || failCount >= 2 ? 2 : 1;
-    countStuck += 1;
+
+    let alertType = "stuck_dest_hub";
+    let severity = 1;
+    let badgeText = `Ngâm bưu cục ${fmt_duration_hours_vi(hubHrs)}`;
+    if (isRefused) {
+      alertType = "refused";
+      severity = 3;
+      badgeText = hubHrs >= minHrs ? `Từ chối nhận • ${fmt_duration_hours_vi(hubHrs)}` : "Từ chối nhận";
+      countRefused += 1;
+    } else if (isNoContact) {
+      alertType = "no_contact";
+      severity = 2;
+      badgeText = hubHrs >= minHrs ? `Không nghe máy • ${fmt_duration_hours_vi(hubHrs)}` : "Không nghe máy";
+      countNoContact += 1;
+    } else {
+      countStuck += 1;
+    }
 
     const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", intel.lastProv || "", 0);
     const spTxt = (o._spList && o._spList.length > 0 ? o._spList.join(", ") : o.dong_sp || "—");
@@ -13962,17 +13990,18 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
       cod: o._totalCod || 0,
       province: loc ? loc.name : "",
       hub: hubTxt,
-      alertType: "stuck_dest_hub",
+      alertType,
       severity,
       badgeText,
       durationHrs: hubHrs,
       failCount,
       detailNote,
-      _searchHay: bo_dau_tieng_viet(`${o._mvd} ${o.ho_ten || ""} ${o.sdt || ""} ${o.sale || ""} ${o.mkt || ""} ${spTxt} ${hubTxt} ${loc ? loc.name : ""} ${detailNote}`).toLowerCase(),
+      _searchHay: bo_dau_tieng_viet(`${o._mvd} ${o.ho_ten || ""} ${o.sdt || ""} ${o.sale || ""} ${o.mkt || ""} ${spTxt} ${hubTxt} ${loc ? loc.name : ""} ${detailNote} ${badgeText}`).toLowerCase(),
     });
   }
 
   alerts.sort((a, b) => {
+    if (b.severity !== a.severity) return b.severity - a.severity;
     if (b.durationHrs !== a.durationHrs) return b.durationHrs - a.durationHrs;
     return b.failCount - a.failCount;
   });
@@ -13983,6 +14012,8 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
     scannedJnt,
     counts: {
       all: alerts.length,
+      refused: countRefused,
+      no_contact: countNoContact,
       stuck_dest_hub: countStuck,
     },
   };
@@ -14031,7 +14062,7 @@ function render_order_alerts_modal(stats, opts) {
     listEl.innerHTML = `<div class="jops-empty">${
       stats.totalActiveJnt === 0
         ? "Không có đơn J&T đang chạy nào trong khoảng ngày đã chọn."
-        : "Không có đơn nào ngâm quá 1 ngày ở bưu cục đích theo bộ lọc hiện tại."
+        : "Không có đơn nào cần cảnh báo theo bộ lọc hiện tại."
     }</div>`;
     return;
   }
@@ -14040,7 +14071,10 @@ function render_order_alerts_modal(stats, opts) {
   const remain = filtered.length - visible.length;
   listEl.innerHTML = visible
     .map((a) => {
-      const pillCls = a.severity >= 2 ? "jops-badge-danger" : "jops-badge-warn";
+      const pillCls =
+        a.alertType === "refused" || a.durationHrs >= 72 || a.failCount >= 2 || (a.alertType === "no_contact" && a.durationHrs >= 24)
+          ? "jops-badge-danger"
+          : "jops-badge-warn";
       return `
         <div class="oa-item-row">
           <div class="oa-item-top">
@@ -14244,35 +14278,31 @@ function classify_jnt_return_reason(textRaw) {
   return "";
 }
 
-function resolve_concrete_jnt_return_reason(intel, o) {
-  const _noteTrim = (o && o.ghi_chu) ? String(o.ghi_chu).trim() : "";
-  if (intel && !_noteTrim) {
-    if (!resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm = new WeakMap();
-    if (resolve_concrete_jnt_return_reason._wm.has(intel)) return resolve_concrete_jnt_return_reason._wm.get(intel);
-  }
-  const brackets = intel && Array.isArray(intel.bracketReasons) ? intel.bracketReasons.filter(Boolean) : [];
-  const failJoined = intel && Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "";
-  const lastDesc = (intel && intel.lastDesc) || "";
-  const note = (o && o.ghi_chu) ? String(o.ghi_chu).trim() : "";
-  const fullText = [brackets.join(" | "), failJoined, lastDesc, note].filter(Boolean).join(" | ");
+function resolve_concrete_jnt_return_reason(intel) {
+  if (!intel) return null;
+  if (!resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm = new WeakMap();
+  if (resolve_concrete_jnt_return_reason._wm.has(intel)) return resolve_concrete_jnt_return_reason._wm.get(intel);
+  // Chỉ lấy nguyên nhân trực tiếp từ ĐVVC (không dùng ghi chú trên Sheet)
+  const brackets = Array.isArray(intel.bracketReasons) ? intel.bracketReasons.filter(Boolean) : [];
+  const failJoined = Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "";
+  const lastDesc = intel.lastDesc || "";
+  const fullText = [brackets.join(" | "), failJoined, lastDesc].filter(Boolean).join(" | ");
   const matchedKey = classify_jnt_return_reason(fullText);
   if (matchedKey && JNT_RETURN_REASON_BY_KEY[matchedKey]) {
     const def = JNT_RETURN_REASON_BY_KEY[matchedKey];
-    const _r = { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: brackets[brackets.length - 1] || failJoined || lastDesc || note || def.label };
-    if (intel && !_noteTrim && resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm.set(intel, _r);
+    const _r = { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: brackets[brackets.length - 1] || failJoined || lastDesc || def.label };
+    resolve_concrete_jnt_return_reason._wm.set(intel, _r);
     return _r;
   }
   // Nếu J&T có ghi lý do cụ thể trong 【...】 nhưng chưa nằm trong 8 nhóm chuẩn → tách thành nhóm lý do cụ thể riêng
   const concreteBracket = brackets.find((b) => !/^(chuyen hoan|dang chuyen hoan|ky nhan chuyen hoan|quet kien van de)$/i.test(bo_dau_tieng_viet(b).trim()));
   if (concreteBracket) {
     const dynKey = "dyn_" + bo_dau_tieng_viet(concreteBracket).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
-    return { key: dynKey, label: concreteBracket, owner: "Mô tả từ J&T", color: "#8C5A38", rawDesc: failJoined || concreteBracket };
+    const _r = { key: dynKey, label: concreteBracket, owner: "Mô tả từ J&T", color: "#8C5A38", rawDesc: failJoined || concreteBracket };
+    resolve_concrete_jnt_return_reason._wm.set(intel, _r);
+    return _r;
   }
-  if (note && note.length >= 3) {
-    const dynKey = "note_" + bo_dau_tieng_viet(note).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
-    return { key: dynKey, label: note, owner: "Ghi chú trên Sheet", color: "#8C5A38", rawDesc: note };
-  }
-  if (intel && !_noteTrim && resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm.set(intel, null);
+  resolve_concrete_jnt_return_reason._wm.set(intel, null);
   return null;
 }
 
@@ -14360,7 +14390,7 @@ function compute_return_reasons_stats(orders, intelCache) {
         totalReturnedJnt += 1;
         if (intel) scannedReturnedJnt += 1;
       }
-      resolved = resolve_concrete_jnt_return_reason(intel, o);
+      resolved = resolve_concrete_jnt_return_reason(intel);
       if (resolved) {
         totalClassified += 1;
       }
@@ -17857,7 +17887,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1041";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1042";
   let winSizeMb = "";
   let macSizeMb = "";
 
