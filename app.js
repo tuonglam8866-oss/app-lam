@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1025";
+const APP_FRONTEND_VERSION = "8.6.1027";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -6137,6 +6137,7 @@ const OD_XL_COL_META = {
 function get_status_pill_cls(statusRaw) {
   const s = bo_dau_tieng_viet(String(statusRaw || "").trim()).toUpperCase();
   if (!s) return "pill-status-default";
+  if (s.includes("THIEU MVD")) return "pill-status-cancel";
   if (s.includes("DA LEN DON") || s.includes("THANH CONG") || s.includes("KHACH MUA VP") || s.includes("KHACH MUA HN")) return "pill-status-ok";
   if (
     s.includes("CHUA LEN DON") ||
@@ -7549,11 +7550,55 @@ function lay_danh_sach_don_trung_mvd(sourceRows) {
   return results;
 }
 
+function lay_danh_sach_don_thieu_mvd_tag_can_xu_ly(sourceRows, refTodayYmd = "") {
+  const rows = Array.isArray(sourceRows) ? sourceRows : (Array.isArray(current_od_raw_list) ? current_od_raw_list : []);
+  if (!rows.length) return [];
+  const baseDate = refTodayYmd ? parse_ymd_date(refTodayYmd) : new Date();
+  const safeBase = baseDate instanceof Date && !Number.isNaN(baseDate.getTime()) ? baseDate : new Date();
+  const yestDate = new Date(safeBase.getFullYear(), safeBase.getMonth(), safeBase.getDate() - 1);
+  const yesterdayYmd = format_ymd_date(yestDate);
+
+  const results = [];
+  for (const row of rows) {
+    if (!row) continue;
+    const mvd = String(row.ma_van_don || row.parent_ma_van_don || "").trim();
+    if (mvd && mvd !== "-" && mvd !== "—") continue;
+    const ymd = (typeof parse_order_ymd === "function" ? parse_order_ymd(row) : "") || "";
+    if (!ymd || ymd < yesterdayYmd) continue;
+    const stNorm = bo_dau_tieng_viet(String(row.trang_thai || "")).toUpperCase().replace(/\s+/g, " ").trim();
+    if (
+      stNorm.includes("CHUA LEN DON") ||
+      stNorm.includes("DON TEST") ||
+      stNorm.includes("CHOT CHUA CO HANG")
+    ) {
+      continue;
+    }
+    const rawTag = String(row.trang_thai || "").trim();
+    const badge = "THIẾU MVĐ";
+    const reason = rawTag ? `Không có mã vận đơn (${rawTag})` : "Không có mã vận đơn";
+    const nextTrangThai = rawTag && !rawTag.includes(badge)
+      ? `${rawTag} • ${badge}`
+      : (rawTag || badge);
+    const nextGhiChu = [row.ghi_chu, reason].filter(Boolean).join(" • ");
+    results.push({
+      ...row,
+      _is_missing_mvd_tag: true,
+      _missing_mvd_badge: badge,
+      _missing_mvd_reason: reason,
+      trang_thai: nextTrangThai,
+      ghi_chu: nextGhiChu,
+    });
+  }
+  return results;
+}
+
 function lay_danh_sach_don_loi_vao_don() {
+  const todayMemoKey = format_ymd_date(new Date());
   const m = _odReconcileMemo.loi;
   const fbCampsRef = typeof cached_fb_camps !== "undefined" ? cached_fb_camps : null;
   if (
     m &&
+    m.day === todayMemoKey &&
     m.raw === current_od_raw_list &&
     m.tong === data_tong_don_upyo &&
     m.pan === data_pancake_orders &&
@@ -7633,8 +7678,28 @@ function lay_danh_sach_don_loi_vao_don() {
     }
   }
 
+  // 7. Tất cả đơn không có MVĐ (trừ CHƯA LÊN ĐƠN, ĐƠN TEST, CHỐT CHƯA CÓ HÀNG; từ hôm qua trở về sau)
+  for (const row of lay_danh_sach_don_thieu_mvd_tag_can_xu_ly()) {
+    const existing = byRowNum.get(row.row_num);
+    if (existing) {
+      const badge = row._missing_mvd_badge || "THIẾU MVĐ";
+      const nextTrangThai = existing.trang_thai && !existing.trang_thai.includes(badge)
+        ? `${existing.trang_thai} • ${badge}`
+        : (existing.trang_thai || badge);
+      const nextGhiChu = [existing.ghi_chu, row._missing_mvd_reason].filter(Boolean).join(" • ");
+      byRowNum.set(row.row_num, {
+        ...existing,
+        _is_missing_mvd_tag: true,
+        trang_thai: nextTrangThai,
+        ghi_chu: nextGhiChu,
+      });
+    } else {
+      byRowNum.set(row.row_num, row);
+    }
+  }
+
   const loiRes = Array.from(byRowNum.values())
-    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || row._is_dup_mvd || row._is_unentered_pancake || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
+    .filter((row) => row._is_wrong_mkt || row._is_wrong_mau_size || row._is_dup_mvd || row._is_missing_mvd_tag || row._is_unentered_pancake || (!dupMktRowNums.has(row.row_num) && !srcIdx.isMultiSourceMkt(row.sdt || row.parent_sdt, row.dia_chi || row.parent_dia_chi)))
     .sort((a, b) => {
       const ya = parse_order_ymd(a) || "";
       const yb = parse_order_ymd(b) || "";
@@ -7642,6 +7707,7 @@ function lay_danh_sach_don_loi_vao_don() {
       return ((b.group_id || b.row_num || 0) - (a.group_id || a.row_num || 0)) || ((a.row_num || 0) - (b.row_num || 0));
     });
   _odReconcileMemo.loi = {
+    day: todayMemoKey,
     raw: current_od_raw_list,
     tong: data_tong_don_upyo,
     pan: data_pancake_orders,
@@ -16213,7 +16279,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1025";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1027";
   let winSizeMb = "";
   let macSizeMb = "";
 
