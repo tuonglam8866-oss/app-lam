@@ -17538,6 +17538,26 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   flex-wrap: wrap;
   gap: 8px;
 }
+.oa-filter-bar {
+  justify-content: space-between;
+  gap: 10px;
+}
+.oa-search-box {
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-width: 150px;
+  height: 32px;
+}
+.oa-search-box .od-search-input {
+  width: 100%;
+  font-size: 12.5px;
+}
+.oa-filter-dropdowns {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
 .jops-search-flex {
   flex: 1 1 200px;
   min-width: 160px;

@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1040";
+const APP_FRONTEND_VERSION = "8.6.1041";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13343,6 +13343,19 @@ function extract_jnt_bracket_reason(text) {
   return "";
 }
 
+function is_jnt_transit_hub_name(hubName) {
+  const norm = bo_dau_tieng_viet(String(hubName || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  if (!norm) return false;
+  return /\b(TRUNG TAM|TTKT|TT\s*KT|TRUNG CHUYEN|KHAI THAC|TRANSIT|SORTING|MEGA\s*HUB|KHO\s*TONG|KHO\s*TRUNG\s*TAM|HUB\s*TONG|CENTER|PHAN\s*LOAI)\b/.test(norm);
+}
+
+function is_same_jnt_hub_name(a, b) {
+  const na = bo_dau_tieng_viet(String(a || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  const nb = bo_dau_tieng_viet(String(b || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  if (!na || !nb) return true;
+  return na === nb || na.includes(nb) || nb.includes(na);
+}
+
 function extract_jnt_trace_intel(item) {
   if (!item || typeof item !== "object") return null;
   const detailsRaw = Array.isArray(item.details) ? item.details : [];
@@ -13365,6 +13378,8 @@ function extract_jnt_trace_intel(item) {
   let returnStartMs = 0;
   let returnSignMs = 0;
   let cancelMs = 0;
+  let destHubArrMs = 0;
+  let lastDestHub = "";
   let deliveryAttempts = 0;
   let failCount = 0;
   let deliveryHub = "";
@@ -13400,10 +13415,21 @@ function extract_jnt_trace_intel(item) {
       if (d.ms && (!pickMs || d.ms < pickMs)) pickMs = d.ms;
     } else if (["109", "110", "D207"].includes(c) || nm.includes("GUI HANG") || nm.includes("KIEN DEN") || nm.includes("DANG VAN CHUYEN") || nm.includes("DEPARTURE") || nm.includes("ARRIVAL") || d.name.includes("运输中")) {
       if (d.ms && (!pickMs || d.ms < pickMs)) pickMs = d.ms;
+      const isArrival = ["110", "D207"].includes(c) || nm.includes("KIEN DEN") || nm.includes("ARRIVAL");
+      if (isArrival && d.ms > 0 && d.hub && !is_jnt_transit_hub_name(d.hub)) {
+        if (!destHubArrMs || !is_same_jnt_hub_name(lastDestHub, d.hub)) {
+          destHubArrMs = d.ms;
+          lastDestHub = d.hub;
+        }
+      }
     } else if (["112", "D202", "202"].includes(c) || nm.includes("DANG GIAO") || nm.includes("ON DELIVERY") || d.name.includes("派件中")) {
       deliveryAttempts += 1;
       if (d.ms && (!pickMs || d.ms < pickMs)) pickMs = d.ms;
       if (d.hub) deliveryHub = d.hub;
+      if (d.ms > 0 && (!destHubArrMs || (d.hub && !is_same_jnt_hub_name(lastDestHub, d.hub)))) {
+        destHubArrMs = d.ms;
+        if (d.hub) lastDestHub = d.hub;
+      }
     } else if (["117", "211", "208", "D208", "212", "213"].includes(c) || nm.includes("KY NHAN CHUYEN HOAN") || nm.includes("HOAN THANH CONG") || nm.includes("RETURNED SIGN") || d.name.includes("退件确认") || d.name.includes("退回签收") || d.name.includes("退件签收")) {
       if (d.ms && d.ms > returnSignMs) returnSignMs = d.ms;
     } else if (["113", "D203", "6"].includes(c) || nm.includes("GIAO THANH CONG") || nm.includes("DELIVERED") || d.name.includes("派件成功") || (nm.includes("KY NHAN") && !nm.includes("CHUYEN HOAN") && !nm.includes("HOAN") && !nm.includes("TRA"))) {
@@ -13420,6 +13446,10 @@ function extract_jnt_trace_intel(item) {
     } else if (["118", "120", "D204", "204"].includes(c) || nm.includes("VAN DE") || nm.includes("PROBLEM") || nm.includes("FAILURE") || nm.includes("KHONG THANH CONG") || d.name.includes("问题件")) {
       failCount += 1;
       if (d.hub) deliveryHub = d.hub;
+      if (d.ms > 0 && (!destHubArrMs || (d.hub && !is_same_jnt_hub_name(lastDestHub, d.hub)))) {
+        destHubArrMs = d.ms;
+        if (d.hub) lastDestHub = d.hub;
+      }
       const txt = [d.problemType, d.desc, d.name].filter(Boolean).join(" — ").trim();
       if (txt && !seenFailDesc.has(txt) && failDescs.length < 4) {
         seenFailDesc.add(txt);
@@ -13451,6 +13481,8 @@ function extract_jnt_trace_intel(item) {
     n: details.length,
     orderMs,
     pickMs,
+    destHubArrMs,
+    lastHubIsTransit: is_jnt_transit_hub_name(lastHub),
     signMs,
     returnStartMs,
     returnSignMs,
@@ -13801,16 +13833,14 @@ function copy_quick_text_with_feedback(btn, text) {
 }
 
 // -------------------------------------------------------------------------
-// 1. CẢNH BÁO ĐƠN (Giao chậm / Ngâm kho / Sắp hoàn)
+// 1. CẢNH BÁO HOÀN (Ngâm bưu cục đích > 1 ngày chưa giao)
 // -------------------------------------------------------------------------
+const ORDER_ALERTS_DEST_HUB_HOURS = 24;
 let order_alerts_date_start = "";
 let order_alerts_date_end = "";
 let order_alerts_custom_range = false;
 let _oaRunSeq = 0;
 let _oaIsScanning = false;
-let _oaActiveFilter = "all";
-let _oaPickupThresholdHrs = 24;
-let _oaStuckThresholdHrs = 48;
 let _oaSaleFilter = "all";
 let _oaMktFilter = "all";
 let _oaLastOrders = [];
@@ -13849,17 +13879,16 @@ function set_order_alerts_progress(show, done, total, label) {
   if (text) text.textContent = label || `Đang quét hành trình J&T (${done}/${total})...`;
 }
 
-function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pickupHrs = 24, stuckHrs = 48) {
+function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), destHubHrs = ORDER_ALERTS_DEST_HUB_HOURS) {
   const alerts = [];
   let totalActiveJnt = 0;
   let scannedJnt = 0;
-  let countFail = 0;
   let countStuck = 0;
-  let countSlowPickup = 0;
   const FINAL_CODES = new Set(["113", "D203", "6", "117", "211", "208", "D208", "212", "213", "105", "D104", "121", "D209", "209", "D300", "300", "END", "FINISHED"]);
   const PICKED_CODES = new Set(["106", "D201", "201", "109", "110", "D207", "112", "D202", "202"]);
   const RETURN_CODES = new Set(["116", "206", "D206", "207"]);
-  const PROBLEM_CODES = new Set(["118", "120", "D204", "204"]);
+  const DEST_HUB_CODES = new Set(["112", "D202", "202", "118", "120", "D204", "204"]);
+  const minHrs = Number(destHubHrs) > 0 ? Number(destHubHrs) : ORDER_ALERTS_DEST_HUB_HOURS;
 
   for (const o of Array.isArray(orders) ? orders : []) {
     if (!o || !o._isJnt) continue;
@@ -13880,66 +13909,48 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
     if (isCacheFinal) continue;
 
     totalActiveJnt += 1;
-    if (intel) scannedJnt += 1;
+    if (!intel) continue;
+    scannedJnt += 1;
 
-    const createdMs = (intel && intel.orderMs) || parse_order_created_ms(o);
-    const hasPicked = Boolean(
-      intel && (intel.pickMs > 0 || intel.deliveryAttempts > 0 || PICKED_CODES.has(lastCodeUp) || lastNameNorm.includes("VAN CHUYEN") || lastNameNorm.includes("DANG GIAO") || lastNameNorm.includes("DA LAY") || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("GUI HANG"))
-    );
-    const failCount = intel ? Number(intel.failCount || 0) : 0;
-    const lastScanMs = intel ? Number(intel.lastScanMs || 0) : 0;
-    const idleHrs = lastScanMs > 0 ? Math.max(0, (nowMs - lastScanMs) / 3600000) : 0;
-    const waitHrs = createdMs > 0 ? Math.max(0, (nowMs - createdMs) / 3600000) : 0;
-    const lastIsReturning = state === "returning" || RETURN_CODES.has(lastCodeUp) || Boolean(intel && intel.returnStartMs > 0) || lastNameNorm.includes("CHUYEN HOAN");
+    const lastIsReturning = state === "returning" || RETURN_CODES.has(lastCodeUp) || Boolean(intel.returnStartMs > 0) || lastNameNorm.includes("CHUYEN HOAN");
     if (lastIsReturning) continue;
-    const lastIsProblem = PROBLEM_CODES.has(lastCodeUp) || lastNameNorm.includes("VAN DE") || lastNameNorm.includes("THAT BAI") || lastNameNorm.includes("KHONG THANH CONG");
-    const isProblemNow = !lastIsReturning && (lastIsProblem || state === "problem");
 
-    let alertType = "";
-    let severity = 0;
-    let badgeText = "";
-    let durationHrs = 0;
-    let detailNote = "";
+    const hasPicked = Boolean(
+      intel.pickMs > 0 || intel.deliveryAttempts > 0 || intel.failCount > 0 || intel.destHubArrMs > 0 ||
+      PICKED_CODES.has(lastCodeUp) || DEST_HUB_CODES.has(lastCodeUp) ||
+      lastNameNorm.includes("VAN CHUYEN") || lastNameNorm.includes("DANG GIAO") || lastNameNorm.includes("DA LAY") || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("GUI HANG")
+    );
+    if (!hasPicked) continue;
 
-    // 1. Chậm lấy hàng: chưa có bất kỳ mốc lấy hàng / luân chuyển nào quá ngưỡng pickupHrs
-    if (!hasPicked && !lastIsReturning && waitHrs >= pickupHrs) {
-      alertType = "slow_pickup";
-      severity = 1;
-      durationHrs = waitHrs;
-      badgeText = `Chậm lấy ${fmt_duration_hours_vi(waitHrs)}`;
-      detailNote = (intel && intel.n > 0 ? (intel.lastDesc || intel.lastName) : "Shipper J&T chưa quét lấy hàng");
-      countSlowPickup += 1;
-    } else if (hasPicked && !lastIsReturning && !lastIsProblem && idleHrs >= stuckHrs) {
-      // 2. Ngâm kho / đứng hành trình: đã lấy hàng, không phải đang hoàn/lỗi mới, nhưng đứng im quá ngưỡng stuckHrs
-      alertType = "stuck_hub";
-      severity = 2;
-      durationHrs = idleHrs;
-      badgeText = `Ngâm kho ${fmt_duration_hours_vi(idleHrs)}`;
-      detailNote = (intel && (intel.lastDesc || intel.lastName)) || "Chưa có cập nhật hành trình mới";
-      countStuck += 1;
-    } else if (isProblemNow) {
-      // 3. Giao lỗi / Kiện vấn đề (chưa chuyển hoàn, vẫn cứu được)
-      alertType = "fail_risk";
-      severity = 3;
-      if (failCount >= 2) {
-        badgeText = `Giao lỗi lần ${failCount} (nguy cơ hoàn)`;
-      } else if (failCount === 1) {
-        badgeText = "Giao lỗi lần 1";
-      } else {
-        badgeText = "Kiện vấn đề";
-      }
-      durationHrs = idleHrs;
-      detailNote =
-        (intel && ((intel.failDescs && intel.failDescs[intel.failDescs.length - 1]) || intel.lastDesc || intel.lastName)) ||
-        o.trang_thai ||
-        "Cần sale gọi xác nhận lại với khách";
-      countFail += 1;
-    }
+    const hubTxt = String(intel.deliveryHub || intel.lastHub || "").trim();
+    const lastHubIsTransit = typeof intel.lastHubIsTransit === "boolean" ? intel.lastHubIsTransit : is_jnt_transit_hub_name(intel.lastHub || hubTxt);
+    const hasDeliveryEvidence = Boolean(
+      intel.deliveryAttempts > 0 || intel.failCount > 0 || DEST_HUB_CODES.has(lastCodeUp) || state === "problem" ||
+      lastNameNorm.includes("DANG GIAO") || lastNameNorm.includes("VAN DE") || lastNameNorm.includes("THAT BAI") || lastNameNorm.includes("KHONG THANH CONG")
+    );
+    const inDestHub =
+      (intel.destHubArrMs > 0 && !lastHubIsTransit) ||
+      hasDeliveryEvidence ||
+      (hubTxt && !lastHubIsTransit && (lastCodeUp === "110" || lastCodeUp === "D207" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL")));
+    if (!inDestHub) continue;
 
-    if (!alertType) continue;
-    const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", (intel && intel.lastProv) || "", 0);
+    const refMs = Number(intel.destHubArrMs || 0) > 0 ? Number(intel.destHubArrMs) : Number(intel.lastScanMs || 0);
+    const hubHrs = refMs > 0 ? Math.max(0, (nowMs - refMs) / 3600000) : 0;
+    if (hubHrs < minHrs) continue;
+
+    const failCount = Number(intel.failCount || 0);
+    const latestDesc =
+      (intel.failDescs && intel.failDescs[intel.failDescs.length - 1]) ||
+      intel.lastDesc ||
+      intel.lastName ||
+      "Đang nằm tại bưu cục đích chưa giao";
+    const detailNote = failCount > 0 ? `Giao lỗi ${failCount} lần • ${latestDesc}` : latestDesc;
+    const badgeText = `Ngâm bưu cục ${fmt_duration_hours_vi(hubHrs)}`;
+    const severity = hubHrs >= 72 || failCount >= 2 ? 2 : 1;
+    countStuck += 1;
+
+    const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", intel.lastProv || "", 0);
     const spTxt = (o._spList && o._spList.length > 0 ? o._spList.join(", ") : o.dong_sp || "—");
-    const hubTxt = (intel && (intel.deliveryHub || intel.lastHub)) || "";
     alerts.push({
       mvd: o._mvd,
       ymd: o._ymd,
@@ -13951,10 +13962,10 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
       cod: o._totalCod || 0,
       province: loc ? loc.name : "",
       hub: hubTxt,
-      alertType,
+      alertType: "stuck_dest_hub",
       severity,
       badgeText,
-      durationHrs,
+      durationHrs: hubHrs,
       failCount,
       detailNote,
       _searchHay: bo_dau_tieng_viet(`${o._mvd} ${o.ho_ten || ""} ${o.sdt || ""} ${o.sale || ""} ${o.mkt || ""} ${spTxt} ${hubTxt} ${loc ? loc.name : ""} ${detailNote}`).toLowerCase(),
@@ -13962,9 +13973,8 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
   }
 
   alerts.sort((a, b) => {
-    if (b.severity !== a.severity) return b.severity - a.severity;
-    if (b.failCount !== a.failCount) return b.failCount - a.failCount;
-    return b.durationHrs - a.durationHrs;
+    if (b.durationHrs !== a.durationHrs) return b.durationHrs - a.durationHrs;
+    return b.failCount - a.failCount;
   });
 
   return {
@@ -13973,9 +13983,7 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pick
     scannedJnt,
     counts: {
       all: alerts.length,
-      fail_risk: countFail,
-      stuck_hub: countStuck,
-      slow_pickup: countSlowPickup,
+      stuck_dest_hub: countStuck,
     },
   };
 }
@@ -14000,8 +14008,7 @@ function sync_order_alerts_filter_dropdown(menuId, labelId, attrName, values, ac
 function render_order_alerts_modal(stats, opts) {
   _oaLastStats = stats;
   const _oaCurLen = Array.isArray(typeof data_hien_tai !== "undefined" ? data_hien_tai : null) ? data_hien_tai.length : 0;
-  _oaLastRenderKey = `${order_alerts_date_start}|${order_alerts_date_end}|${_oaCurLen}|${_oaPickupThresholdHrs}|${_oaStuckThresholdHrs}`;
-  _oaActiveFilter = "all";
+  _oaLastRenderKey = `${order_alerts_date_start}|${order_alerts_date_end}|${_oaCurLen}|${ORDER_ALERTS_DEST_HUB_HOURS}`;
   const keepLimit = Boolean(opts && opts.keepLimit);
   if (!keepLimit) _oaRenderLimit = 80;
   const listEl = document.getElementById("orderAlertsList");
@@ -14010,9 +14017,10 @@ function render_order_alerts_modal(stats, opts) {
   _oaSaleFilter = sync_order_alerts_filter_dropdown("orderAlertsSaleMenu", "orderAlertsSaleLabel", "data-oa-sale", stats.alerts.map((a) => a.sale), _oaSaleFilter);
   _oaMktFilter = sync_order_alerts_filter_dropdown("orderAlertsMktMenu", "orderAlertsMktLabel", "data-oa-mkt", stats.alerts.map((a) => a.mkt), _oaMktFilter);
   const qRaw = String(document.getElementById("orderAlertsSearch")?.value || "").trim();
+  const clearBtn = document.getElementById("btnClearOaSearch");
+  if (clearBtn) clearBtn.classList.toggle("hidden", !qRaw);
   const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
   const filtered = stats.alerts.filter((a) => {
-    if (_oaActiveFilter !== "all" && a.alertType !== _oaActiveFilter) return false;
     if (_oaSaleFilter !== "all" && a.sale !== _oaSaleFilter) return false;
     if (_oaMktFilter !== "all" && a.mkt !== _oaMktFilter) return false;
     if (!q) return true;
@@ -14023,7 +14031,7 @@ function render_order_alerts_modal(stats, opts) {
     listEl.innerHTML = `<div class="jops-empty">${
       stats.totalActiveJnt === 0
         ? "Không có đơn J&T đang chạy nào trong khoảng ngày đã chọn."
-        : "Không có đơn nào vượt ngưỡng cảnh báo theo bộ lọc hiện tại."
+        : "Không có đơn nào ngâm quá 1 ngày ở bưu cục đích theo bộ lọc hiện tại."
     }</div>`;
     return;
   }
@@ -14032,12 +14040,7 @@ function render_order_alerts_modal(stats, opts) {
   const remain = filtered.length - visible.length;
   listEl.innerHTML = visible
     .map((a) => {
-      const pillCls =
-        a.alertType === "fail_risk"
-          ? "jops-badge-danger"
-          : a.alertType === "stuck_hub"
-          ? "jops-badge-warn"
-          : "jops-badge-info";
+      const pillCls = a.severity >= 2 ? "jops-badge-danger" : "jops-badge-warn";
       return `
         <div class="oa-item-row">
           <div class="oa-item-top">
@@ -14082,7 +14085,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
 
     if (!(opts && opts.skipInitialRender) || !_oaLastOrders || _oaLastOrders.length === 0) {
       _oaLastOrders = get_unique_shipped_orders_in_range(st, en);
-      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), ORDER_ALERTS_DEST_HUB_HOURS));
     }
 
     if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
@@ -14090,7 +14093,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
       await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
       if (runId !== _oaRunSeq) return;
       _oaLastOrders = get_unique_shipped_orders_in_range(st, en);
-      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), ORDER_ALERTS_DEST_HUB_HOURS));
     }
 
     const nowMs = Date.now();
@@ -14100,7 +14103,8 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
       const state = classify_sheet_order_state(o.trang_thai);
       if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done" || state === "returning") continue;
       const hit = _jtiCacheMap[o._mvd];
-      if (!forceReload && hit && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
+      const missingDestField = Boolean(hit && !hit.final && hit.n > 0 && hit.destHubArrMs === undefined);
+      if (!forceReload && hit && !missingDestField && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
       toScan.push(o._mvd);
     }
 
@@ -14111,7 +14115,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
       if (runId !== _oaRunSeq) return;
       if (pre && pre.skipTrace.size > 0) {
         traceTargets = traceTargets.filter((m) => !pre.skipTrace.has(m));
-        render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+        render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), ORDER_ALERTS_DEST_HUB_HOURS));
       }
     }
     if (traceTargets.length > 0) {
@@ -14122,7 +14126,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
         const t = Date.now();
         if (t - lastDraw >= 400 || done >= total) {
           lastDraw = t;
-          render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+          render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), ORDER_ALERTS_DEST_HUB_HOURS));
         }
       });
       if (runId !== _oaRunSeq) return;
@@ -14130,7 +14134,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
     }
     set_order_alerts_progress(false, 0, 0, "");
     if (traceTargets.length > 0 || !(opts && opts.skipInitialRender)) {
-      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), ORDER_ALERTS_DEST_HUB_HOURS));
     }
   } finally {
     if (runId === _oaRunSeq) {
@@ -14170,7 +14174,7 @@ function open_order_alerts_modal() {
   modal.classList.remove("hidden");
   const oaOpenSeq = _oaRunSeq;
   const curLen = Array.isArray(typeof data_hien_tai !== "undefined" ? data_hien_tai : null) ? data_hien_tai.length : 0;
-  const wantKey = `${order_alerts_date_start}|${order_alerts_date_end}|${curLen}|${_oaPickupThresholdHrs}|${_oaStuckThresholdHrs}`;
+  const wantKey = `${order_alerts_date_start}|${order_alerts_date_end}|${curLen}|${ORDER_ALERTS_DEST_HUB_HOURS}`;
   const alreadyWarm = Boolean(_jtiCacheHydrated && _oaLastStats && _oaLastRenderKey === wantKey);
   requestAnimationFrame(() => setTimeout(() => {
     if (oaOpenSeq !== _oaRunSeq || modal.classList.contains("hidden")) return;
@@ -14672,7 +14676,7 @@ function init_jnt_ops_modals() {
         const defOa = get_order_alerts_default_range();
         if (!order_alerts_custom_range) { order_alerts_date_start = defOa.start; order_alerts_date_end = defOa.end; }
         _oaLastOrders = get_unique_shipped_orders_in_range(order_alerts_date_start, order_alerts_date_end);
-        render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+        render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), ORDER_ALERTS_DEST_HUB_HOURS));
         const defRr = get_delivery_time_default_range();
         if (!return_reasons_custom_range) { return_reasons_date_start = defRr.start; return_reasons_date_end = defRr.end; }
         _rrLastOrders = get_unique_shipped_orders_in_range(return_reasons_date_start, return_reasons_date_end);
@@ -14709,51 +14713,18 @@ function init_jnt_ops_modals() {
     }
   });
   document.getElementById("orderAlertsSearch")?.addEventListener("input", () => {
+    const val = String(document.getElementById("orderAlertsSearch")?.value || "").trim();
+    document.getElementById("btnClearOaSearch")?.classList.toggle("hidden", !val);
     clearTimeout(_oaSearchTimer);
     _oaSearchTimer = setTimeout(() => {
       if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
     }, 100);
   });
-  const bindOaDropdown = (ddId, btnId, menuId, labelId, attrName, onPick) => {
-    const btn = document.getElementById(btnId);
-    const menu = document.getElementById(menuId);
-    const lbl = document.getElementById(labelId);
-    const close = () => {
-      menu?.classList.add("hidden");
-      btn?.classList.remove("is-open");
-      btn?.setAttribute("aria-expanded", "false");
-    };
-    btn?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const wasOpen = menu && !menu.classList.contains("hidden");
-      document.querySelectorAll(".jops-dd-menu").forEach((m) => m.classList.add("hidden"));
-      document.querySelectorAll(".jops-dd-btn").forEach((b) => { b.classList.remove("is-open"); b.setAttribute("aria-expanded", "false"); });
-      if (!wasOpen) {
-        menu?.classList.remove("hidden");
-        btn.classList.add("is-open");
-        btn.setAttribute("aria-expanded", "true");
-      }
-    });
-    menu?.querySelectorAll(".jops-dd-opt").forEach((opt) => {
-      opt.addEventListener("click", () => {
-        const val = Number(opt.getAttribute(attrName)) || 24;
-        if (lbl) lbl.textContent = opt.textContent || "";
-        menu.querySelectorAll(".jops-dd-opt").forEach((o) => o.classList.toggle("is-active", o === opt));
-        close();
-        onPick(val);
-      });
-    });
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#" + ddId)) close();
-    });
-  };
-  bindOaDropdown("orderAlertsPickupDropdown", "orderAlertsPickupBtn", "orderAlertsPickupMenu", "orderAlertsPickupLabel", "data-oa-pickup", (hrs) => {
-    _oaPickupThresholdHrs = hrs;
-    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
-  });
-  bindOaDropdown("orderAlertsStuckDropdown", "orderAlertsStuckBtn", "orderAlertsStuckMenu", "orderAlertsStuckLabel", "data-oa-stuck", (hrs) => {
-    _oaStuckThresholdHrs = hrs;
-    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+  document.getElementById("btnClearOaSearch")?.addEventListener("click", () => {
+    const inp = document.getElementById("orderAlertsSearch");
+    if (inp) { inp.value = ""; inp.focus(); }
+    document.getElementById("btnClearOaSearch")?.classList.add("hidden");
+    if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
   });
   const bindOaDynamicDropdown = (ddId, btnId, menuId, attrName, onPick) => {
     const btn = document.getElementById(btnId);
@@ -17886,7 +17857,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1040";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1041";
   let winSizeMb = "";
   let macSizeMb = "";
 

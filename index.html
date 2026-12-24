@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.1040" />
+  <link rel="stylesheet" href="styles.css?v=8.6.1041" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -497,7 +497,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.1040</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.1041</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1513,7 +1513,7 @@
     </div>
   </div>
 
-  <!-- MODAL 1: CẢNH BÁO HOÀN (GIAO CHẬM / NGÂM KHO / SẮP HOÀN) -->
+  <!-- MODAL 1: CẢNH BÁO HOÀN (NGÂM BƯU CỤC ĐÍCH > 1 NGÀY) -->
   <div id="orderAlertsModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Cảnh báo hoàn">
     <div class="export-cp-card jops-modal-card" id="orderAlertsModalCard">
       <div class="export-cp-header">
@@ -1521,7 +1521,6 @@
           <div class="export-cp-title-wrap">
             <h2 class="export-cp-title">CẢNH BÁO HOÀN</h2>
           </div>
-          <div class="export-cp-subtitle">Đơn J&amp;T chậm lấy hàng, ngâm kho hoặc giao lỗi cần xử lý trước khi chuyển hoàn</div>
         </div>
         <button type="button" class="od-close-btn" id="btnCloseOrderAlerts" title="Đóng">✕</button>
       </div>
@@ -1552,53 +1551,36 @@
         <div class="dt-progress-text" id="orderAlertsProgressText">Đang quét hành trình J&amp;T...</div>
       </div>
       <div class="jops-body">
-        <div class="jops-filter-bar">
-          <input type="text" id="orderAlertsSearch" class="dt-prov-search jops-search-flex" placeholder="Tìm MVĐ, khách, SĐT, Sale, MKT, bưu cục..." autocomplete="off" />
-          <div class="jops-dd-group">
-            <span class="jops-dd-prefix">Sale</span>
-            <div class="jops-dropdown" id="orderAlertsSaleDropdown">
-              <button type="button" id="orderAlertsSaleBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
-                <span id="orderAlertsSaleLabel">Tất cả</span>
-                <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
-              </button>
-              <div class="jops-dd-menu jops-dd-menu-scroll hidden" id="orderAlertsSaleMenu" role="listbox"></div>
-            </div>
+        <div class="jops-filter-bar oa-filter-bar">
+          <div class="od-search-box oa-search-box">
+            <span class="od-search-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M10.75 10.75L14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <input type="text" id="orderAlertsSearch" class="od-search-input" placeholder="Tìm kiếm" aria-label="Tìm kiếm cảnh báo hoàn" autocomplete="off" />
+            <button type="button" id="btnClearOaSearch" class="od-search-clear hidden" title="Xóa tìm kiếm">✕</button>
           </div>
-          <div class="jops-dd-group">
-            <span class="jops-dd-prefix">MKT</span>
-            <div class="jops-dropdown" id="orderAlertsMktDropdown">
-              <button type="button" id="orderAlertsMktBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
-                <span id="orderAlertsMktLabel">Tất cả</span>
-                <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
-              </button>
-              <div class="jops-dd-menu jops-dd-menu-scroll hidden" id="orderAlertsMktMenu" role="listbox"></div>
-            </div>
-          </div>
-          <div class="jops-dd-group">
-            <span class="jops-dd-prefix">Chậm lấy</span>
-            <div class="jops-dropdown" id="orderAlertsPickupDropdown">
-              <button type="button" id="orderAlertsPickupBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
-                <span id="orderAlertsPickupLabel">&gt; 1 ngày</span>
-                <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
-              </button>
-              <div class="jops-dd-menu hidden" id="orderAlertsPickupMenu" role="listbox">
-                <button type="button" class="jops-dd-opt is-active" data-oa-pickup="24" role="option">&gt; 1 ngày</button>
-                <button type="button" class="jops-dd-opt" data-oa-pickup="48" role="option">&gt; 2 ngày</button>
-                <button type="button" class="jops-dd-opt" data-oa-pickup="72" role="option">&gt; 3 ngày</button>
+          <div class="oa-filter-dropdowns">
+            <div class="jops-dd-group">
+              <span class="jops-dd-prefix">Sale</span>
+              <div class="jops-dropdown" id="orderAlertsSaleDropdown">
+                <button type="button" id="orderAlertsSaleBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
+                  <span id="orderAlertsSaleLabel">Tất cả</span>
+                  <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+                </button>
+                <div class="jops-dd-menu jops-dd-menu-scroll hidden" id="orderAlertsSaleMenu" role="listbox"></div>
               </div>
             </div>
-          </div>
-          <div class="jops-dd-group">
-            <span class="jops-dd-prefix">Ngâm kho</span>
-            <div class="jops-dropdown" id="orderAlertsStuckDropdown">
-              <button type="button" id="orderAlertsStuckBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
-                <span id="orderAlertsStuckLabel">&gt; 2 ngày</span>
-                <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
-              </button>
-              <div class="jops-dd-menu hidden" id="orderAlertsStuckMenu" role="listbox">
-                <button type="button" class="jops-dd-opt" data-oa-stuck="24" role="option">&gt; 1 ngày</button>
-                <button type="button" class="jops-dd-opt is-active" data-oa-stuck="48" role="option">&gt; 2 ngày</button>
-                <button type="button" class="jops-dd-opt" data-oa-stuck="72" role="option">&gt; 3 ngày</button>
+            <div class="jops-dd-group">
+              <span class="jops-dd-prefix">MKT</span>
+              <div class="jops-dropdown" id="orderAlertsMktDropdown">
+                <button type="button" id="orderAlertsMktBtn" class="jops-dd-btn" aria-haspopup="listbox" aria-expanded="false">
+                  <span id="orderAlertsMktLabel">Tất cả</span>
+                  <svg class="dt-sort-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+                </button>
+                <div class="jops-dd-menu jops-dd-menu-scroll hidden" id="orderAlertsMktMenu" role="listbox"></div>
               </div>
             </div>
           </div>
@@ -2060,7 +2042,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1040</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1041</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -2273,6 +2255,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.1040" defer></script>
+  <script src="app.js?v=8.6.1041" defer></script>
 </body>
 </html>
