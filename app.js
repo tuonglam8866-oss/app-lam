@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1028";
+const APP_FRONTEND_VERSION = "8.6.1029";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13287,6 +13287,1577 @@ function init_delivery_time_modal() {
   });
 }
 
+
+// =========================================================================
+// J&T OPS ANALYTICS: CẢNH BÁO ĐƠN • NGUYÊN NHÂN HOÀN • HIỆU SUẤT GIAO (v8.6.1029)
+// =========================================================================
+const JNT_TRACE_INTEL_CACHE_IDB_KEY = "jnt_trace_intel_cache_v1";
+const JNT_TRACE_ACTIVE_TTL_MS = 15 * 60 * 1000; // 15 phút cho đơn đang chạy; đơn hoàn tất lưu vĩnh viễn
+let _jtiCacheMap = {};
+let _jtiCacheHydrated = false;
+let _jtiHydratePromise = null;
+
+async function hydrate_jnt_trace_intel_cache() {
+  if (_jtiCacheHydrated) return _jtiCacheMap;
+  if (_jtiHydratePromise) return _jtiHydratePromise;
+  _jtiHydratePromise = (async () => {
+    try {
+      const saved = await idb_cache_get(JNT_TRACE_INTEL_CACHE_IDB_KEY);
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+        _jtiCacheMap = Object.assign({}, saved, _jtiCacheMap);
+      }
+    } catch (e) {}
+    _jtiCacheHydrated = true;
+    return _jtiCacheMap;
+  })();
+  return _jtiHydratePromise;
+}
+
+function save_jnt_trace_intel_cache_debounced(immediate = false) {
+  if (save_jnt_trace_intel_cache_debounced._t) {
+    clearTimeout(save_jnt_trace_intel_cache_debounced._t);
+    save_jnt_trace_intel_cache_debounced._t = null;
+  }
+  if (immediate) {
+    idb_cache_set(JNT_TRACE_INTEL_CACHE_IDB_KEY, _jtiCacheMap).catch(() => {});
+    return;
+  }
+  save_jnt_trace_intel_cache_debounced._t = setTimeout(() => {
+    save_jnt_trace_intel_cache_debounced._t = null;
+    idb_cache_set(JNT_TRACE_INTEL_CACHE_IDB_KEY, _jtiCacheMap).catch(() => {});
+  }, 1200);
+}
+
+function extract_jnt_trace_intel(item) {
+  if (!item || typeof item !== "object") return null;
+  const detailsRaw = Array.isArray(item.details) ? item.details : [];
+  const details = detailsRaw
+    .filter((d) => d && typeof d === "object")
+    .map((d) => ({
+      ms: parse_jnt_datetime_ms(d.scanTime),
+      code: String(d.scanTypeCode || "").trim(),
+      name: String(d.scanTypeName || "").trim(),
+      desc: String(d.desc || d.remark || d.problemDesc || "").trim(),
+      problemType: String(d.problemType || d.abnormalReason || "").trim(),
+      hub: String(d.scanNetworkName || d.scanNetworkCity || "").trim(),
+      prov: String(d.scanNetworkProvince || "").trim(),
+    }))
+    .sort((a, b) => (a.ms || 0) - (b.ms || 0));
+
+  let orderMs = 0;
+  let pickMs = 0;
+  let signMs = 0;
+  let returnStartMs = 0;
+  let returnSignMs = 0;
+  let cancelMs = 0;
+  let deliveryAttempts = 0;
+  let failCount = 0;
+  let deliveryHub = "";
+  let lastHub = "";
+  let lastProv = "";
+  const failDescs = [];
+  const seenFailDesc = new Set();
+
+  for (const d of details) {
+    const nm = bo_dau_tieng_viet(d.name).toUpperCase();
+    const c = d.code;
+    if (d.hub) lastHub = d.hub;
+    if (d.prov) lastProv = d.prov;
+
+    if (c === "103" || nm.includes("DAT HANG") || nm.includes("ORDER PLACED")) {
+      if (d.ms && (!orderMs || d.ms < orderMs)) orderMs = d.ms;
+    } else if (c === "106" || nm.includes("NHAN HANG") || nm.includes("DA LAY") || nm.includes("PICKED UP")) {
+      if (d.ms && (!pickMs || d.ms < pickMs)) pickMs = d.ms;
+    } else if (c === "112" || nm.includes("DANG GIAO") || nm.includes("ON DELIVERY")) {
+      deliveryAttempts += 1;
+      if (d.hub) deliveryHub = d.hub;
+    } else if (c === "113" || nm.includes("KY NHAN") || nm.includes("GIAO THANH CONG") || nm.includes("DELIVERED")) {
+      if (!nm.includes("CHUYEN HOAN") && !nm.includes("RETURN")) {
+        if (d.ms && d.ms > signMs) signMs = d.ms;
+        if (d.hub) deliveryHub = d.hub;
+      }
+    } else if (c === "117" || nm.includes("KY NHAN CHUYEN HOAN") || nm.includes("HOAN THANH CONG") || nm.includes("RETURNED SIGN")) {
+      if (d.ms && d.ms > returnSignMs) returnSignMs = d.ms;
+    } else if (c === "116" || nm.includes("CHUYEN HOAN") || nm.includes("RETURNING")) {
+      if (d.ms && (!returnStartMs || d.ms < returnStartMs)) returnStartMs = d.ms;
+      if (d.hub && !deliveryHub) deliveryHub = d.hub;
+      const txt = [d.problemType, d.desc, d.name].filter(Boolean).join(" — ").trim();
+      if (txt && !seenFailDesc.has(txt) && failDescs.length < 3) {
+        seenFailDesc.add(txt);
+        failDescs.push(txt);
+      }
+    } else if (c === "118" || c === "120" || c === "104" || nm.includes("VAN DE") || nm.includes("PROBLEM") || nm.includes("FAILURE") || nm.includes("KHONG THANH CONG")) {
+      failCount += 1;
+      if (d.hub) deliveryHub = d.hub;
+      const txt = [d.problemType, d.desc, d.name].filter(Boolean).join(" — ").trim();
+      if (txt && !seenFailDesc.has(txt) && failDescs.length < 3) {
+        seenFailDesc.add(txt);
+        failDescs.push(txt);
+      }
+    } else if (c === "105" || nm.includes("HUY") || nm.includes("CANCEL")) {
+      if (d.ms && d.ms > cancelMs) cancelMs = d.ms;
+    }
+  }
+
+  const latest = details.length > 0 ? details[details.length - 1] : null;
+  const lastCode = latest ? latest.code : "";
+  const isFinal = Boolean(signMs > 0 || returnSignMs > 0 || cancelMs > 0 || lastCode === "121");
+  const firstTrySuccess = Boolean(signMs > 0 && failCount === 0 && deliveryAttempts <= 1);
+
+  return {
+    fetchedAt: Date.now(),
+    final: isFinal,
+    n: details.length,
+    orderMs,
+    pickMs,
+    signMs,
+    returnStartMs,
+    returnSignMs,
+    lastScanMs: latest ? (latest.ms || 0) : 0,
+    lastCode,
+    lastName: latest ? latest.name : "",
+    lastDesc: latest ? (latest.desc || latest.problemType || latest.name) : "",
+    lastHub,
+    deliveryHub: deliveryHub || lastHub,
+    lastProv,
+    deliveryAttempts,
+    failCount,
+    firstTrySuccess,
+    failDescs,
+  };
+}
+
+async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone) {
+  const list = Array.from(
+    new Set(mvds.map((x) => String(x || "").trim().toUpperCase()).filter((x) => /^8d{11}$/.test(x)))
+  );
+  if (list.length === 0 || typeof window.call_jnt_open_apps_script !== "function") return;
+  const CHUNK = 30;
+  for (let i = 0; i < list.length; i += CHUNK) {
+    if (runId !== getRunSeq()) return;
+    const chunk = list.slice(i, i + CHUNK);
+    const res = await window.call_jnt_open_apps_script("jnt_open_trace", { billCodes: chunk }).catch(() => null);
+    if (runId !== getRunSeq()) return;
+    if (!res || !res.ok) break;
+    const items = Array.isArray(res.data) ? res.data : [];
+    const gotSet = new Set();
+    let added = 0;
+    let addedDt = 0;
+    for (const item of items) {
+      const mvd = String((item && (item.billCode || item.mailNo || item.waybillId)) || "").trim().toUpperCase();
+      if (!mvd) continue;
+      gotSet.add(mvd);
+      const intel = extract_jnt_trace_intel(item);
+      if (intel) {
+        _jtiCacheMap[mvd] = intel;
+        added += 1;
+        const startMs = intel.pickMs || intel.orderMs;
+        if (startMs && intel.signMs && intel.signMs > startMs && (!_dtCacheMap[mvd] || !_dtCacheMap[mvd].s)) {
+          _dtCacheMap[mvd] = { c: startMs, s: intel.signMs, cr: intel.orderMs || 0, p: intel.lastProv || "", k: "jnt", v: 1 };
+          addedDt += 1;
+        }
+      }
+    }
+    for (const m of chunk) {
+      if (!gotSet.has(m)) {
+        _jtiCacheMap[m] = {
+          fetchedAt: Date.now(),
+          final: false,
+          n: 0,
+          orderMs: 0,
+          pickMs: 0,
+          signMs: 0,
+          returnStartMs: 0,
+          returnSignMs: 0,
+          lastScanMs: 0,
+          lastCode: "",
+          lastName: "",
+          lastDesc: "",
+          lastHub: "",
+          deliveryHub: "",
+          lastProv: "",
+          deliveryAttempts: 0,
+          failCount: 0,
+          firstTrySuccess: false,
+          failDescs: [],
+        };
+        added += 1;
+      }
+    }
+    if (added > 0) save_jnt_trace_intel_cache_debounced();
+    if (addedDt > 0) save_delivery_time_cache_debounced();
+    if (typeof onBatchDone === "function") onBatchDone(Math.min(i + chunk.length, list.length), list.length);
+    if (i + CHUNK < list.length) await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+function get_unique_shipped_orders_in_range(startYmd, endYmd) {
+  const all = typeof lay_tat_ca_don_hang_tu_bang_a_den_p === "function" ? lay_tat_ca_don_hang_tu_bang_a_den_p(false) : [];
+  const byMvd = new Map();
+  for (const o of all) {
+    if (!o) continue;
+    const ymd = typeof parse_order_ymd === "function" ? parse_order_ymd(o) : "";
+    if (!ymd) continue;
+    if (startYmd && ymd < startYmd) continue;
+    if (endYmd && ymd > endYmd) continue;
+    const mvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim().toUpperCase();
+    if (!mvd || mvd === "-" || mvd === "—") continue;
+    const existing = byMvd.get(mvd);
+    if (!existing) {
+      byMvd.set(mvd, {
+        ...o,
+        _mvd: mvd,
+        _ymd: ymd,
+        _isJnt: /^8d{11}$/.test(mvd),
+        _totalCod: Number(o.gia_ban) || 0,
+        _spList: o.dong_sp ? [String(o.dong_sp).trim()] : [],
+      });
+    } else {
+      existing._totalCod += Number(o.gia_ban) || 0;
+      if (o.dong_sp) {
+        const sp = String(o.dong_sp).trim();
+        if (sp && !existing._spList.includes(sp)) existing._spList.push(sp);
+      }
+      if (!existing.ho_ten && o.ho_ten) existing.ho_ten = o.ho_ten;
+      if (!existing.sdt && o.sdt) existing.sdt = o.sdt;
+      if (!existing.dia_chi && (o.dia_chi || o.parent_dia_chi)) existing.dia_chi = o.dia_chi || o.parent_dia_chi;
+      if (!existing.sale && o.sale) existing.sale = o.sale;
+      if (!existing.mkt && o.mkt) existing.mkt = o.mkt;
+    }
+  }
+  return Array.from(byMvd.values());
+}
+
+function classify_sheet_order_state(trangThaiRaw) {
+  const tt = bo_dau_tieng_viet(String(trangThaiRaw || "")).toUpperCase().replace(/s+/g, " ").trim();
+  if (tt.includes("DON TEST") || tt.includes("CHUA LEN DON")) return "ignore";
+  if (tt === "HUY" || tt.includes("HUY DON") || tt.includes("DA HUY") || tt.includes("KHACH HUY")) return "cancelled";
+  if (tt.includes("GIAO THANH CONG") || tt.includes("GIAO 1 PHAN")) return "delivered";
+  if (tt.includes("KY NHAN CHUYEN HOAN") || tt.includes("HOAN THANH CONG") || tt.includes("DA HOAN")) return "returned_done";
+  if (tt.includes("CHUYEN HOAN") || tt.includes("HOAN HANG") || tt.includes("TRA HANG")) return "returning";
+  if (tt.includes("KIEN VAN DE") || tt.includes("GIAO THAT BAI") || tt.includes("KHONG THANH CONG")) return "problem";
+  return "active";
+}
+
+function parse_order_created_ms(o) {
+  const tg = String((o && o.thoi_gian) || "").trim();
+  const mFull = tg.match(/^(d{1,2})[/-](d{1,2})[/-](d{2,4})(?:s+(d{1,2}):(d{2})(?::(d{2}))?)?/);
+  if (mFull) {
+    let yr = Number(mFull[3]);
+    if (yr < 100) yr += 2000;
+    const d = new Date(yr, Number(mFull[2]) - 1, Number(mFull[1]), mFull[4] ? Number(mFull[4]) : 12, mFull[5] ? Number(mFull[5]) : 0, mFull[6] ? Number(mFull[6]) : 0);
+    if (!Number.isNaN(d.getTime())) return d.getTime();
+  }
+  const ymd = String((o && o._ymd) || "").trim();
+  if (/^d{4}-d{2}-d{2}$/.test(ymd)) {
+    const [y, m, d] = ymd.split("-").map(Number);
+    return new Date(y, m - 1, d, 12, 0, 0).getTime();
+  }
+  return 0;
+}
+
+function fmt_duration_hours_vi(hours) {
+  if (!Number.isFinite(hours) || hours <= 0) return "--";
+  if (hours < 24) return `${Math.round(hours)} giờ`;
+  const days = hours / 24;
+  return `${days.toFixed(1)} ngày`;
+}
+
+function copy_quick_text_with_feedback(btn, text) {
+  const val = String(text || "").trim();
+  if (!val) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).catch(() => {});
+    }
+  } catch (e) {}
+  if (btn) {
+    const orig = btn.getAttribute("data-orig-text") || btn.textContent;
+    btn.setAttribute("data-orig-text", orig);
+    btn.classList.add("is-copied");
+    btn.textContent = "Đã chép ✓";
+    clearTimeout(btn._cpTimer);
+    btn._cpTimer = setTimeout(() => {
+      btn.classList.remove("is-copied");
+      btn.textContent = orig;
+    }, 1100);
+  }
+}
+
+// -------------------------------------------------------------------------
+// 1. CẢNH BÁO ĐƠN (Giao chậm / Ngâm kho / Sắp hoàn)
+// -------------------------------------------------------------------------
+let order_alerts_date_start = "";
+let order_alerts_date_end = "";
+let order_alerts_custom_range = false;
+let _oaRunSeq = 0;
+let _oaIsScanning = false;
+let _oaActiveFilter = "all";
+let _oaPickupThresholdHrs = 24;
+let _oaStuckThresholdHrs = 48;
+let _oaLastOrders = [];
+let _oaLastStats = null;
+
+function get_order_alerts_default_range() {
+  const now = new Date();
+  const en = format_ymd_date(now);
+  const stDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13);
+  return { start: format_ymd_date(stDate), end: en };
+}
+
+function update_order_alerts_date_btn_ui() {
+  const st = order_alerts_date_start || get_order_alerts_default_range().start;
+  const en = order_alerts_date_end || st;
+  const txt = document.getElementById("orderAlertsDateRangeText");
+  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
+  const badge = document.getElementById("orderAlertsDayCountBadge");
+  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
+}
+
+function set_order_alerts_progress(show, done, total, label) {
+  const wrap = document.getElementById("orderAlertsProgressWrap");
+  const fill = document.getElementById("orderAlertsProgressFill");
+  const text = document.getElementById("orderAlertsProgressText");
+  if (!wrap) return;
+  wrap.classList.toggle("hidden", !show);
+  if (!show) return;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  if (fill) fill.style.width = `${pct}%`;
+  if (text) text.textContent = label || `Đang quét hành trình J&T (${done}/${total})...`;
+}
+
+function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), pickupHrs = 24, stuckHrs = 48) {
+  const alerts = [];
+  let totalActiveJnt = 0;
+  let scannedJnt = 0;
+  let countFail = 0;
+  let countStuck = 0;
+  let countSlowPickup = 0;
+
+  for (const o of Array.isArray(orders) ? orders : []) {
+    if (!o || !o._isJnt) continue;
+    const state = classify_sheet_order_state(o.trang_thai);
+    if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done") continue;
+
+    const intel = intelCache && intelCache[o._mvd];
+    if (intel && intel.final) continue;
+    totalActiveJnt += 1;
+    if (intel) scannedJnt += 1;
+
+    const createdMs = (intel && intel.orderMs) || parse_order_created_ms(o);
+    const hasPicked = Boolean(intel && intel.pickMs > 0);
+    const failCount = intel ? Number(intel.failCount || 0) : 0;
+    const isReturning = state === "returning" || Boolean(intel && intel.returnStartMs > 0);
+    const isProblem = state === "problem" || failCount > 0;
+    const lastScanMs = intel ? Number(intel.lastScanMs || 0) : 0;
+
+    let alertType = "";
+    let severity = 0;
+    let badgeText = "";
+    let durationHrs = 0;
+    let detailNote = "";
+
+    if (isReturning || isProblem) {
+      alertType = "fail_risk";
+      severity = isReturning ? 4 : 3;
+      if (isReturning) {
+        badgeText = "Đang chuyển hoàn";
+      } else if (failCount >= 2) {
+        badgeText = `Giao lỗi lần ${failCount} (nguy cơ hoàn)`;
+      } else if (failCount === 1) {
+        badgeText = "Giao lỗi lần 1";
+      } else {
+        badgeText = "Kiện vấn đề";
+      }
+      durationHrs = lastScanMs > 0 ? Math.max(0, (nowMs - lastScanMs) / 3600000) : 0;
+      detailNote =
+        (intel && ((intel.failDescs && intel.failDescs[intel.failDescs.length - 1]) || intel.lastDesc || intel.lastName)) ||
+        o.trang_thai ||
+        "Cần sale gọi xác nhận lại với khách";
+      countFail += 1;
+    } else if (hasPicked && lastScanMs > 0) {
+      const idleHrs = (nowMs - lastScanMs) / 3600000;
+      if (idleHrs >= stuckHrs) {
+        alertType = "stuck_hub";
+        severity = 2;
+        durationHrs = idleHrs;
+        badgeText = `Ngâm kho ${fmt_duration_hours_vi(idleHrs)}`;
+        detailNote = (intel && (intel.lastDesc || intel.lastName)) || "Chưa có cập nhật hành trình mới";
+        countStuck += 1;
+      }
+    } else if (!hasPicked && createdMs > 0) {
+      const waitHrs = (nowMs - createdMs) / 3600000;
+      if (waitHrs >= pickupHrs) {
+        alertType = "slow_pickup";
+        severity = 1;
+        durationHrs = waitHrs;
+        badgeText = `Chậm lấy ${fmt_duration_hours_vi(waitHrs)}`;
+        detailNote = (intel && intel.n > 0 ? intel.lastDesc || intel.lastName : "Shipper J&T chưa quét lấy hàng");
+        countSlowPickup += 1;
+      }
+    }
+
+    if (!alertType) continue;
+    const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", (intel && intel.lastProv) || "", 0);
+    alerts.push({
+      mvd: o._mvd,
+      ymd: o._ymd,
+      hoTen: String(o.ho_ten || "Khách lẻ").trim(),
+      sdt: String(o.sdt || "").trim(),
+      sale: String(o.sale || "—").trim(),
+      mkt: String(o.mkt || "—").trim(),
+      sp: (o._spList && o._spList.length > 0 ? o._spList.join(", ") : o.dong_sp || "—"),
+      cod: o._totalCod || 0,
+      province: loc ? loc.name : "",
+      hub: (intel && (intel.deliveryHub || intel.lastHub)) || "",
+      alertType,
+      severity,
+      badgeText,
+      durationHrs,
+      failCount,
+      detailNote,
+    });
+  }
+
+  alerts.sort((a, b) => {
+    if (b.severity !== a.severity) return b.severity - a.severity;
+    if (b.failCount !== a.failCount) return b.failCount - a.failCount;
+    return b.durationHrs - a.durationHrs;
+  });
+
+  return {
+    alerts,
+    totalActiveJnt,
+    scannedJnt,
+    counts: {
+      all: alerts.length,
+      fail_risk: countFail,
+      stuck_hub: countStuck,
+      slow_pickup: countSlowPickup,
+    },
+  };
+}
+
+function render_order_alerts_modal(stats) {
+  _oaLastStats = stats;
+  const kpiWrap = document.getElementById("orderAlertsKpiGrid");
+  const listEl = document.getElementById("orderAlertsList");
+  const metaEl = document.getElementById("orderAlertsMeta");
+  if (!kpiWrap || !listEl) return;
+
+  const c = stats.counts;
+  const cards = [
+    { key: "all", label: "Tất cả cảnh báo", count: c.all, cls: "oa-card-all" },
+    { key: "fail_risk", label: "Giao lỗi / Sắp hoàn", count: c.fail_risk, cls: "oa-card-danger" },
+    { key: "stuck_hub", label: `Ngâm kho > ${_oaStuckThresholdHrs}h`, count: c.stuck_hub, cls: "oa-card-warn" },
+    { key: "slow_pickup", label: `Chậm lấy > ${_oaPickupThresholdHrs}h`, count: c.slow_pickup, cls: "oa-card-info" },
+  ];
+  kpiWrap.innerHTML = cards
+    .map(
+      (card) => `
+      <button type="button" class="jops-kpi-card ${card.cls}${_oaActiveFilter === card.key ? " is-active" : ""}" data-oa-filter="${card.key}">
+        <span class="jops-kpi-label">${escape_html(card.label)}</span>
+        <span class="jops-kpi-val">${card.count}</span>
+      </button>`
+    )
+    .join("");
+  kpiWrap.querySelectorAll("[data-oa-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _oaActiveFilter = btn.getAttribute("data-oa-filter") || "all";
+      if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
+    });
+  });
+
+  if (metaEl) {
+    metaEl.textContent = `Đã rà ${stats.scannedJnt}/${stats.totalActiveJnt} đơn J&T đang chạy`;
+  }
+
+  const qRaw = String(document.getElementById("orderAlertsSearch")?.value || "").trim();
+  const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
+  const filtered = stats.alerts.filter((a) => {
+    if (_oaActiveFilter !== "all" && a.alertType !== _oaActiveFilter) return false;
+    if (!q) return true;
+    const hay = bo_dau_tieng_viet(`${a.mvd} ${a.hoTen} ${a.sdt} ${a.sale} ${a.mkt} ${a.sp} ${a.hub} ${a.province} ${a.detailNote}`).toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="jops-empty">${
+      stats.totalActiveJnt === 0
+        ? "Không có đơn J&T đang chạy nào trong khoảng ngày đã chọn."
+        : "Không có đơn nào vượt ngưỡng cảnh báo theo bộ lọc hiện tại."
+    }</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .slice(0, 250)
+    .map((a) => {
+      const pillCls =
+        a.alertType === "fail_risk"
+          ? "jops-badge-danger"
+          : a.alertType === "stuck_hub"
+          ? "jops-badge-warn"
+          : "jops-badge-info";
+      return `
+        <div class="oa-item-row">
+          <div class="oa-item-top">
+            <div class="oa-item-left">
+              <span class="jops-badge ${pillCls}">${escape_html(a.badgeText)}</span>
+              <button type="button" class="oa-copy-chip" data-copy-val="${escape_html(a.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(a.mvd)}</button>
+              <span class="oa-cust-name">${escape_html(a.hoTen)}</span>
+              ${a.sdt ? `<button type="button" class="oa-copy-chip oa-copy-phone" data-copy-val="${escape_html(a.sdt)}" title="Bấm để sao chép SĐT">${escape_html(a.sdt)}</button>` : ""}
+            </div>
+            <div class="oa-item-right">
+              <span class="oa-cod-val">${a.cod > 0 ? escape_html(format_tien_vnd(a.cod)) : "0 đ"}</span>
+            </div>
+          </div>
+          <div class="oa-item-meta">
+            <span>Sale: <b>${escape_html(a.sale)}</b></span>
+            <span>MKT: <b>${escape_html(a.mkt)}</b></span>
+            <span>SP: <b>${escape_html(a.sp)}</b></span>
+            ${a.province ? `<span>Tỉnh: <b>${escape_html(a.province)}</b></span>` : ""}
+            ${a.hub ? `<span>Bưu cục: <b>${escape_html(a.hub)}</b></span>` : ""}
+          </div>
+          <div class="oa-item-desc">${escape_html(a.detailNote)}</div>
+        </div>`;
+    })
+    .join("");
+
+  listEl.querySelectorAll("[data-copy-val]").forEach((btn) => {
+    btn.addEventListener("click", () => copy_quick_text_with_feedback(btn, btn.getAttribute("data-copy-val")));
+  });
+}
+
+async function load_and_render_order_alerts_modal(forceReload = false) {
+  const modal = document.getElementById("orderAlertsModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  const runId = ++_oaRunSeq;
+  _oaIsScanning = true;
+  const refBtn = document.getElementById("btnOrderAlertsRefresh");
+  if (refBtn) refBtn.disabled = true;
+
+  try {
+    const st = order_alerts_date_start || get_order_alerts_default_range().start;
+    const en = order_alerts_date_end || st;
+    update_order_alerts_date_btn_ui();
+
+    await hydrate_jnt_trace_intel_cache();
+    if (runId !== _oaRunSeq) return;
+
+    _oaLastOrders = get_unique_shipped_orders_in_range(st, en);
+    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+
+    if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
+      set_order_alerts_progress(true, 0, 100, "Đang tải danh sách đơn từ Google Sheet...");
+      await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
+      if (runId !== _oaRunSeq) return;
+      _oaLastOrders = get_unique_shipped_orders_in_range(st, en);
+      render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+    }
+
+    const nowMs = Date.now();
+    const toScan = [];
+    for (const o of _oaLastOrders) {
+      if (!o._isJnt) continue;
+      const state = classify_sheet_order_state(o.trang_thai);
+      if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done") continue;
+      const hit = _jtiCacheMap[o._mvd];
+      if (!forceReload && hit && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
+      toScan.push(o._mvd);
+    }
+
+    if (toScan.length > 0) {
+      let lastDraw = 0;
+      set_order_alerts_progress(true, 0, toScan.length, `Đang quét hành trình J&T (0/${toScan.length})...`);
+      await fetch_jnt_trace_intel_batch(toScan, runId, () => _oaRunSeq, (done, total) => {
+        set_order_alerts_progress(true, done, total, `Đang quét hành trình J&T (${done}/${total})...`);
+        const t = Date.now();
+        if (t - lastDraw >= 400 || done >= total) {
+          lastDraw = t;
+          render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+        }
+      });
+      if (runId !== _oaRunSeq) return;
+      save_jnt_trace_intel_cache_debounced(true);
+    }
+    set_order_alerts_progress(false, 0, 0, "");
+    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+  } finally {
+    if (runId === _oaRunSeq) {
+      _oaIsScanning = false;
+      set_order_alerts_progress(false, 0, 0, "");
+      if (refBtn) refBtn.disabled = false;
+    }
+  }
+}
+
+function ap_dung_khoang_ngay_order_alerts_modal(st, en) {
+  const def = get_order_alerts_default_range();
+  order_alerts_date_start = st || def.start;
+  order_alerts_date_end = en || st || def.end;
+  order_alerts_custom_range = true;
+  const calPopup = document.getElementById("calendarPopup");
+  calPopup?.classList.add("hidden");
+  calPopup?.classList.remove("is-modal-cal");
+  document.getElementById("btnOrderAlertsDateRange")?.classList.remove("is-open");
+  const card = document.getElementById("orderAlertsModalCard");
+  if (card) card.style.transform = "";
+  current_cal_target = null;
+  load_and_render_order_alerts_modal(false);
+}
+
+async function open_order_alerts_modal() {
+  const modal = document.getElementById("orderAlertsModal");
+  if (!modal) return;
+  if (!order_alerts_custom_range || !order_alerts_date_start || !order_alerts_date_end) {
+    const def = get_order_alerts_default_range();
+    order_alerts_date_start = def.start;
+    order_alerts_date_end = def.end;
+  }
+  update_order_alerts_date_btn_ui();
+  if (!_jtiCacheHydrated) await hydrate_jnt_trace_intel_cache().catch(() => {});
+  _oaLastOrders = get_unique_shipped_orders_in_range(order_alerts_date_start, order_alerts_date_end);
+  render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+  modal.classList.remove("hidden");
+  load_and_render_order_alerts_modal(false);
+}
+
+function close_order_alerts_modal() {
+  _oaRunSeq += 1;
+  _oaIsScanning = false;
+  document.getElementById("orderAlertsModal")?.classList.add("hidden");
+  const card = document.getElementById("orderAlertsModalCard");
+  if (card) card.style.transform = "";
+  const refBtn = document.getElementById("btnOrderAlertsRefresh");
+  if (refBtn) refBtn.disabled = false;
+  if (current_cal_target === "order_alerts") {
+    const calPopup = document.getElementById("calendarPopup");
+    calPopup?.classList.add("hidden");
+    calPopup?.classList.remove("is-modal-cal");
+    document.getElementById("btnOrderAlertsDateRange")?.classList.remove("is-open");
+    current_cal_target = null;
+  }
+}
+
+// -------------------------------------------------------------------------
+// 2. NGUYÊN NHÂN HOÀN (Phân tích lý do hoàn theo Sale / MKT / Tỉnh / SP)
+// -------------------------------------------------------------------------
+const JNT_RETURN_REASON_DEFS = [
+  { key: "no_contact", label: "Không liên lạc được / Không nghe máy", owner: "Khách khó liên lạc", color: "#B45309" },
+  { key: "refused", label: "Khách từ chối nhận / Hủy / Boom", owner: "Khách boom / Sale cần lọc lại", color: "#DC2626" },
+  { key: "reschedule", label: "Hẹn lại nhiều lần / Không có nhà", owner: "Khách hẹn lại", color: "#D97706" },
+  { key: "wrong_addr", label: "Sai địa chỉ / Sai SĐT / Thiếu thông tin", owner: "Lỗi nhập liệu Sale", color: "#7C3AED" },
+  { key: "inspect_mismatch", label: "Đòi kiểm hàng / Sai mẫu / Chê giá", owner: "Tư vấn Sale / SP", color: "#0369A1" },
+  { key: "carrier_issue", label: "Chậm giao / Lưu kho quá hạn / Lỗi ĐVVC", owner: "Tuyến bưu cục", color: "#4B5563" },
+  { key: "other", label: "Lý do khác / Chưa rõ mô tả", owner: "Cần xem chi tiết", color: "#8C6F5A" },
+];
+const JNT_RETURN_REASON_BY_KEY = Object.fromEntries(JNT_RETURN_REASON_DEFS.map((r) => [r.key, r]));
+
+function classify_jnt_return_reason(textRaw) {
+  const s = bo_dau_tieng_viet(String(textRaw || "")).toUpperCase().replace(/s+/g, " ").trim();
+  if (!s) return "other";
+  if (/(KHONG LIEN LAC|KHONG NGHE MAY|THUE BAO|TAT MAY|KHONG BAT MAY|KHONG GOI DUOC|SAI SO|SO DIEN THOAI KHONG DUNG|NO ANSWER|UNREACHABLE|POWER OFF)/.test(s)) {
+    return "no_contact";
+  }
+  if (/(TU CHOI|KHONG NHAN|HUY DON|KHONG DAT|BOM HANG|KHONG MUON NHAN|KHACH HUY|REFUS|REJECT|CANCEL)/.test(s)) {
+    return "refused";
+  }
+  if (/(HEN LAI|HEN GIAO|KHONG CO NHA|DI VANG|DOI NGAY|CHUA NHAN|KHONG O NHA|RESCHEDUL|POSTPON|NOT AT HOME)/.test(s)) {
+    return "reschedule";
+  }
+  if (/(SAI DIA CHI|DIA CHI KHONG|KHONG TIM THAY|THIEU THONG TIN|NGOAI PHAM VI|KHONG RO DIA CHI|WRONG ADDRESS|INVALID ADDRESS)/.test(s)) {
+    return "wrong_addr";
+  }
+  if (/(KIEM HANG|SAI MAU|SAI SIZE|KHONG DUNG|CHE GIA|DOI HANG|COD CAO|SAI TIEN|KHONG GIONG)/.test(s)) {
+    return "inspect_mismatch";
+  }
+  if (/(QUA HAN|LUU KHO|CHAM GIAO|THAT LAC|HU HONG|VO HANG|TAI NAN|THOI TIET|LOI VAN CHUYEN|OVERDUE|STORAGE)/.test(s)) {
+    return "carrier_issue";
+  }
+  return "other";
+}
+
+let return_reasons_date_start = "";
+let return_reasons_date_end = "";
+let return_reasons_custom_range = false;
+let _rrRunSeq = 0;
+let _rrIsScanning = false;
+let _rrActiveTab = "overview";
+let _rrLastOrders = [];
+let _rrLastStats = null;
+
+function update_return_reasons_date_btn_ui() {
+  const def = get_delivery_time_default_range();
+  const st = return_reasons_date_start || def.start;
+  const en = return_reasons_date_end || st || def.end;
+  const txt = document.getElementById("returnReasonsDateRangeText");
+  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
+  const badge = document.getElementById("returnReasonsDayCountBadge");
+  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
+}
+
+function set_return_reasons_progress(show, done, total, label) {
+  const wrap = document.getElementById("returnReasonsProgressWrap");
+  const fill = document.getElementById("returnReasonsProgressFill");
+  const text = document.getElementById("returnReasonsProgressText");
+  if (!wrap) return;
+  wrap.classList.toggle("hidden", !show);
+  if (!show) return;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  if (fill) fill.style.width = `${pct}%`;
+  if (text) text.textContent = label || `Đang phân tích hành trình hoàn (${done}/${total})...`;
+}
+
+function compute_return_reasons_stats(orders, intelCache) {
+  const reasonMap = {};
+  for (const r of JNT_RETURN_REASON_DEFS) {
+    reasonMap[r.key] = { ...r, count: 0, cod: 0 };
+  }
+  const bySale = new Map();
+  const byMkt = new Map();
+  const byProv = new Map();
+  const byProd = new Map();
+
+  const touchGroup = (map, key, isReturn, reasonKey, cod) => {
+    const k = String(key || "Chưa rõ").trim() || "Chưa rõ";
+    let g = map.get(k);
+    if (!g) {
+      g = { name: k, totalClosed: 0, returns: 0, codReturned: 0, reasons: {} };
+      map.set(k, g);
+    }
+    g.totalClosed += 1;
+    if (isReturn) {
+      g.returns += 1;
+      g.codReturned += cod || 0;
+      g.reasons[reasonKey] = (g.reasons[reasonKey] || 0) + 1;
+    }
+  };
+
+  let totalReturned = 0;
+  let totalReturnedJnt = 0;
+  let scannedReturnedJnt = 0;
+  let totalCodReturned = 0;
+
+  for (const o of Array.isArray(orders) ? orders : []) {
+    if (!o) continue;
+    const state = classify_sheet_order_state(o.trang_thai);
+    if (state === "ignore" || state === "cancelled") continue;
+    const isRet = state === "returned_done" || state === "returning";
+    const isClosed = isRet || state === "delivered";
+    if (!isClosed) continue;
+
+    const intel = o._isJnt && intelCache ? intelCache[o._mvd] : null;
+    const loc = resolve_vn_province_and_region(o.dia_chi || o.parent_dia_chi || "", (intel && intel.lastProv) || "", 0);
+    const provName = loc ? loc.name : "Chưa rõ tỉnh";
+    const saleName = String(o.sale || "Chưa rõ").trim();
+    const mktName = String(o.mkt || "Chưa rõ").trim();
+    const prodName = String((o._spList && o._spList[0]) || o.dong_sp || "Chưa rõ").trim().toUpperCase();
+
+    let reasonKey = "other";
+    if (isRet) {
+      totalReturned += 1;
+      totalCodReturned += o._totalCod || 0;
+      if (o._isJnt) {
+        totalReturnedJnt += 1;
+        if (intel) scannedReturnedJnt += 1;
+      }
+      const descJoined = [
+        intel && Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "",
+        intel && intel.lastDesc ? intel.lastDesc : "",
+        o.ghi_chu || "",
+        o.trang_thai || "",
+      ]
+        .filter(Boolean)
+        .join(" | ");
+      reasonKey = classify_jnt_return_reason(descJoined);
+      reasonMap[reasonKey].count += 1;
+      reasonMap[reasonKey].cod += o._totalCod || 0;
+    }
+
+    touchGroup(bySale, saleName, isRet, reasonKey, o._totalCod || 0);
+    touchGroup(byMkt, mktName, isRet, reasonKey, o._totalCod || 0);
+    touchGroup(byProv, provName, isRet, reasonKey, o._totalCod || 0);
+    touchGroup(byProd, prodName, isRet, reasonKey, o._totalCod || 0);
+  }
+
+  const finalizeGroup = (map) =>
+    Array.from(map.values())
+      .filter((g) => g.returns > 0)
+      .map((g) => {
+        let topKey = "other";
+        let topCnt = 0;
+        for (const [rk, cnt] of Object.entries(g.reasons)) {
+          if (cnt > topCnt) {
+            topCnt = cnt;
+            topKey = rk;
+          }
+        }
+        const rate = g.totalClosed > 0 ? (g.returns / g.totalClosed) * 100 : 0;
+        const topPct = g.returns > 0 ? Math.round((topCnt / g.returns) * 100) : 0;
+        return {
+          ...g,
+          returnRate: rate,
+          topReasonKey: topKey,
+          topReasonLabel: (JNT_RETURN_REASON_BY_KEY[topKey] || JNT_RETURN_REASON_BY_KEY.other).label,
+          topReasonPct: topPct,
+        };
+      })
+      .sort((a, b) => b.returns - a.returns || b.returnRate - a.returnRate);
+
+  const reasons = Object.values(reasonMap)
+    .map((r) => ({ ...r, pct: totalReturned > 0 ? (r.count / totalReturned) * 100 : 0 }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    totalReturned,
+    totalReturnedJnt,
+    scannedReturnedJnt,
+    totalCodReturned,
+    reasons,
+    bySale: finalizeGroup(bySale),
+    byMkt: finalizeGroup(byMkt),
+    byProv: finalizeGroup(byProv),
+    byProd: finalizeGroup(byProd),
+  };
+}
+
+function render_return_reasons_modal(stats) {
+  _rrLastStats = stats;
+  const body = document.getElementById("returnReasonsContent");
+  const metaEl = document.getElementById("returnReasonsMeta");
+  if (!body) return;
+
+  if (metaEl) {
+    metaEl.textContent = `${stats.totalReturned} đơn hoàn • COD ${format_tien_vnd(stats.totalCodReturned)} • Đã đọc trace ${stats.scannedReturnedJnt}/${stats.totalReturnedJnt} đơn J&T`;
+  }
+
+  if (stats.totalReturned === 0) {
+    body.innerHTML = `<div class="jops-empty">Không có đơn hoàn / đang chuyển hoàn nào trong khoảng ngày đã chọn.</div>`;
+    return;
+  }
+
+  const qRaw = String(document.getElementById("returnReasonsSearch")?.value || "").trim();
+  const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
+
+  if (_rrActiveTab === "overview") {
+    const activeReasons = stats.reasons.filter((r) => r.count > 0);
+    body.innerHTML = `
+      <div class="rr-reason-list">
+        ${activeReasons
+          .map(
+            (r) => `
+          <div class="rr-reason-row">
+            <div class="rr-reason-head">
+              <div class="rr-reason-title-wrap">
+                <span class="rr-reason-dot" style="background:${r.color}"></span>
+                <span class="rr-reason-name">${escape_html(r.label)}</span>
+                <span class="rr-owner-tag">${escape_html(r.owner)}</span>
+              </div>
+              <div class="rr-reason-nums">
+                <b>${r.count} đơn</b>
+                <span>(${r.pct.toFixed(1)}%)</span>
+                <span class="rr-cod-chip">${escape_html(format_tien_vnd(r.cod))}</span>
+              </div>
+            </div>
+            <div class="rr-bar-track">
+              <div class="rr-bar-fill" style="width:${Math.max(2, Math.round(r.pct))}%;background:${r.color}"></div>
+            </div>
+          </div>`
+          )
+          .join("")}
+      </div>`;
+    return;
+  }
+
+  const rowsMap = {
+    sale: { title: "Sale", list: stats.bySale },
+    mkt: { title: "MKT", list: stats.byMkt },
+    province: { title: "Tỉnh / Thành", list: stats.byProv },
+    product: { title: "Sản phẩm", list: stats.byProd },
+  };
+  const cfg = rowsMap[_rrActiveTab] || rowsMap.sale;
+  const rows = cfg.list.filter((r) => !q || bo_dau_tieng_viet(`${r.name} ${r.topReasonLabel}`).toLowerCase().includes(q));
+
+  if (rows.length === 0) {
+    body.innerHTML = `<div class="jops-empty">Không tìm thấy mục nào khớp "${escape_html(qRaw)}".</div>`;
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="jops-table-wrap">
+      <div class="jops-table-head rr-grid-cols">
+        <span>${escape_html(cfg.title)}</span>
+        <span class="t-center">Đơn hoàn</span>
+        <span class="t-center">Tỉ lệ hoàn</span>
+        <span>Nguyên nhân chính</span>
+      </div>
+      ${rows
+        .map((r) => {
+          const rateCls = r.returnRate >= 25 ? "val-bad" : r.returnRate >= 15 ? "val-warn" : "val-good";
+          return `
+            <div class="jops-table-row rr-grid-cols">
+              <span class="jops-cell-main">${escape_html(r.name)}</span>
+              <span class="t-center"><b>${r.returns}</b><small class="jops-muted">/${r.totalClosed}</small></span>
+              <span class="t-center"><span class="jops-rate-pill ${rateCls}">${r.returnRate.toFixed(1)}%</span></span>
+              <span class="rr-top-reason">${escape_html(r.topReasonLabel)} <b>(${r.topReasonPct}%)</b></span>
+            </div>`;
+        })
+        .join("")}
+    </div>`;
+}
+
+async function load_and_render_return_reasons_modal(forceReload = false) {
+  const modal = document.getElementById("returnReasonsModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  const runId = ++_rrRunSeq;
+  _rrIsScanning = true;
+  const refBtn = document.getElementById("btnReturnReasonsRefresh");
+  if (refBtn) refBtn.disabled = true;
+
+  try {
+    const def = get_delivery_time_default_range();
+    const st = return_reasons_date_start || def.start;
+    const en = return_reasons_date_end || st || def.end;
+    update_return_reasons_date_btn_ui();
+
+    await hydrate_jnt_trace_intel_cache();
+    if (runId !== _rrRunSeq) return;
+
+    _rrLastOrders = get_unique_shipped_orders_in_range(st, en);
+    render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+
+    if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
+      set_return_reasons_progress(true, 0, 100, "Đang tải đơn hoàn từ Google Sheet...");
+      await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
+      if (runId !== _rrRunSeq) return;
+      _rrLastOrders = get_unique_shipped_orders_in_range(st, en);
+      render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+    }
+
+    const nowMs = Date.now();
+    const toScan = [];
+    for (const o of _rrLastOrders) {
+      if (!o._isJnt) continue;
+      const state = classify_sheet_order_state(o.trang_thai);
+      if (state !== "returned_done" && state !== "returning") continue;
+      const hit = _jtiCacheMap[o._mvd];
+      if (!forceReload && hit && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
+      toScan.push(o._mvd);
+    }
+
+    if (toScan.length > 0) {
+      let lastDraw = 0;
+      set_return_reasons_progress(true, 0, toScan.length, `Đang đọc lý do hoàn J&T (0/${toScan.length})...`);
+      await fetch_jnt_trace_intel_batch(toScan, runId, () => _rrRunSeq, (done, total) => {
+        set_return_reasons_progress(true, done, total, `Đang đọc lý do hoàn J&T (${done}/${total})...`);
+        const t = Date.now();
+        if (t - lastDraw >= 400 || done >= total) {
+          lastDraw = t;
+          render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+        }
+      });
+      if (runId !== _rrRunSeq) return;
+      save_jnt_trace_intel_cache_debounced(true);
+    }
+    set_return_reasons_progress(false, 0, 0, "");
+    render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+  } finally {
+    if (runId === _rrRunSeq) {
+      _rrIsScanning = false;
+      set_return_reasons_progress(false, 0, 0, "");
+      if (refBtn) refBtn.disabled = false;
+    }
+  }
+}
+
+function ap_dung_khoang_ngay_return_reasons_modal(st, en) {
+  const def = get_delivery_time_default_range();
+  return_reasons_date_start = st || def.start;
+  return_reasons_date_end = en || st || def.end;
+  return_reasons_custom_range = true;
+  const calPopup = document.getElementById("calendarPopup");
+  calPopup?.classList.add("hidden");
+  calPopup?.classList.remove("is-modal-cal");
+  document.getElementById("btnReturnReasonsDateRange")?.classList.remove("is-open");
+  const card = document.getElementById("returnReasonsModalCard");
+  if (card) card.style.transform = "";
+  current_cal_target = null;
+  load_and_render_return_reasons_modal(false);
+}
+
+async function open_return_reasons_modal() {
+  const modal = document.getElementById("returnReasonsModal");
+  if (!modal) return;
+  if (!return_reasons_custom_range || !return_reasons_date_start || !return_reasons_date_end) {
+    const def = get_delivery_time_default_range();
+    return_reasons_date_start = def.start;
+    return_reasons_date_end = def.end;
+  }
+  update_return_reasons_date_btn_ui();
+  if (!_jtiCacheHydrated) await hydrate_jnt_trace_intel_cache().catch(() => {});
+  _rrLastOrders = get_unique_shipped_orders_in_range(return_reasons_date_start, return_reasons_date_end);
+  render_return_reasons_modal(compute_return_reasons_stats(_rrLastOrders, _jtiCacheMap));
+  modal.classList.remove("hidden");
+  load_and_render_return_reasons_modal(false);
+}
+
+function close_return_reasons_modal() {
+  _rrRunSeq += 1;
+  _rrIsScanning = false;
+  document.getElementById("returnReasonsModal")?.classList.add("hidden");
+  const card = document.getElementById("returnReasonsModalCard");
+  if (card) card.style.transform = "";
+  const refBtn = document.getElementById("btnReturnReasonsRefresh");
+  if (refBtn) refBtn.disabled = false;
+  if (current_cal_target === "return_reasons") {
+    const calPopup = document.getElementById("calendarPopup");
+    calPopup?.classList.add("hidden");
+    calPopup?.classList.remove("is-modal-cal");
+    document.getElementById("btnReturnReasonsDateRange")?.classList.remove("is-open");
+    current_cal_target = null;
+  }
+}
+
+// -------------------------------------------------------------------------
+// 3. HIỆU SUẤT GIAO (Bản đồ Tỉnh / Bưu cục & Smart Routing J&T vs VTP)
+// -------------------------------------------------------------------------
+let delivery_perf_date_start = "";
+let delivery_perf_date_end = "";
+let delivery_perf_custom_range = false;
+let _dpRunSeq = 0;
+let _dpIsScanning = false;
+let _dpActiveTab = "province";
+let _dpRegionFilter = "all";
+let _dpSortMode = "return_desc";
+let _dpLastOrders = [];
+let _dpLastStats = null;
+
+function update_delivery_perf_date_btn_ui() {
+  const def = get_delivery_time_default_range();
+  const st = delivery_perf_date_start || def.start;
+  const en = delivery_perf_date_end || st || def.end;
+  const txt = document.getElementById("deliveryPerfDateRangeText");
+  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
+  const badge = document.getElementById("deliveryPerfDayCountBadge");
+  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
+}
+
+function set_delivery_perf_progress(show, done, total, label) {
+  const wrap = document.getElementById("deliveryPerfProgressWrap");
+  const fill = document.getElementById("deliveryPerfProgressFill");
+  const text = document.getElementById("deliveryPerfProgressText");
+  if (!wrap) return;
+  wrap.classList.toggle("hidden", !show);
+  if (!show) return;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  if (fill) fill.style.width = `${pct}%`;
+  if (text) text.textContent = label || `Đang đo hiệu suất giao lần 1 & bưu cục (${done}/${total})...`;
+}
+
+function compute_delivery_perf_stats(orders, intelCache, dtCache) {
+  const provMap = new Map();
+  const hubMap = new Map();
+
+  let sumJntDel = 0, sumJntRet = 0, sumVtpDel = 0, sumVtpRet = 0;
+  let sumFirstTryOk = 0, sumFirstTryTotal = 0;
+  let recJntCount = 0, recVtpCount = 0;
+
+  for (const o of Array.isArray(orders) ? orders : []) {
+    if (!o) continue;
+    const state = classify_sheet_order_state(o.trang_thai);
+    if (state === "ignore" || state === "cancelled") continue;
+    const isDel = state === "delivered";
+    const isRet = state === "returned_done" || state === "returning";
+    if (!isDel && !isRet) continue;
+
+    const intel = o._isJnt && intelCache ? intelCache[o._mvd] : null;
+    const dtHit = dtCache ? dtCache[o._mvd] : null;
+    const loc = resolve_vn_province_and_region(
+      o.dia_chi || o.parent_dia_chi || "",
+      (dtHit && dtHit.p) || (intel && intel.lastProv) || "",
+      (dtHit && dtHit.vtpId) || 0
+    );
+    const provName = loc ? loc.name : "Chưa rõ tỉnh";
+    const regionKey = loc ? loc.region : "trung";
+
+    let pv = provMap.get(provName);
+    if (!pv) {
+      pv = {
+        name: provName,
+        region: regionKey,
+        jntDel: 0, jntRet: 0, jntFirstOk: 0, jntFirstTot: 0, jntHrs: 0, jntHrsCnt: 0,
+        vtpDel: 0, vtpRet: 0, vtpHrs: 0, vtpHrsCnt: 0,
+      };
+      provMap.set(provName, pv);
+    }
+
+    let hours = 0;
+    if (dtHit && dtHit.c && dtHit.s && dtHit.s > dtHit.c) {
+      const h = (Number(dtHit.s) - Number(dtHit.c)) / 3600000;
+      if (h > 0 && h <= 720) hours = h;
+    } else if (intel && intel.signMs > 0 && (intel.pickMs || intel.orderMs)) {
+      const h = (intel.signMs - (intel.pickMs || intel.orderMs)) / 3600000;
+      if (h > 0 && h <= 720) hours = h;
+    }
+
+    if (o._isJnt) {
+      if (isDel) { pv.jntDel += 1; sumJntDel += 1; }
+      if (isRet) { pv.jntRet += 1; sumJntRet += 1; }
+      if (hours > 0) { pv.jntHrs += hours; pv.jntHrsCnt += 1; }
+      if (intel && (intel.signMs > 0 || intel.n > 0)) {
+        pv.jntFirstTot += 1;
+        sumFirstTryTotal += 1;
+        if (isDel && intel.firstTrySuccess) {
+          pv.jntFirstOk += 1;
+          sumFirstTryOk += 1;
+        }
+      }
+      if (intel && intel.deliveryHub) {
+        const hKey = `${intel.deliveryHub}||${provName}`;
+        let hb = hubMap.get(hKey);
+        if (!hb) {
+          hb = { hub: intel.deliveryHub, province: provName, region: regionKey, del: 0, ret: 0, firstOk: 0, firstTot: 0, hrs: 0, hrsCnt: 0, failSum: 0 };
+          hubMap.set(hKey, hb);
+        }
+        if (isDel) hb.del += 1;
+        if (isRet) hb.ret += 1;
+        hb.firstTot += 1;
+        if (isDel && intel.firstTrySuccess) hb.firstOk += 1;
+        if (hours > 0) { hb.hrs += hours; hb.hrsCnt += 1; }
+        hb.failSum += Number(intel.failCount || 0);
+      }
+    } else {
+      if (isDel) { pv.vtpDel += 1; sumVtpDel += 1; }
+      if (isRet) { pv.vtpRet += 1; sumVtpRet += 1; }
+      if (hours > 0) { pv.vtpHrs += hours; pv.vtpHrsCnt += 1; }
+    }
+  }
+
+  const provinces = Array.from(provMap.values()).map((pv) => {
+    const jntTot = pv.jntDel + pv.jntRet;
+    const vtpTot = pv.vtpDel + pv.vtpRet;
+    const total = jntTot + vtpTot;
+    const jntRetPct = jntTot > 0 ? (pv.jntRet / jntTot) * 100 : null;
+    const vtpRetPct = vtpTot > 0 ? (pv.vtpRet / vtpTot) * 100 : null;
+    const totalRetPct = total > 0 ? ((pv.jntRet + pv.vtpRet) / total) * 100 : 0;
+    const jntFirstPct = pv.jntFirstTot > 0 ? (pv.jntFirstOk / pv.jntFirstTot) * 100 : null;
+    const jntAvgDays = pv.jntHrsCnt > 0 ? pv.jntHrs / pv.jntHrsCnt / 24 : null;
+    const vtpAvgDays = pv.vtpHrsCnt > 0 ? pv.vtpHrs / pv.vtpHrsCnt / 24 : null;
+
+    let rec = "need_more";
+    let recLabel = "Cần thêm mẫu";
+    if (jntTot >= 3 && vtpTot >= 3) {
+      const diffRet = vtpRetPct - jntRetPct;
+      const diffDays = jntAvgDays !== null && vtpAvgDays !== null ? vtpAvgDays - jntAvgDays : 0;
+      if (diffRet >= 4 || (diffRet > -2 && diffDays >= 0.6)) {
+        rec = "jnt";
+        recLabel = "Ưu tiên J&T";
+        recJntCount += 1;
+      } else if (diffRet <= -4 || (diffRet < 2 && diffDays <= -0.6)) {
+        rec = "vtp";
+        recLabel = "Ưu tiên VTP";
+        recVtpCount += 1;
+      } else {
+        rec = "balanced";
+        recLabel = "Cân bằng";
+      }
+    } else if (jntTot >= 3 && vtpTot < 3) {
+      rec = jntRetPct <= 18 ? "jnt" : "need_more";
+      recLabel = jntRetPct <= 18 ? "J&T ổn định" : "Nên test VTP";
+      if (rec === "jnt") recJntCount += 1;
+    } else if (vtpTot >= 3 && jntTot < 3) {
+      rec = vtpRetPct <= 18 ? "vtp" : "need_more";
+      recLabel = vtpRetPct <= 18 ? "VTP ổn định" : "Nên test J&T";
+      if (rec === "vtp") recVtpCount += 1;
+    }
+
+    return {
+      ...pv,
+      jntTot, vtpTot, total,
+      jntRetPct, vtpRetPct, totalRetPct,
+      jntFirstPct, jntAvgDays, vtpAvgDays,
+      rec, recLabel,
+    };
+  });
+
+  const hubs = Array.from(hubMap.values())
+    .map((h) => {
+      const total = h.del + h.ret;
+      return {
+        ...h,
+        total,
+        retPct: total > 0 ? (h.ret / total) * 100 : 0,
+        firstPct: h.firstTot > 0 ? (h.firstOk / h.firstTot) * 100 : null,
+        avgDays: h.hrsCnt > 0 ? h.hrs / h.hrsCnt / 24 : null,
+      };
+    })
+    .sort((a, b) => b.total - a.total || b.retPct - a.retPct);
+
+  const overallJntTot = sumJntDel + sumJntRet;
+  const overallVtpTot = sumVtpDel + sumVtpRet;
+  return {
+    provinces,
+    hubs,
+    summary: {
+      jntFirstTryPct: sumFirstTryTotal > 0 ? (sumFirstTryOk / sumFirstTryTotal) * 100 : null,
+      jntFirstTryTotal: sumFirstTryTotal,
+      jntRetPct: overallJntTot > 0 ? (sumJntRet / overallJntTot) * 100 : null,
+      vtpRetPct: overallVtpTot > 0 ? (sumVtpRet / overallVtpTot) * 100 : null,
+      recJntCount,
+      recVtpCount,
+    },
+  };
+}
+
+function render_delivery_perf_modal(stats) {
+  _dpLastStats = stats;
+  const kpiWrap = document.getElementById("deliveryPerfKpiGrid");
+  const body = document.getElementById("deliveryPerfContent");
+  if (!kpiWrap || !body) return;
+
+  const s = stats.summary;
+  kpiWrap.innerHTML = `
+    <div class="jops-kpi-card dp-kpi-static">
+      <span class="jops-kpi-label">Giao thành công lần 1 (J&amp;T)</span>
+      <span class="jops-kpi-val">${s.jntFirstTryPct !== null ? s.jntFirstTryPct.toFixed(1) + "%" : "--"}</span>
+      <span class="jops-kpi-sub">${s.jntFirstTryTotal > 0 ? `Đo trên ${s.jntFirstTryTotal} đơn` : "Đang quét hành trình..."}</span>
+    </div>
+    <div class="jops-kpi-card dp-kpi-static">
+      <span class="jops-kpi-label">Tỉ lệ hoàn J&amp;T vs VTP</span>
+      <span class="jops-kpi-val dp-kpi-dual">${s.jntRetPct !== null ? s.jntRetPct.toFixed(1) + "%" : "--"} <small>/</small> ${s.vtpRetPct !== null ? s.vtpRetPct.toFixed(1) + "%" : "--"}</span>
+      <span class="jops-kpi-sub">J&amp;T Express / Viettel Post</span>
+    </div>
+    <div class="jops-kpi-card dp-kpi-static">
+      <span class="jops-kpi-label">Gợi ý Smart Routing</span>
+      <span class="jops-kpi-val dp-kpi-dual">${s.recJntCount} J&amp;T <small>•</small> ${s.recVtpCount} VTP</span>
+      <span class="jops-kpi-sub">${stats.hubs.length} bưu cục J&amp;T đã đo</span>
+    </div>`;
+
+  const qRaw = String(document.getElementById("deliveryPerfSearch")?.value || "").trim();
+  const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
+
+  if (_dpActiveTab === "hub") {
+    const hubs = stats.hubs.filter((h) => {
+      if (_dpRegionFilter !== "all" && h.region !== _dpRegionFilter) return false;
+      if (!q) return true;
+      return bo_dau_tieng_viet(`${h.hub} ${h.province}`).toLowerCase().includes(q);
+    });
+    if (hubs.length === 0) {
+      body.innerHTML = `<div class="jops-empty">Chưa có dữ liệu bưu cục phát J&amp;T (bấm ↻ Làm mới hoặc đợi thanh quét chạy xong).</div>`;
+      return;
+    }
+    body.innerHTML = `
+      <div class="jops-table-wrap">
+        <div class="jops-table-head dp-hub-cols">
+          <span>Bưu cục phát (J&amp;T)</span>
+          <span class="t-center">Đơn</span>
+          <span class="t-center">Lần 1</span>
+          <span class="t-center">Hoàn</span>
+          <span class="t-right">TB giao</span>
+        </div>
+        ${hubs
+          .slice(0, 150)
+          .map((h) => {
+            const retCls = h.retPct >= 25 ? "val-bad" : h.retPct >= 15 ? "val-warn" : "val-good";
+            const ftCls = h.firstPct !== null ? (h.firstPct >= 80 ? "val-good" : h.firstPct >= 65 ? "val-warn" : "val-bad") : "";
+            return `
+              <div class="jops-table-row dp-hub-cols">
+                <span class="jops-cell-main">${escape_html(h.hub)}<small class="jops-subline">${escape_html(h.province)}</small></span>
+                <span class="t-center"><b>${h.total}</b></span>
+                <span class="t-center">${h.firstPct !== null ? `<span class="jops-rate-pill ${ftCls}">${h.firstPct.toFixed(0)}%</span>` : "--"}</span>
+                <span class="t-center"><span class="jops-rate-pill ${retCls}">${h.retPct.toFixed(1)}%</span></span>
+                <span class="t-right">${h.avgDays !== null ? h.avgDays.toFixed(1) + " ngày" : "--"}</span>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+    return;
+  }
+
+  let provs = stats.provinces.filter((p) => {
+    if (_dpRegionFilter !== "all" && p.region !== _dpRegionFilter) return false;
+    if (!q) return true;
+    return bo_dau_tieng_viet(`${p.name} ${p.recLabel}`).toLowerCase().includes(q);
+  });
+
+  if (_dpSortMode === "volume_desc") {
+    provs.sort((a, b) => b.total - a.total);
+  } else if (_dpSortMode === "vtp_better") {
+    const score = (x) => (x.rec === "vtp" ? 3 : x.recLabel === "Nên test VTP" ? 2 : x.rec === "balanced" ? 1 : 0);
+    provs.sort((a, b) => score(b) - score(a) || b.total - a.total);
+  } else if (_dpSortMode === "first_try_asc") {
+    provs.sort((a, b) => (a.jntFirstPct ?? 999) - (b.jntFirstPct ?? 999) || b.total - a.total);
+  } else {
+    provs.sort((a, b) => b.totalRetPct - a.totalRetPct || b.total - a.total);
+  }
+
+  if (provs.length === 0) {
+    body.innerHTML = `<div class="jops-empty">Không có dữ liệu tỉnh nào trong khoảng ngày đã chọn.</div>`;
+    return;
+  }
+
+  const fmtCell = (tot, retPct, avgDays) => {
+    if (!tot) return `<span class="jops-muted">—</span>`;
+    const cls = retPct >= 25 ? "val-bad" : retPct >= 15 ? "val-warn" : "val-good";
+    return `<span class="jops-rate-pill ${cls}">${retPct.toFixed(1)}%</span><small class="jops-subline">${tot}đ${avgDays !== null ? " • " + avgDays.toFixed(1) + "ng" : ""}</small>`;
+  };
+
+  body.innerHTML = `
+    <div class="jops-table-wrap">
+      <div class="jops-table-head dp-prov-cols">
+        <span>Tỉnh / Thành</span>
+        <span class="t-center">J&amp;T (Hoàn / TB)</span>
+        <span class="t-center">Lần 1 J&amp;T</span>
+        <span class="t-center">VTP (Hoàn / TB)</span>
+        <span class="t-right">Gợi ý</span>
+      </div>
+      ${provs
+        .map((p) => {
+          const recCls = p.rec === "jnt" ? "dp-rec-jnt" : p.rec === "vtp" ? "dp-rec-vtp" : p.rec === "balanced" ? "dp-rec-bal" : "dp-rec-more";
+          const ftCls = p.jntFirstPct !== null ? (p.jntFirstPct >= 80 ? "val-good" : p.jntFirstPct >= 65 ? "val-warn" : "val-bad") : "";
+          return `
+            <div class="jops-table-row dp-prov-cols">
+              <span class="jops-cell-main">${escape_html(p.name)}<small class="jops-subline">${p.total} đơn</small></span>
+              <span class="t-center">${fmtCell(p.jntTot, p.jntRetPct, p.jntAvgDays)}</span>
+              <span class="t-center">${p.jntFirstPct !== null ? `<span class="jops-rate-pill ${ftCls}">${p.jntFirstPct.toFixed(0)}%</span>` : `<span class="jops-muted">--</span>`}</span>
+              <span class="t-center">${fmtCell(p.vtpTot, p.vtpRetPct, p.vtpAvgDays)}</span>
+              <span class="t-right"><span class="dp-rec-badge ${recCls}">${escape_html(p.recLabel)}</span></span>
+            </div>`;
+        })
+        .join("")}
+    </div>`;
+}
+
+async function load_and_render_delivery_perf_modal(forceReload = false) {
+  const modal = document.getElementById("deliveryPerfModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  const runId = ++_dpRunSeq;
+  _dpIsScanning = true;
+  const refBtn = document.getElementById("btnDeliveryPerfRefresh");
+  if (refBtn) refBtn.disabled = true;
+
+  try {
+    const def = get_delivery_time_default_range();
+    const st = delivery_perf_date_start || def.start;
+    const en = delivery_perf_date_end || st || def.end;
+    update_delivery_perf_date_btn_ui();
+
+    await Promise.all([hydrate_jnt_trace_intel_cache(), hydrate_delivery_time_cache()]);
+    if (runId !== _dpRunSeq) return;
+
+    _dpLastOrders = get_unique_shipped_orders_in_range(st, en);
+    render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
+
+    if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
+      set_delivery_perf_progress(true, 0, 100, "Đang tải danh sách đơn từ Google Sheet...");
+      await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
+      if (runId !== _dpRunSeq) return;
+      _dpLastOrders = get_unique_shipped_orders_in_range(st, en);
+      render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
+    }
+
+    const toScan = [];
+    for (const o of _dpLastOrders) {
+      if (!o._isJnt) continue;
+      const state = classify_sheet_order_state(o.trang_thai);
+      if (state !== "delivered" && state !== "returned_done" && state !== "returning") continue;
+      const hit = _jtiCacheMap[o._mvd];
+      if (!forceReload && hit && hit.final) continue;
+      toScan.push(o._mvd);
+      if (toScan.length >= 240) break;
+    }
+
+    if (toScan.length > 0) {
+      let lastDraw = 0;
+      set_delivery_perf_progress(true, 0, toScan.length, `Đang đo tỉ lệ giao lần 1 & bưu cục J&T (0/${toScan.length})...`);
+      await fetch_jnt_trace_intel_batch(toScan, runId, () => _dpRunSeq, (done, total) => {
+        set_delivery_perf_progress(true, done, total, `Đang đo tỉ lệ giao lần 1 & bưu cục J&T (${done}/${total})...`);
+        const t = Date.now();
+        if (t - lastDraw >= 450 || done >= total) {
+          lastDraw = t;
+          render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
+        }
+      });
+      if (runId !== _dpRunSeq) return;
+      save_jnt_trace_intel_cache_debounced(true);
+    }
+    set_delivery_perf_progress(false, 0, 0, "");
+    render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
+  } finally {
+    if (runId === _dpRunSeq) {
+      _dpIsScanning = false;
+      set_delivery_perf_progress(false, 0, 0, "");
+      if (refBtn) refBtn.disabled = false;
+    }
+  }
+}
+
+function ap_dung_khoang_ngay_delivery_perf_modal(st, en) {
+  const def = get_delivery_time_default_range();
+  delivery_perf_date_start = st || def.start;
+  delivery_perf_date_end = en || st || def.end;
+  delivery_perf_custom_range = true;
+  const calPopup = document.getElementById("calendarPopup");
+  calPopup?.classList.add("hidden");
+  calPopup?.classList.remove("is-modal-cal");
+  document.getElementById("btnDeliveryPerfDateRange")?.classList.remove("is-open");
+  const card = document.getElementById("deliveryPerfModalCard");
+  if (card) card.style.transform = "";
+  current_cal_target = null;
+  load_and_render_delivery_perf_modal(false);
+}
+
+async function open_delivery_perf_modal() {
+  const modal = document.getElementById("deliveryPerfModal");
+  if (!modal) return;
+  if (!delivery_perf_custom_range || !delivery_perf_date_start || !delivery_perf_date_end) {
+    const def = get_delivery_time_default_range();
+    delivery_perf_date_start = def.start;
+    delivery_perf_date_end = def.end;
+  }
+  update_delivery_perf_date_btn_ui();
+  await Promise.all([
+    _jtiCacheHydrated ? Promise.resolve() : hydrate_jnt_trace_intel_cache().catch(() => {}),
+    _dtCacheHydrated ? Promise.resolve() : hydrate_delivery_time_cache().catch(() => {}),
+  ]);
+  _dpLastOrders = get_unique_shipped_orders_in_range(delivery_perf_date_start, delivery_perf_date_end);
+  render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
+  modal.classList.remove("hidden");
+  load_and_render_delivery_perf_modal(false);
+}
+
+function close_delivery_perf_modal() {
+  _dpRunSeq += 1;
+  _dpIsScanning = false;
+  document.getElementById("deliveryPerfModal")?.classList.add("hidden");
+  const card = document.getElementById("deliveryPerfModalCard");
+  if (card) card.style.transform = "";
+  const refBtn = document.getElementById("btnDeliveryPerfRefresh");
+  if (refBtn) refBtn.disabled = false;
+  if (current_cal_target === "delivery_perf") {
+    const calPopup = document.getElementById("calendarPopup");
+    calPopup?.classList.add("hidden");
+    calPopup?.classList.remove("is-modal-cal");
+    document.getElementById("btnDeliveryPerfDateRange")?.classList.remove("is-open");
+    current_cal_target = null;
+  }
+}
+
+function init_jnt_ops_modals() {
+  setTimeout(() => {
+    hydrate_jnt_trace_intel_cache().catch(() => {});
+  }, 1200);
+
+  document.getElementById("btnOrderAlertsModal")?.addEventListener("click", open_order_alerts_modal);
+  document.getElementById("btnCloseOrderAlerts")?.addEventListener("click", close_order_alerts_modal);
+  document.getElementById("btnOrderAlertsRefresh")?.addEventListener("click", () => {
+    if (!_oaIsScanning) load_and_render_order_alerts_modal(true);
+  });
+  document.getElementById("orderAlertsModal")?.addEventListener("click", (e) => {
+    if (e.target && e.target.id === "orderAlertsModal") close_order_alerts_modal();
+  });
+  const btnOaDate = document.getElementById("btnOrderAlertsDateRange");
+  btnOaDate?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_calendar_popup("order_alerts", btnOaDate);
+  });
+  document.getElementById("orderAlertsSearch")?.addEventListener("input", () => {
+    if (_oaLastStats) render_order_alerts_modal(_oaLastStats);
+  });
+  document.getElementById("orderAlertsPickupHrs")?.addEventListener("change", (e) => {
+    _oaPickupThresholdHrs = Math.max(6, Number(e.target.value) || 24);
+    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+  });
+  document.getElementById("orderAlertsStuckHrs")?.addEventListener("change", (e) => {
+    _oaStuckThresholdHrs = Math.max(12, Number(e.target.value) || 48);
+    render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+  });
+
+  document.getElementById("btnReturnReasonsModal")?.addEventListener("click", open_return_reasons_modal);
+  document.getElementById("btnCloseReturnReasons")?.addEventListener("click", close_return_reasons_modal);
+  document.getElementById("btnReturnReasonsRefresh")?.addEventListener("click", () => {
+    if (!_rrIsScanning) load_and_render_return_reasons_modal(true);
+  });
+  document.getElementById("returnReasonsModal")?.addEventListener("click", (e) => {
+    if (e.target && e.target.id === "returnReasonsModal") close_return_reasons_modal();
+  });
+  const btnRrDate = document.getElementById("btnReturnReasonsDateRange");
+  btnRrDate?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_calendar_popup("return_reasons", btnRrDate);
+  });
+  document.getElementById("returnReasonsSearch")?.addEventListener("input", () => {
+    if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
+  });
+  document.querySelectorAll("#returnReasonsTabs [data-rr-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _rrActiveTab = btn.getAttribute("data-rr-tab") || "overview";
+      document.querySelectorAll("#returnReasonsTabs [data-rr-tab]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-rr-tab") === _rrActiveTab);
+      });
+      if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
+    });
+  });
+
+  document.getElementById("btnDeliveryPerfModal")?.addEventListener("click", open_delivery_perf_modal);
+  document.getElementById("btnCloseDeliveryPerf")?.addEventListener("click", close_delivery_perf_modal);
+  document.getElementById("btnDeliveryPerfRefresh")?.addEventListener("click", () => {
+    if (!_dpIsScanning) load_and_render_delivery_perf_modal(true);
+  });
+  document.getElementById("deliveryPerfModal")?.addEventListener("click", (e) => {
+    if (e.target && e.target.id === "deliveryPerfModal") close_delivery_perf_modal();
+  });
+  const btnDpDate = document.getElementById("btnDeliveryPerfDateRange");
+  btnDpDate?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle_calendar_popup("delivery_perf", btnDpDate);
+  });
+  document.getElementById("deliveryPerfSearch")?.addEventListener("input", () => {
+    if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
+  });
+  document.getElementById("deliveryPerfSort")?.addEventListener("change", (e) => {
+    _dpSortMode = String(e.target.value || "return_desc");
+    if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
+  });
+  document.querySelectorAll("#deliveryPerfTabs [data-dp-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _dpActiveTab = btn.getAttribute("data-dp-tab") || "province";
+      document.querySelectorAll("#deliveryPerfTabs [data-dp-tab]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-dp-tab") === _dpActiveTab);
+      });
+      if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
+    });
+  });
+  document.querySelectorAll("#deliveryPerfRegionTabs [data-dp-region]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _dpRegionFilter = btn.getAttribute("data-dp-region") || "all";
+      document.querySelectorAll("#deliveryPerfRegionTabs [data-dp-region]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-dp-region") === _dpRegionFilter);
+      });
+      if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
+    });
+  });
+
+  document.addEventListener("click", (e) => {
+    const map = {
+      order_alerts: { btn: btnOaDate, cardId: "orderAlertsModalCard" },
+      return_reasons: { btn: btnRrDate, cardId: "returnReasonsModalCard" },
+      delivery_perf: { btn: btnDpDate, cardId: "deliveryPerfModalCard" },
+    };
+    const cfg = map[current_cal_target];
+    if (cfg && !e.target.closest("#calendarPopup") && !e.target.closest("#" + (cfg.btn && cfg.btn.id))) {
+      const calPopup = document.getElementById("calendarPopup");
+      calPopup?.classList.add("hidden");
+      calPopup?.classList.remove("is-modal-cal");
+      cfg.btn?.classList.remove("is-open");
+      const card = document.getElementById(cfg.cardId);
+      if (card) card.style.transform = "";
+      current_cal_target = null;
+    }
+  });
+}
+
 let last_top_camp_snapshot = {
   start: "",
   end: "",
@@ -14517,6 +16088,9 @@ function update_cal_range_highlight() {
   const isSaleRepCal = current_cal_target === "sale_report";
   const isTopPostsCal = current_cal_target === "top_posts";
   const isDeliveryTimeCal = current_cal_target === "delivery_time";
+  const isOrderAlertsCal = current_cal_target === "order_alerts";
+  const isReturnReasonsCal = current_cal_target === "return_reasons";
+  const isDeliveryPerfCal = current_cal_target === "delivery_perf";
   let rStart = isOdCal
     ? (od_date_start || "")
     : isMcCal
@@ -14533,6 +16107,12 @@ function update_cal_range_highlight() {
     ? (top_posts_modal_date_start || current_start_date)
     : isDeliveryTimeCal
     ? (delivery_time_modal_date_start || current_start_date)
+    : isOrderAlertsCal
+    ? (order_alerts_date_start || current_start_date)
+    : isReturnReasonsCal
+    ? (return_reasons_date_start || current_start_date)
+    : isDeliveryPerfCal
+    ? (delivery_perf_date_start || current_start_date)
     : current_start_date;
   let rEnd = isOdCal
     ? (od_date_end || od_date_start || "")
@@ -14550,6 +16130,12 @@ function update_cal_range_highlight() {
     ? (top_posts_modal_date_end || top_posts_modal_date_start || current_end_date)
     : isDeliveryTimeCal
     ? (delivery_time_modal_date_end || delivery_time_modal_date_start || current_end_date)
+    : isOrderAlertsCal
+    ? (order_alerts_date_end || order_alerts_date_start || current_end_date)
+    : isReturnReasonsCal
+    ? (return_reasons_date_end || return_reasons_date_start || current_end_date)
+    : isDeliveryPerfCal
+    ? (delivery_perf_date_end || delivery_perf_date_start || current_end_date)
     : current_end_date;
 
   if (cal_pick_step === 1 && cal_temp_start) {
@@ -14740,6 +16326,12 @@ function render_calendar_grid(year, month) {
           ap_dung_khoang_ngay_top_posts_modal(st, en);
         } else if (current_cal_target === "delivery_time") {
           ap_dung_khoang_ngay_delivery_time_modal(st, en);
+        } else if (current_cal_target === "order_alerts") {
+          ap_dung_khoang_ngay_order_alerts_modal(st, en);
+        } else if (current_cal_target === "return_reasons") {
+          ap_dung_khoang_ngay_return_reasons_modal(st, en);
+        } else if (current_cal_target === "delivery_perf") {
+          ap_dung_khoang_ngay_delivery_perf_modal(st, en);
         } else {
           set_and_refresh(st, en);
         }
@@ -14776,8 +16368,10 @@ function toggle_calendar_popup(targetType, anchorBtn) {
     if (saleCardReset) saleCardReset.style.transform = "";
     const topCardReset = document.getElementById("topPostsModalCard");
     if (topCardReset) topCardReset.style.transform = "";
-    const dtCardReset = document.getElementById("deliveryTimeModalCard");
-    if (dtCardReset) dtCardReset.style.transform = "";
+    ["deliveryTimeModalCard", "orderAlertsModalCard", "returnReasonsModalCard", "deliveryPerfModalCard"].forEach((cid) => {
+      const el = document.getElementById(cid);
+      if (el) el.style.transform = "";
+    });
     current_cal_target = null;
     cal_pick_step = 0;
     cal_temp_start = null;
@@ -14807,6 +16401,12 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       ? (top_posts_modal_date_end || top_posts_modal_date_start || current_end_date || current_start_date)
       : current_cal_target === "delivery_time"
       ? (delivery_time_modal_date_end || delivery_time_modal_date_start || current_end_date || current_start_date)
+      : current_cal_target === "order_alerts"
+      ? (order_alerts_date_end || order_alerts_date_start || current_end_date || current_start_date)
+      : current_cal_target === "return_reasons"
+      ? (return_reasons_date_end || return_reasons_date_start || current_end_date || current_start_date)
+      : current_cal_target === "delivery_perf"
+      ? (delivery_perf_date_end || delivery_perf_date_start || current_end_date || current_start_date)
       : (current_end_date || current_start_date);
   const dt = parse_ymd_date(baseDateStr);
   current_cal_year = dt.getFullYear();
@@ -14824,7 +16424,10 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       current_cal_target === "exp_data" ||
       current_cal_target === "sale_report" ||
       current_cal_target === "top_posts" ||
-      current_cal_target === "delivery_time"
+      current_cal_target === "delivery_time" ||
+      current_cal_target === "order_alerts" ||
+      current_cal_target === "return_reasons" ||
+      current_cal_target === "delivery_perf"
   );
   calPopup.classList.remove("hidden");
   anchorBtn.classList.add("is-open");
@@ -14840,8 +16443,14 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       ? document.getElementById("topPostsModalCard")
       : current_cal_target === "delivery_time"
       ? document.getElementById("deliveryTimeModalCard")
+      : current_cal_target === "order_alerts"
+      ? document.getElementById("orderAlertsModalCard")
+      : current_cal_target === "return_reasons"
+      ? document.getElementById("returnReasonsModalCard")
+      : current_cal_target === "delivery_perf"
+      ? document.getElementById("deliveryPerfModalCard")
       : null;
-  ["exportDataCard", "saleReportModalCard", "topPostsModalCard", "deliveryTimeModalCard"].forEach((cid) => {
+  ["exportDataCard", "saleReportModalCard", "topPostsModalCard", "deliveryTimeModalCard", "orderAlertsModalCard", "returnReasonsModalCard", "deliveryPerfModalCard"].forEach((cid) => {
     const el = document.getElementById(cid);
     if (el && el !== rightSideCard) el.style.transform = "";
   });
@@ -14904,6 +16513,9 @@ function sync_cal_preset_sidebar_ui() {
   const isSaleRepCal = current_cal_target === "sale_report";
   const isTopPostsCal = current_cal_target === "top_posts";
   const isDeliveryTimeCal = current_cal_target === "delivery_time";
+  const isOrderAlertsCal = current_cal_target === "order_alerts";
+  const isReturnReasonsCal = current_cal_target === "return_reasons";
+  const isDeliveryPerfCal = current_cal_target === "delivery_perf";
   const allBtn = document.getElementById("btnCalAllDates");
   if (allBtn) allBtn.classList.toggle("hidden", !(isAllTableOd || isExpShipCal));
 
@@ -14923,6 +16535,12 @@ function sync_cal_preset_sidebar_ui() {
     ? (top_posts_modal_date_start || current_start_date)
     : isDeliveryTimeCal
     ? (delivery_time_modal_date_start || current_start_date)
+    : isOrderAlertsCal
+    ? (order_alerts_date_start || current_start_date)
+    : isReturnReasonsCal
+    ? (return_reasons_date_start || current_start_date)
+    : isDeliveryPerfCal
+    ? (delivery_perf_date_start || current_start_date)
     : current_start_date;
   const en = isOdCal
     ? od_date_end
@@ -14940,6 +16558,12 @@ function sync_cal_preset_sidebar_ui() {
     ? (top_posts_modal_date_end || current_end_date)
     : isDeliveryTimeCal
     ? (delivery_time_modal_date_end || current_end_date)
+    : isOrderAlertsCal
+    ? (order_alerts_date_end || current_end_date)
+    : isReturnReasonsCal
+    ? (return_reasons_date_end || current_end_date)
+    : isDeliveryPerfCal
+    ? (delivery_perf_date_end || current_end_date)
     : current_end_date;
   const activePreset = detect_active_cal_preset(st, en, isAllTableOd || isExpShipCal);
 
@@ -14974,6 +16598,12 @@ function apply_cal_preset_choice(preset) {
     ap_dung_khoang_ngay_top_posts_modal(st, en);
   } else if (current_cal_target === "delivery_time" && st && en) {
     ap_dung_khoang_ngay_delivery_time_modal(st, en);
+  } else if (current_cal_target === "order_alerts" && st && en) {
+    ap_dung_khoang_ngay_order_alerts_modal(st, en);
+  } else if (current_cal_target === "return_reasons" && st && en) {
+    ap_dung_khoang_ngay_return_reasons_modal(st, en);
+  } else if (current_cal_target === "delivery_perf" && st && en) {
+    ap_dung_khoang_ngay_delivery_perf_modal(st, en);
   } else if (st && en) {
     set_and_refresh(st, en);
   }
@@ -15913,7 +17543,7 @@ function is_mobile_pwa_safe_to_auto_reload() {
   try {
     const active = document.activeElement;
     if (active && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName || "")) return false;
-    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal", "#saleReportModal", "#topPostsModal", "#deliveryTimeModal"];
+    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal", "#saleReportModal", "#topPostsModal", "#deliveryTimeModal", "#orderAlertsModal", "#returnReasonsModal", "#deliveryPerfModal"];
     for (const sel of modalSelectors) {
       const el = document.querySelector(sel);
       if (el && !el.classList.contains("hidden")) return false;
@@ -16279,7 +17909,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1028";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1029";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -18612,6 +20242,21 @@ window.addEventListener("DOMContentLoaded", async () => {
         if (typeof close_delivery_time_modal === "function") close_delivery_time_modal();
         return;
       }
+      const orderAlertsMod = document.getElementById("orderAlertsModal");
+      if (orderAlertsMod && !orderAlertsMod.classList.contains("hidden")) {
+        if (typeof close_order_alerts_modal === "function") close_order_alerts_modal();
+        return;
+      }
+      const returnReasonsMod = document.getElementById("returnReasonsModal");
+      if (returnReasonsMod && !returnReasonsMod.classList.contains("hidden")) {
+        if (typeof close_return_reasons_modal === "function") close_return_reasons_modal();
+        return;
+      }
+      const deliveryPerfMod = document.getElementById("deliveryPerfModal");
+      if (deliveryPerfMod && !deliveryPerfMod.classList.contains("hidden")) {
+        if (typeof close_delivery_perf_modal === "function") close_delivery_perf_modal();
+        return;
+      }
       hide_all_popups();
       dong_bang_don_hang_chi_tiet();
       dong_bang_camp_mkt();
@@ -18624,6 +20269,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (typeof init_accounting_modal === "function") init_accounting_modal();
   if (typeof init_sale_and_top_posts_modals === "function") init_sale_and_top_posts_modals();
   if (typeof init_delivery_time_modal === "function") init_delivery_time_modal();
+  if (typeof init_jnt_ops_modals === "function") init_jnt_ops_modals();
   init_import_mvd_modal();
   if (typeof init_vtp_status_sync_modal === "function") init_vtp_status_sync_modal();
 
