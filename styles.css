@@ -18058,3 +18058,24 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   background: linear-gradient(180deg, #32241C 0%, #271C16 100%);
   color: #F3E9DC;
 }
+
+
+/* Instant snappy pop-in for Cảnh báo hoàn & Nguyên nhân hoàn (v8.6.1037) */
+@keyframes jopsPopIn {
+  from {
+    opacity: 0.72;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+#orderAlertsModal,
+#returnReasonsModal {
+  transition: none !important;
+}
+#orderAlertsModal .jops-modal-card,
+#returnReasonsModal .jops-modal-card {
+  animation: jopsPopIn 0.12s cubic-bezier(0.2, 0.9, 0.2, 1) forwards !important;
+}

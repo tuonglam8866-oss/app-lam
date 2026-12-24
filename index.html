@@ -62,7 +62,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="shortcut icon" href="/favicon.ico" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233D2314'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='10' fill='none' stroke='%23FAF5ED' stroke-width='2.5'/%3E%3Ctext x='32' y='45' font-family='Arial, sans-serif' font-size='38' font-weight='bold' fill='%23FAF5ED' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css?v=8.6.1035" />
+  <link rel="stylesheet" href="styles.css?v=8.6.1037" />
 </head>
 <body class="notranslate" translate="no">
   <!-- Ambient Background Decor -->
@@ -194,7 +194,7 @@
           <button type="button" id="btnSaleReportModal" class="rounded-btn od-sale-report-btn" title="Xem bảng Báo cáo Sale (chỉ tải dữ liệu khi bấm mở)">Báo cáo Sale</button>
           <button type="button" id="btnTopPostsModal" class="rounded-btn od-top-posts-btn" title="Xem bảng Top bài win (chỉ tải dữ liệu &amp; tương tác FB khi bấm mở)">Top bài win</button>
           <button type="button" id="btnDeliveryTimeModal" class="rounded-btn od-delivery-time-btn" title="Xem thời gian giao hàng trung bình Miền Bắc, Miền Nam &amp; từng tỉnh (chỉ tải dữ liệu khi bấm mở)">Thời gian giao</button>
-          <button type="button" id="btnOrderAlertsModal" class="rounded-btn od-order-alerts-btn" title="Cảnh báo đơn J&amp;T chậm lấy hàng, ngâm kho hoặc giao lỗi sắp hoàn">Cảnh báo đơn</button>
+          <button type="button" id="btnOrderAlertsModal" class="rounded-btn od-order-alerts-btn" title="Cảnh báo hoàn J&amp;T: chậm lấy hàng, ngâm kho hoặc giao lỗi sắp hoàn">Cảnh báo hoàn</button>
           <button type="button" id="btnReturnReasonsModal" class="rounded-btn od-return-reasons-btn" title="Phân tích nguyên nhân hoàn hàng theo Sale, MKT, Tỉnh và Sản phẩm">Nguyên nhân hoàn</button>
         </div>
 
@@ -497,7 +497,7 @@
         <div class="settings-section settings-inline-row">
           <div class="settings-version-left">
             <label class="settings-label" id="lblSettingVersion">Phiên bản:</label>
-<span class="header-ver-badge" id="headerVersionBadge">v8.6.1035</span>
+<span class="header-ver-badge" id="headerVersionBadge">v8.6.1037</span>
           </div>
           <button type="button" id="btnHeaderUpdate" class="rounded-btn btn-default btn-header-update settings-pill-btn" title="Nhấn để đồng bộ và cập nhật phiên bản mới nhất">
             <span class="refresh-icon update-arrow-icon" id="headerUpdateIcon">⬇</span>
@@ -1513,13 +1513,13 @@
     </div>
   </div>
 
-  <!-- MODAL 1: CẢNH BÁO ĐƠN (GIAO CHẬM / NGÂM KHO / SẮP HOÀN) -->
-  <div id="orderAlertsModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Cảnh báo đơn">
+  <!-- MODAL 1: CẢNH BÁO HOÀN (GIAO CHẬM / NGÂM KHO / SẮP HOÀN) -->
+  <div id="orderAlertsModal" class="order-detail-backdrop hidden" role="dialog" aria-modal="true" aria-label="Cảnh báo hoàn">
     <div class="export-cp-card jops-modal-card" id="orderAlertsModalCard">
       <div class="export-cp-header">
         <div class="export-cp-title-col">
           <div class="export-cp-title-wrap">
-            <h2 class="export-cp-title">CẢNH BÁO ĐƠN</h2>
+            <h2 class="export-cp-title">CẢNH BÁO HOÀN</h2>
           </div>
           <div class="export-cp-subtitle">Đơn J&amp;T chậm lấy hàng, ngâm bưu cục lâu hoặc giao lỗi lần 1–2 cần gọi thúc khách</div>
         </div>
@@ -1552,7 +1552,6 @@
         <div class="dt-progress-text" id="orderAlertsProgressText">Đang quét hành trình J&amp;T...</div>
       </div>
       <div class="jops-body">
-        <div class="jops-kpi-grid jops-kpi-4" id="orderAlertsKpiGrid"></div>
         <div class="jops-filter-bar">
           <input type="text" id="orderAlertsSearch" class="dt-prov-search jops-search-flex" placeholder="Tìm MVĐ, khách, SĐT, Sale, bưu cục..." autocomplete="off" />
           <div class="jops-dd-group">
@@ -1584,7 +1583,6 @@
             </div>
           </div>
         </div>
-        <div class="jops-meta-line" id="orderAlertsMeta"></div>
         <div class="jops-list-scroll" id="orderAlertsList"></div>
       </div>
     </div>
@@ -2043,7 +2041,7 @@
         <div class="pwa-apple-nav-brand">
           <span class="pwa-apple-mini-l" aria-hidden="true">L</span>
           <span class="pwa-apple-brand-name">APPLAM</span>
-          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1035</span>
+          <span class="pwa-apple-ver" id="pwaGateTopVer">v8.6.1037</span>
         </div>
         <nav class="pwa-apple-nav-links" aria-label="Mục trang">
           <a href="#secGateInstall">Cài đặt</a>
@@ -2256,6 +2254,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8.6.1035" defer></script>
+  <script src="app.js?v=8.6.1037" defer></script>
 </body>
 </html>
