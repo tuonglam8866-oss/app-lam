@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1032";
+const APP_FRONTEND_VERSION = "8.6.1034";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -729,7 +729,8 @@ async function teamWorkerPost(group,route,body,signal,timeout=7000){
   signal?.addEventListener("abort",abort,{once:true});
   const timer=setTimeout(abort,timeout);
   try{
-    if(group==="jnt" && ["localhost","127.0.0.1"].includes(location.hostname) && !window._jnt_logged_out_local){
+    const needsWebSession=group==="jnt" && route!=="jnt/open-trace";
+    if(needsWebSession && ["localhost","127.0.0.1"].includes(location.hostname) && !window._jnt_logged_out_local){
       try{
         const local=await fetch("/api/jnt-token?sync=1",{cache:"no-store",signal:ctrl.signal});
         const session=local.ok?await local.json():null;
@@ -739,7 +740,7 @@ async function teamWorkerPost(group,route,body,signal,timeout=7000){
         }
       }catch{}
     }
-    if(group==="jnt" && !headers["X-Jnt-Session"]){
+    if(needsWebSession && !headers["X-Jnt-Session"]){
       // Use the existing team session for read-only tracking when the local EXE has none.
       try {
         const session=await fetch(build_apps_script_url("mode=get_jnt_token"),{cache:"no-store",signal:ctrl.signal});
@@ -12852,9 +12853,9 @@ async function fetch_jnt_delivery_times_batch(mvds, runId, onBatchDone) {
     remaining = remaining.filter((m) => !_dtCacheMap[m] || !_dtCacheMap[m].c || !_dtCacheMap[m].s);
   }
 
-  // 2. Fallback tự động sang J&T Open API trace (30 MVĐ/lần, chạy mọi máy kể cả khi chưa đăng nhập J&T Web)
+  // 2. Fallback tự động sang J&T Open API trace (150 MVĐ/lần, chạy mọi máy kể cả khi chưa đăng nhập J&T Web)
   if (remaining.length > 0 && typeof window.call_jnt_open_apps_script === "function") {
-    const CHUNK_TRACE = 30;
+    const CHUNK_TRACE = 150;
     const baseDone = list.length - remaining.length;
     for (let i = 0; i < remaining.length; i += CHUNK_TRACE) {
       if (runId !== _dtRunSeq) return;
@@ -12953,7 +12954,7 @@ async function fetch_vtp_delivery_times_batch(mvds, runId, onBatchDone) {
 
   let authFailed = false;
   let fbDone = list.length - remaining.length;
-  const CONCURRENCY = 6;
+  const CONCURRENCY = Math.max(1, Math.min(8, Number(opts && opts.concurrency) || 6));
   let cursor = 0;
 
   const worker = async () => {
@@ -13454,13 +13455,13 @@ function extract_jnt_trace_intel(item) {
   };
 }
 
-async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone) {
+async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone, opts) {
   const list = Array.from(
     new Set(mvds.map((x) => String(x || "").trim().toUpperCase()).filter((x) => /^8\d{11}$/.test(x)))
   );
   if (list.length === 0 || typeof window.call_jnt_open_apps_script !== "function") return;
-  const CHUNK = 30;
-  const CONCURRENCY = 6;
+  const CHUNK = 150;
+  const CONCURRENCY = 2;
   const chunks = [];
   for (let i = 0; i < list.length; i += CHUNK) {
     chunks.push(list.slice(i, i + CHUNK));
@@ -13523,32 +13524,137 @@ async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone) 
 }
 
 let _jtiPrewarmStarted = false;
+let _jtiPrewarmSeq = 0;
+function abort_jnt_trace_prewarm() {
+  _jtiPrewarmSeq += 1;
+}
+
+async function prefilter_jnt_active_orders_via_web(mvds, runId, getRunSeq) {
+  if (!["localhost", "127.0.0.1"].includes(location.hostname)) return { checked: false, skipTrace: new Set() };
+  const list = Array.from(new Set(mvds.map((x) => String(x || "").trim().toUpperCase()).filter((x) => /^8\d{11}$/.test(x))));
+  const skipTrace = new Set();
+  if (list.length === 0) return { checked: true, skipTrace };
+  let added = 0;
+  let addedDt = 0;
+  const CHUNK_WEB = 200;
+  for (let i = 0; i < list.length; i += CHUNK_WEB) {
+    if (runId !== getRunSeq()) return { checked: false, skipTrace };
+    const chunk = list.slice(i, i + CHUNK_WEB);
+    try {
+      const resp = await fetch("/api/jnt-proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: "/api/order/v2/page",
+          method: "POST",
+          payload: { searchType: "waybillIds", current: 1, size: chunk.length, waybillIds: chunk },
+        }),
+      });
+      const j = resp.ok ? await resp.json().catch(() => null) : null;
+      if (!j || Number(j.code) !== 1 || !j.data || !Array.isArray(j.data.records)) {
+        return { checked: i > 0, skipTrace };
+      }
+      for (const rec of j.data.records) {
+        const wbInfo = rec.waybillNoInfo || {};
+        const wbNo = String(wbInfo.waybillNo || rec.waybillNo || "").trim().toUpperCase();
+        if (!wbNo) continue;
+        const statusCode = String(wbInfo.waybillStatusCode || rec.waybillStatusCode || "").trim();
+        const statusName = String(wbInfo.waybillStatusName || rec.waybillStatusName || "").trim();
+        const stUp = bo_dau_tieng_viet(statusName).toUpperCase();
+        const createMs = parse_jnt_datetime_ms(rec.orderCreateTime);
+        const collectMs = parse_jnt_datetime_ms(rec.collectTime || wbInfo.collectTime);
+        const signMs = parse_jnt_datetime_ms(rec.signTime || wbInfo.signTime);
+        const isDelivered = signMs > 0 || statusCode === "113" || (stUp.includes("KY NHAN") && !stUp.includes("CHUYEN HOAN")) || stUp.includes("GIAO THANH CONG");
+        const isReturnedDone = statusCode === "117" || stUp.includes("KY NHAN CHUYEN HOAN") || stUp.includes("HOAN THANH CONG");
+        const isCancelled = statusCode === "105" || statusCode === "121" || stUp.includes("HUY") || stUp.includes("CANCEL");
+        const isProblem = statusCode === "118" || statusCode === "120" || statusCode === "104" || stUp.includes("VAN DE") || stUp.includes("THAT BAI") || stUp.includes("CHUYEN HOAN");
+        const prov = String(rec.receiverAreaAddress || "").trim();
+        if (isDelivered || isReturnedDone || isCancelled) {
+          const prev = _jtiCacheMap[wbNo];
+          if (!prev || !prev.final) {
+            _jtiCacheMap[wbNo] = {
+              v: 2, fetchedAt: Date.now(), final: true, n: prev ? prev.n : 0,
+              orderMs: createMs || (prev && prev.orderMs) || 0,
+              pickMs: collectMs || (prev && prev.pickMs) || 0,
+              signMs: (isDelivered ? signMs : 0) || (prev && prev.signMs) || 0,
+              returnStartMs: (prev && prev.returnStartMs) || 0,
+              returnSignMs: isReturnedDone ? (signMs || Date.now()) : ((prev && prev.returnSignMs) || 0),
+              lastScanMs: signMs || collectMs || createMs || Date.now(),
+              lastCode: statusCode, lastName: statusName, lastDesc: (prev && prev.lastDesc) || statusName,
+              lastHub: (prev && prev.lastHub) || "", deliveryHub: (prev && prev.deliveryHub) || "",
+              lastProv: prov || (prev && prev.lastProv) || "",
+              deliveryAttempts: (prev && prev.deliveryAttempts) || 0,
+              failCount: (prev && prev.failCount) || 0,
+              firstTrySuccess: (prev && prev.firstTrySuccess) || false,
+              failDescs: (prev && prev.failDescs) || [],
+              bracketReasons: (prev && prev.bracketReasons) || [],
+            };
+            added += 1;
+          }
+          if (isDelivered && (collectMs || createMs) && signMs && signMs > (collectMs || createMs) && (!_dtCacheMap[wbNo] || !_dtCacheMap[wbNo].s)) {
+            _dtCacheMap[wbNo] = { c: collectMs || createMs, s: signMs, cr: createMs || 0, p: prov, k: "jnt", v: 1 };
+            addedDt += 1;
+          }
+          skipTrace.add(wbNo);
+        } else if (!collectMs && !isProblem) {
+          // Đơn chưa shipper lấy hàng: ghi nhận trực tiếp từ J&T Web, khỏi tốn request trace
+          _jtiCacheMap[wbNo] = {
+            v: 2, fetchedAt: Date.now(), final: false, n: 0,
+            orderMs: createMs || 0, pickMs: 0, signMs: 0, returnStartMs: 0, returnSignMs: 0,
+            lastScanMs: createMs || 0, lastCode: statusCode, lastName: statusName,
+            lastDesc: statusName || "Shipper J&T chưa quét lấy hàng",
+            lastHub: "", deliveryHub: "", lastProv: prov,
+            deliveryAttempts: 0, failCount: 0, firstTrySuccess: false, failDescs: [], bracketReasons: [],
+          };
+          added += 1;
+          skipTrace.add(wbNo);
+        }
+      }
+    } catch (e) {
+      return { checked: i > 0, skipTrace };
+    }
+  }
+  if (added > 0) save_jnt_trace_intel_cache_debounced();
+  if (addedDt > 0) save_delivery_time_cache_debounced();
+  return { checked: true, skipTrace };
+}
+
 async function prewarm_jnt_trace_intel_background() {
   if (_jtiPrewarmStarted) return;
   _jtiPrewarmStarted = true;
+  const mySeq = ++_jtiPrewarmSeq;
   try {
     await hydrate_jnt_trace_intel_cache();
+    if (mySeq !== _jtiPrewarmSeq) return;
     if (!Array.isArray(data_hien_tai) || data_hien_tai.length === 0) return;
     const defAlert = get_order_alerts_default_range();
     const defMonth = get_delivery_time_default_range();
     const st = defMonth.start < defAlert.start ? defMonth.start : defAlert.start;
-    const en = defAlert.end > defMonth.end ? defAlert.end : defMonth.end;
+    const en = defAlert.end > defMonth.end ? defAlert.end : defAlert.end;
     const orders = get_unique_shipped_orders_in_range(st, en);
     const nowMs = Date.now();
-    const targets = [];
+    const priorityHigh = []; // đơn hoàn & kiện vấn đề (ưu tiên nạp trước)
+    const priorityNorm = []; // đơn đang chạy khác
     for (const o of orders) {
       if (!o._isJnt) continue;
       const state = classify_sheet_order_state(o.trang_thai);
       if (state === "ignore" || state === "cancelled" || state === "delivered") continue;
       const hit = _jtiCacheMap[o._mvd];
       if (hit && hit.v === 2 && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
-      targets.push(o._mvd);
-      if (targets.length >= 180) break;
+      if (state === "returned_done" || state === "returning" || state === "problem") priorityHigh.push(o._mvd);
+      else priorityNorm.push(o._mvd);
     }
-    if (targets.length > 0) {
-      let seq = 1;
-      await fetch_jnt_trace_intel_batch(targets, 1, () => seq, null);
-      save_jnt_trace_intel_cache_debounced(true);
+    // Lọc nhanh đơn đang chạy bằng J&T Web proxy (200 MVĐ/lần) nếu đang chạy Desktop
+    let normFiltered = priorityNorm;
+    if (priorityNorm.length > 0) {
+      const pre = await prefilter_jnt_active_orders_via_web(priorityNorm, mySeq, () => _jtiPrewarmSeq);
+      if (mySeq !== _jtiPrewarmSeq) return;
+      if (pre && pre.skipTrace.size > 0) normFiltered = priorityNorm.filter((m) => !pre.skipTrace.has(m));
+    }
+    const targets = priorityHigh.concat(normFiltered).slice(0, 240);
+    if (targets.length > 0 && mySeq === _jtiPrewarmSeq) {
+      await fetch_jnt_trace_intel_batch(targets, mySeq, () => _jtiPrewarmSeq, null, { concurrency: 2 });
+      if (mySeq === _jtiPrewarmSeq) save_jnt_trace_intel_cache_debounced(true);
     }
   } catch (e) {}
 }
@@ -13929,10 +14035,20 @@ async function load_and_render_order_alerts_modal(forceReload = false) {
       toScan.push(o._mvd);
     }
 
-    if (toScan.length > 0) {
+    let traceTargets = toScan;
+    if (traceTargets.length > 0 && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+      set_order_alerts_progress(true, 0, traceTargets.length, `Đang lọc nhanh qua J&T Web (${traceTargets.length} đơn)...`);
+      const pre = await prefilter_jnt_active_orders_via_web(traceTargets, runId, () => _oaRunSeq);
+      if (runId !== _oaRunSeq) return;
+      if (pre && pre.skipTrace.size > 0) {
+        traceTargets = traceTargets.filter((m) => !pre.skipTrace.has(m));
+        render_order_alerts_modal(compute_order_alerts_stats(_oaLastOrders, _jtiCacheMap, Date.now(), _oaPickupThresholdHrs, _oaStuckThresholdHrs));
+      }
+    }
+    if (traceTargets.length > 0) {
       let lastDraw = 0;
-      set_order_alerts_progress(true, 0, toScan.length, `Đang quét hành trình J&T (0/${toScan.length})...`);
-      await fetch_jnt_trace_intel_batch(toScan, runId, () => _oaRunSeq, (done, total) => {
+      set_order_alerts_progress(true, 0, traceTargets.length, `Đang quét hành trình J&T (0/${traceTargets.length})...`);
+      await fetch_jnt_trace_intel_batch(traceTargets, runId, () => _oaRunSeq, (done, total) => {
         set_order_alerts_progress(true, done, total, `Đang quét hành trình J&T (${done}/${total})...`);
         const t = Date.now();
         if (t - lastDraw >= 400 || done >= total) {
@@ -13970,6 +14086,7 @@ function ap_dung_khoang_ngay_order_alerts_modal(st, en) {
 }
 
 async function open_order_alerts_modal() {
+  abort_jnt_trace_prewarm();
   const modal = document.getElementById("orderAlertsModal");
   if (!modal) return;
   if (!order_alerts_custom_range || !order_alerts_date_start || !order_alerts_date_end) {
@@ -14199,7 +14316,7 @@ function compute_return_reasons_stats(orders, intelCache) {
           topReasonPct: topPct,
         };
       })
-      .sort((a, b) => b.returns - a.returns || b.returnRate - a.returnRate);
+      .sort((a, b) => b.returnRate - a.returnRate || b.returns - a.returns);
 
   const reasons = Object.values(reasonMap)
     .map((r) => ({ ...r, pct: totalClassified > 0 ? (r.count / totalClassified) * 100 : 0 }))
@@ -14412,6 +14529,7 @@ function ap_dung_khoang_ngay_return_reasons_modal(st, en) {
 }
 
 async function open_return_reasons_modal() {
+  abort_jnt_trace_prewarm();
   const modal = document.getElementById("returnReasonsModal");
   if (!modal) return;
   if (!return_reasons_custom_range || !return_reasons_date_start || !return_reasons_date_end) {
@@ -17590,7 +17708,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1032";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1034";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -29063,6 +29181,28 @@ const prep = _exp_ship_last_prepared;
   }
 
   async function call_jnt_open_apps_script(mode, bodyPayload) {
+    if (mode !== "jnt_open_trace") return post_jnt_apps_script(mode, bodyPayload);
+    const billCodes = bodyPayload?.billCodes;
+    if (!Array.isArray(billCodes) || !billCodes.length) return { ok: false, data: [] };
+    try {
+      const result = await teamWorkerPost("jnt", "jnt/open-trace", { billCodes }, undefined, 11000);
+      if (result?.ok && Array.isArray(result.data)) return result;
+    } catch {}
+    // Keep the Apps Script limit and never cache a partial failure as missing traces.
+    const data = [];
+    for (let i = 0; i < billCodes.length; i += 60) {
+      const parts = [billCodes.slice(i, i + 30), billCodes.slice(i + 30, i + 60)];
+      const results = await Promise.all(parts.filter(p => p.length).map(p =>
+        post_jnt_apps_script(mode, { billCodes: p }).catch(() => null)));
+      for (const r of results) {
+        if (!r?.ok || !Array.isArray(r.data)) return { ok: false, data: [], error: r?.error || r?.msg };
+        data.push(...r.data);
+      }
+    }
+    return { ok: true, data };
+  }
+
+  async function post_jnt_apps_script(mode, bodyPayload) {
     const apiKey = typeof get_apps_script_api_key === "function" ? get_apps_script_api_key() : "";
     if (!apiKey) return { ok: false, error: "Chưa có API Key hệ thống" };
     const gsUrl = build_apps_script_url("mode=" + encodeURIComponent(mode));
@@ -31455,7 +31595,7 @@ async function fetch_jnt_open_trace_records(mvds, onProgressCb) {
   if (list.length === 0 || typeof window.call_jnt_open_apps_script !== "function") {
     return { ok: false, results: [], message: "Thiếu hàm J&T Open API" };
   }
-  const CHUNK_SZ = 30;
+  const CHUNK_SZ = 150;
   for (let idx = 0; idx < list.length; idx += CHUNK_SZ) {
     const chunk = list.slice(idx, idx + CHUNK_SZ);
     if (typeof onProgressCb === "function") {
