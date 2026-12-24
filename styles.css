@@ -17589,12 +17589,16 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
 }
 .oa-search-box {
   flex: 0 1 240px;
+  width: 240px;
   max-width: 280px;
   min-width: 180px;
-  height: 32px;
+  height: 34px;
 }
 .oa-search-box .od-search-input {
   width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 0 26px 0 31px;
   font-size: 12.5px;
 }
 .oa-filter-dropdowns {

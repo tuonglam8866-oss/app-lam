@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1044";
+const APP_FRONTEND_VERSION = "8.6.1045";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13356,6 +13356,11 @@ function is_same_jnt_hub_name(a, b) {
   return na === nb || na.includes(nb) || nb.includes(na);
 }
 
+function is_jnt_pickup_fail_event(code, nameNorm, descRaw, problemTypeRaw) {
+  const txt = bo_dau_tieng_viet([nameNorm, descRaw, problemTypeRaw].filter(Boolean).join(" ")).toUpperCase();
+  return /(LAY HANG THAT BAI|KHONG LAY DUOC HANG|CHUA CO HANG DE LAY|PICKUP FAIL|QUA GIO LAY HANG|HEN LAI NGAY LAY|HEN LAI LAY HANG|SHOP CHUA SAN SANG|KHONG LIEN HE DUOC NGUOI GUI|NGUOI GUI HEN LAI)/.test(txt);
+}
+
 function extract_jnt_trace_intel(item) {
   if (!item || typeof item !== "object") return null;
   const detailsRaw = Array.isArray(item.details) ? item.details : [];
@@ -13401,6 +13406,11 @@ function extract_jnt_trace_intel(item) {
   for (const d of details) {
     const nm = bo_dau_tieng_viet(d.name).toUpperCase();
     const c = d.code;
+    const isProblemEvent = ["118", "120", "D204", "204"].includes(c) || nm.includes("VAN DE") || nm.includes("PROBLEM") || nm.includes("FAILURE") || nm.includes("KHONG THANH CONG") || d.name.includes("问题件");
+    if (isProblemEvent && (is_jnt_pickup_fail_event(c, nm, d.desc, d.problemType) || (orderMs > 0 && pickMs === 0 && deliveryAttempts === 0))) {
+      // Lỗi lấy hàng tại kho gửi trước khi shipper lấy hàng → không tính vào giao lỗi / ngâm bưu cục đích / lý do hoàn
+      continue;
+    }
     if (d.hub) lastHub = d.hub;
     if (d.prov) lastProv = d.prov;
     if (d.desc) pushBracket(d.desc);
@@ -13476,6 +13486,7 @@ function extract_jnt_trace_intel(item) {
 
   return {
     v: 2,
+    pfv: 2,
     fetchedAt: Date.now(),
     final: isFinal,
     n: details.length,
@@ -13926,38 +13937,54 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
     );
     if (!hasPicked) continue;
 
+    const hubTxt = String(intel.deliveryHub || intel.lastHub || "").trim();
+    const lastHubIsTransit = typeof intel.lastHubIsTransit === "boolean" ? intel.lastHubIsTransit : is_jnt_transit_hub_name(intel.lastHub || hubTxt);
+    const lastScanMs = Number(intel.lastScanMs || 0);
+    const idleHrs = lastScanMs > 0 ? Math.max(0, (nowMs - lastScanMs) / 3600000) : 0;
+    const isTransitNow =
+      lastCodeUp === "109" ||
+      lastNameNorm.includes("GUI HANG") ||
+      lastNameNorm.includes("DANG VAN CHUYEN") ||
+      lastNameNorm.includes("DEPARTURE") ||
+      (lastHubIsTransit && (lastCodeUp === "110" || lastCodeUp === "D207" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL")));
+    const failCount = Number(intel.failCount || 0);
+    const isOutForDeliveryFresh =
+      (lastCodeUp === "112" || lastCodeUp === "D202" || lastCodeUp === "202" || lastNameNorm.includes("DANG GIAO") || lastNameNorm.includes("ON DELIVERY")) &&
+      failCount === 0 &&
+      idleHrs < minHrs;
+
     const failTextNorm = bo_dau_tieng_viet([
       Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "",
       Array.isArray(intel.bracketReasons) ? intel.bracketReasons.join(" | ") : "",
       intel.lastDesc || "",
       intel.lastName || "",
     ].filter(Boolean).join(" | ")).toUpperCase();
-    const isRefused = REFUSED_RE.test(failTextNorm);
-    const isNoContact = NO_CONTACT_RE.test(failTextNorm);
+    const hasPickupFailText = is_jnt_pickup_fail_event("", "", failTextNorm, "");
+    const isRefused = !hasPickupFailText && REFUSED_RE.test(failTextNorm);
+    const isNoContact = !hasPickupFailText && NO_CONTACT_RE.test(failTextNorm);
 
-    const hubTxt = String(intel.deliveryHub || intel.lastHub || "").trim();
-    const lastHubIsTransit = typeof intel.lastHubIsTransit === "boolean" ? intel.lastHubIsTransit : is_jnt_transit_hub_name(intel.lastHub || hubTxt);
     const hasDeliveryEvidence = Boolean(
-      intel.deliveryAttempts > 0 || intel.failCount > 0 || DEST_HUB_CODES.has(lastCodeUp) || state === "problem" ||
+      intel.deliveryAttempts > 0 || failCount > 0 || DEST_HUB_CODES.has(lastCodeUp) || state === "problem" ||
       lastNameNorm.includes("DANG GIAO") || lastNameNorm.includes("VAN DE") || lastNameNorm.includes("THAT BAI") || lastNameNorm.includes("KHONG THANH CONG")
     );
     const inDestHub =
-      (intel.destHubArrMs > 0 && !lastHubIsTransit) ||
-      hasDeliveryEvidence ||
-      (hubTxt && !lastHubIsTransit && (lastCodeUp === "110" || lastCodeUp === "D207" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL")));
+      !lastHubIsTransit &&
+      ((intel.destHubArrMs > 0) ||
+        hasDeliveryEvidence ||
+        (hubTxt && (lastCodeUp === "110" || lastCodeUp === "D207" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL"))));
 
-    const refMs = Number(intel.destHubArrMs || 0) > 0 ? Number(intel.destHubArrMs) : Number(intel.lastScanMs || 0);
+    const refMs = Number(intel.destHubArrMs || 0) > 0 ? Number(intel.destHubArrMs) : lastScanMs;
     const hubHrs = refMs > 0 ? Math.max(0, (nowMs - refMs) / 3600000) : 0;
-    const isStuckDest = Boolean(inDestHub && hubHrs >= minHrs);
+    const isStuckDest = Boolean(!isTransitNow && !isOutForDeliveryFresh && inDestHub && hubHrs >= minHrs);
 
     if (!isRefused && !isNoContact && !isStuckDest) continue;
 
-    const failCount = Number(intel.failCount || 0);
-    const latestDesc =
+    const latestDescRaw =
       (intel.failDescs && intel.failDescs[intel.failDescs.length - 1]) ||
       intel.lastDesc ||
       intel.lastName ||
       "Đang nằm tại bưu cục đích chưa giao";
+    const latestDesc = is_jnt_pickup_fail_event("", "", latestDescRaw, "") ? (intel.lastDesc || intel.lastName || "Đang nằm tại bưu cục đích chưa giao") : latestDescRaw;
     const detailNote = failCount > 0 ? `Giao lỗi ${failCount} lần • ${latestDesc}` : latestDesc;
 
     let alertType = "stuck_dest_hub";
@@ -14149,7 +14176,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
       const state = classify_sheet_order_state(o.trang_thai);
       if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done" || state === "returning") continue;
       const hit = _jtiCacheMap[o._mvd];
-      const missingDestField = Boolean(hit && !hit.final && hit.n > 0 && hit.destHubArrMs === undefined);
+      const missingDestField = Boolean(hit && !hit.final && hit.n > 0 && (hit.destHubArrMs === undefined || hit.pfv !== 2));
       if (!forceReload && hit && !missingDestField && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
       toScan.push(o._mvd);
     }
@@ -17905,7 +17932,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1044";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1045";
   let winSizeMb = "";
   let macSizeMb = "";
 
