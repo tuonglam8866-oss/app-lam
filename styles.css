@@ -17587,6 +17587,10 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   justify-content: space-between;
   gap: 10px;
 }
+.rr-filter-bar {
+  justify-content: flex-start;
+  gap: 12px;
+}
 .oa-search-box {
   flex: 0 0 auto;
   width: 118px;

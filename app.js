@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1046";
+const APP_FRONTEND_VERSION = "8.6.1047";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14357,8 +14357,8 @@ let return_reasons_date_end = "";
 let return_reasons_custom_range = false;
 let _rrRunSeq = 0;
 let _rrIsScanning = false;
-let _rrActiveTab = "overview";
 let _rrSaleFilter = "all";
+let _rrProdFilter = "all";
 let _rrExpandedReasonKey = "";
 let _rrLastOrders = [];
 let _rrLastStats = null;
@@ -14385,11 +14385,12 @@ function set_return_reasons_progress(show, done, total, label) {
   if (text) text.textContent = label || `Đang phân tích hành trình hoàn (${done}/${total})...`;
 }
 
-function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
+function compute_return_reasons_stats(orders, intelCache, saleFilter = "all", prodFilter = "all") {
   const reasonMap = {};
   const byProv = new Map();
   const byProd = new Map();
   const activeSale = saleFilter && saleFilter !== "all" ? String(saleFilter).trim() : "";
+  const activeProd = prodFilter && prodFilter !== "all" ? String(prodFilter).trim().toUpperCase() : "";
 
   const touchGroup = (map, key, isReturn, resolved, cod) => {
     const k = String(key || "Chưa rõ").trim() || "Chưa rõ";
@@ -14417,6 +14418,12 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
   for (const o of Array.isArray(orders) ? orders : []) {
     if (!o || !o._isJnt) continue;
     if (activeSale && String(o.sale || "Chưa rõ").trim() !== activeSale) continue;
+    if (activeProd) {
+      const spArr = Array.isArray(o._spList) && o._spList.length > 0
+        ? o._spList.map((p) => String(p || "").trim().toUpperCase())
+        : [String(o.dong_sp || "").trim().toUpperCase()];
+      if (!spArr.includes(activeProd)) continue;
+    }
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
     const intel = intelCache ? intelCache[o._mvd] : null;
@@ -14502,15 +14509,26 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all") {
 function _rr_sync_and_compute(orders, intelCache) {
   const list = Array.isArray(orders) ? orders : [];
   const sales = [];
+  const prods = [];
   for (const o of list) {
     if (!o || !o._isJnt) continue;
     const state = classify_sheet_order_state(o.trang_thai);
     if (state === "ignore" || state === "cancelled") continue;
     const s = String(o.sale || "").trim();
     if (s) sales.push(s);
+    if (Array.isArray(o._spList) && o._spList.length > 0) {
+      for (const p of o._spList) {
+        const pt = String(p || "").trim().toUpperCase();
+        if (pt) prods.push(pt);
+      }
+    } else if (o.dong_sp) {
+      const pt = String(o.dong_sp || "").trim().toUpperCase();
+      if (pt) prods.push(pt);
+    }
   }
   _rrSaleFilter = sync_order_alerts_filter_dropdown("returnReasonsSaleMenu", "returnReasonsSaleLabel", "data-rr-sale", sales, _rrSaleFilter);
-  return compute_return_reasons_stats(list, intelCache, _rrSaleFilter);
+  _rrProdFilter = sync_order_alerts_filter_dropdown("returnReasonsProdMenu", "returnReasonsProdLabel", "data-rr-prod", prods, _rrProdFilter);
+  return compute_return_reasons_stats(list, intelCache, _rrSaleFilter, _rrProdFilter);
 }
 
 function render_return_reasons_modal(stats) {
@@ -14523,100 +14541,56 @@ function render_return_reasons_modal(stats) {
   if (stats.reasons.length === 0) {
     body.innerHTML = `<div class="jops-empty">${
       stats.totalReturned === 0
-        ? "Không có đơn hoàn J&amp;T nào có lý do hoàn trong khoảng ngày đã chọn."
+        ? "Không có đơn hoàn J&amp;T nào có lý do hoàn theo bộ lọc hiện tại."
         : "Đang tải mô tả nguyên nhân hoàn cụ thể từ J&amp;T..."
     }</div>`;
     return;
   }
 
-  const qRaw = String(document.getElementById("returnReasonsSearch")?.value || "").trim();
-  const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
-
-  if (_rrActiveTab === "overview") {
-    const activeReasons = stats.reasons.filter((r) => r.count > 0 && (!q || bo_dau_tieng_viet(`${r.label} ${r.owner}`).toLowerCase().includes(q)));
-    if (activeReasons.length === 0) {
-      body.innerHTML = `<div class="jops-empty">Không tìm thấy lý do nào khớp "${escape_html(qRaw)}".</div>`;
-      return;
-    }
-    body.innerHTML = `
-      <div class="rr-reason-list">
-        ${activeReasons
-          .map((r) => {
-            const isExp = _rrExpandedReasonKey === r.key;
-            const samplesHtml = isExp
-              ? `<div class="rr-samples-box">${r.samples
-                  .map(
-                    (sp) => `
-                    <div class="rr-sample-row">
-                      <div class="rr-sample-top">
-                        <button type="button" class="oa-copy-chip" data-copy-val="${escape_html(sp.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(sp.mvd)}</button>
-                        <b>${escape_html(sp.hoTen)}</b>
-                        <span class="jops-muted">Sale: ${escape_html(sp.sale)} • ${escape_html(sp.prov)}</span>
-                        <span class="rr-sample-cod">${escape_html(format_tien_vnd(sp.cod))}</span>
-                      </div>
-                      <div class="rr-sample-desc">${escape_html(sp.rawDesc)}</div>
-                    </div>`
-                  )
-                  .join("")}</div>`
-              : "";
-            return `
-          <div class="rr-reason-row${isExp ? " is-expanded" : ""}">
-            <button type="button" class="rr-reason-trigger" data-rr-expand="${r.key}" title="Bấm để xem mô tả chi tiết từng đơn">
-              <div class="rr-reason-head">
-                <div class="rr-reason-title-wrap">
-                  <span class="rr-reason-dot" style="background:${r.color}"></span>
-                  <span class="rr-reason-name">${escape_html(r.label)}</span>
-                  <span class="rr-owner-tag">${escape_html(r.owner)}</span>
-                </div>
-                <div class="rr-reason-nums">
-                  <b>${r.count} đơn</b>
-                  <span>(${r.pct.toFixed(1)}%)</span>
-                  <span class="rr-cod-chip">${escape_html(format_tien_vnd(r.cod))}</span>
-                  <span class="rr-expand-hint">${isExp ? "Thu gọn ▴" : "Chi tiết ▾"}</span>
-                </div>
-              </div>
-              <div class="rr-bar-track">
-                <div class="rr-bar-fill" style="width:${Math.max(2, Math.round(r.pct))}%;background:${r.color}"></div>
-              </div>
-            </button>
-            ${samplesHtml}
-          </div>`;
-          })
-          .join("")}
-      </div>`;
-    return;
-  }
-
-  const rowsMap = {
-    province: { title: "Tỉnh / Thành", list: stats.byProv },
-    product: { title: "Sản phẩm", list: stats.byProd },
-  };
-  const cfg = rowsMap[_rrActiveTab] || rowsMap.province;
-  const rows = cfg.list.filter((r) => !q || bo_dau_tieng_viet(`${r.name} ${r.topReasonLabel}`).toLowerCase().includes(q));
-
-  if (rows.length === 0) {
-    body.innerHTML = `<div class="jops-empty">Không tìm thấy mục nào khớp "${escape_html(qRaw)}".</div>`;
-    return;
-  }
-
+  const activeReasons = stats.reasons.filter((r) => r.count > 0);
   body.innerHTML = `
-    <div class="jops-table-wrap">
-      <div class="jops-table-head rr-grid-cols">
-        <span>${escape_html(cfg.title)}</span>
-        <span class="t-center">Số đơn</span>
-        <span class="t-center">Tỉ lệ hoàn</span>
-        <span>Nguyên nhân chính</span>
-      </div>
-      ${rows
+    <div class="rr-reason-list">
+      ${activeReasons
         .map((r) => {
-          const rateCls = r.returnRate >= 25 ? "val-bad" : r.returnRate >= 15 ? "val-warn" : "val-good";
+          const isExp = _rrExpandedReasonKey === r.key;
+          const samplesHtml = isExp
+            ? `<div class="rr-samples-box">${r.samples
+                .map(
+                  (sp) => `
+                  <div class="rr-sample-row">
+                    <div class="rr-sample-top">
+                      <button type="button" class="oa-copy-chip" data-copy-val="${escape_html(sp.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(sp.mvd)}</button>
+                      <b>${escape_html(sp.hoTen)}</b>
+                      <span class="jops-muted">Sale: ${escape_html(sp.sale)} • ${escape_html(sp.prov)}</span>
+                      <span class="rr-sample-cod">${escape_html(format_tien_vnd(sp.cod))}</span>
+                    </div>
+                    <div class="rr-sample-desc">${escape_html(sp.rawDesc)}</div>
+                  </div>`
+                )
+                .join("")}</div>`
+            : "";
           return `
-            <div class="jops-table-row rr-grid-cols">
-              <span class="jops-cell-main">${escape_html(r.name)}</span>
-              <span class="t-center"><b>${r.returns}</b><small class="jops-muted">/${r.totalClosed}</small></span>
-              <span class="t-center"><span class="jops-rate-pill ${rateCls}">${r.returnRate.toFixed(1)}%</span></span>
-              <span class="rr-top-reason">${escape_html(r.topReasonLabel)}${r.topReasonPct > 0 ? ` <b>(${r.topReasonPct}%)</b>` : ""}</span>
-            </div>`;
+        <div class="rr-reason-row${isExp ? " is-expanded" : ""}">
+          <button type="button" class="rr-reason-trigger" data-rr-expand="${r.key}" title="Bấm để xem mô tả chi tiết từng đơn">
+            <div class="rr-reason-head">
+              <div class="rr-reason-title-wrap">
+                <span class="rr-reason-dot" style="background:${r.color}"></span>
+                <span class="rr-reason-name">${escape_html(r.label)}</span>
+                <span class="rr-owner-tag">${escape_html(r.owner)}</span>
+              </div>
+              <div class="rr-reason-nums">
+                <b>${r.count} đơn</b>
+                <span>(${r.pct.toFixed(1)}%)</span>
+                <span class="rr-cod-chip">${escape_html(format_tien_vnd(r.cod))}</span>
+                <span class="rr-expand-hint">${isExp ? "Thu gọn ▴" : "Chi tiết ▾"}</span>
+              </div>
+            </div>
+            <div class="rr-bar-track">
+              <div class="rr-bar-fill" style="width:${Math.max(2, Math.round(r.pct))}%;background:${r.color}"></div>
+            </div>
+          </button>
+          ${samplesHtml}
+        </div>`;
         })
         .join("")}
     </div>`;
@@ -14846,6 +14820,10 @@ function init_jnt_ops_modals() {
     _rrSaleFilter = val;
     render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
   });
+  bindOaDynamicDropdown("returnReasonsProdDropdown", "returnReasonsProdBtn", "returnReasonsProdMenu", "data-rr-prod", (val) => {
+    _rrProdFilter = val;
+    render_return_reasons_modal(_rr_sync_and_compute(_rrLastOrders, _jtiCacheMap));
+  });
 
   document.getElementById("btnReturnReasonsModal")?.addEventListener("click", open_return_reasons_modal);
   document.getElementById("btnCloseReturnReasons")?.addEventListener("click", close_return_reasons_modal);
@@ -14872,21 +14850,6 @@ function init_jnt_ops_modals() {
       _rrExpandedReasonKey = _rrExpandedReasonKey === k ? "" : k;
       if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
     }
-  });
-  document.getElementById("returnReasonsSearch")?.addEventListener("input", () => {
-    clearTimeout(_rrSearchTimer);
-    _rrSearchTimer = setTimeout(() => {
-      if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
-    }, 100);
-  });
-  document.querySelectorAll("#returnReasonsTabs [data-rr-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      _rrActiveTab = btn.getAttribute("data-rr-tab") || "overview";
-      document.querySelectorAll("#returnReasonsTabs [data-rr-tab]").forEach((b) => {
-        b.classList.toggle("active", b.getAttribute("data-rr-tab") === _rrActiveTab);
-      });
-      if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
-    });
   });
 
   document.addEventListener("click", (e) => {
@@ -17939,7 +17902,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1046";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1047";
   let winSizeMb = "";
   let macSizeMb = "";
 
