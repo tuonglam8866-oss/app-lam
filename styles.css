@@ -17229,8 +17229,7 @@ html:not(.is-mobile-pwa) .date-control-frame .od-sale-report-btn,
 html:not(.is-mobile-pwa) .date-control-frame .od-top-posts-btn,
 html:not(.is-mobile-pwa) .date-control-frame .od-delivery-time-btn,
 html:not(.is-mobile-pwa) .date-control-frame .od-order-alerts-btn,
-html:not(.is-mobile-pwa) .date-control-frame .od-return-reasons-btn,
-html:not(.is-mobile-pwa) .date-control-frame .od-delivery-perf-btn {
+html:not(.is-mobile-pwa) .date-control-frame .od-return-reasons-btn {
   height: 33px !important;
   padding: 0 10px !important;
   font-size: 12.2px !important;
@@ -17392,8 +17391,7 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
 
 /* === J&T OPS ANALYTICS: CẢNH BÁO ĐƠN • NGUYÊN NHÂN HOÀN • HIỆU SUẤT GIAO (v8.6.1029) === */
 .date-control-frame .od-order-alerts-btn,
-.date-control-frame .od-return-reasons-btn,
-.date-control-frame .od-delivery-perf-btn {
+.date-control-frame .od-return-reasons-btn {
   height: 37px !important;
   padding: 0 13px !important;
   font-size: 13px !important;
@@ -17425,16 +17423,6 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   transform: translateY(-1px);
 }
 
-.od-delivery-perf-btn {
-  color: #FFFDF9;
-  background: linear-gradient(135deg, #3E6B52 0%, #2B4F3B 100%);
-  border: 1px solid #203C2C;
-  box-shadow: 0 2px 8px rgba(43, 79, 59, 0.22);
-}
-.od-delivery-perf-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #325843 0%, #22402F 100%);
-  transform: translateY(-1px);
-}
 
 [data-theme="dark"] .od-order-alerts-btn {
   background: linear-gradient(135deg, #C7523A 0%, #993724 100%);
@@ -17443,10 +17431,6 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
 [data-theme="dark"] .od-return-reasons-btn {
   background: linear-gradient(135deg, #BC6E38 0%, #8F4F22 100%);
   border-color: #D89464;
-}
-[data-theme="dark"] .od-delivery-perf-btn {
-  background: linear-gradient(135deg, #4E8567 0%, #36624A 100%);
-  border-color: #77B291;
 }
 
 .jops-modal-card {
@@ -17864,3 +17848,62 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   color: #D7C0AE;
 }
 [data-theme="dark"] .rr-bar-track { background: #3D2D23; }
+
+.rr-reason-trigger {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  border-radius: 9px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: background-color 0.15s ease;
+}
+.rr-reason-trigger:hover { background: #FAF3E8; }
+.rr-expand-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8C6447;
+  margin-left: 2px;
+}
+.rr-samples-box {
+  margin-top: 4px;
+  border: 1px solid #E9D9C6;
+  border-radius: 10px;
+  background: #FCF7F0;
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.rr-sample-row {
+  padding: 7px 10px;
+  border-bottom: 1px solid #EFE2D2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.rr-sample-row:last-child { border-bottom: none; }
+.rr-sample-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+.rr-sample-cod {
+  margin-left: auto;
+  font-weight: 800;
+  color: #6B442A;
+  font-size: 11.5px;
+}
+.rr-sample-desc {
+  font-size: 11.5px;
+  color: #7A4B2A;
+}
+[data-theme="dark"] .rr-reason-trigger:hover { background: #33251D; }
+[data-theme="dark"] .rr-samples-box { background: #231A14; border-color: #4B382C; }
+[data-theme="dark"] .rr-sample-row { border-color: #3B2B21; }
+[data-theme="dark"] .rr-sample-desc { color: #E5CDB8; }

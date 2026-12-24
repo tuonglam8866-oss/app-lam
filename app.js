@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1029";
+const APP_FRONTEND_VERSION = "8.6.1030";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13429,7 +13429,7 @@ function extract_jnt_trace_intel(item) {
 
 async function fetch_jnt_trace_intel_batch(mvds, runId, getRunSeq, onBatchDone) {
   const list = Array.from(
-    new Set(mvds.map((x) => String(x || "").trim().toUpperCase()).filter((x) => /^8d{11}$/.test(x)))
+    new Set(mvds.map((x) => String(x || "").trim().toUpperCase()).filter((x) => /^8\d{11}$/.test(x)))
   );
   if (list.length === 0 || typeof window.call_jnt_open_apps_script !== "function") return;
   const CHUNK = 30;
@@ -13508,7 +13508,7 @@ function get_unique_shipped_orders_in_range(startYmd, endYmd) {
         ...o,
         _mvd: mvd,
         _ymd: ymd,
-        _isJnt: /^8d{11}$/.test(mvd),
+        _isJnt: /^8\d{11}$/.test(mvd),
         _totalCod: Number(o.gia_ban) || 0,
         _spList: o.dong_sp ? [String(o.dong_sp).trim()] : [],
       });
@@ -13529,7 +13529,7 @@ function get_unique_shipped_orders_in_range(startYmd, endYmd) {
 }
 
 function classify_sheet_order_state(trangThaiRaw) {
-  const tt = bo_dau_tieng_viet(String(trangThaiRaw || "")).toUpperCase().replace(/s+/g, " ").trim();
+  const tt = bo_dau_tieng_viet(String(trangThaiRaw || "")).toUpperCase().replace(/\s+/g, " ").trim();
   if (tt.includes("DON TEST") || tt.includes("CHUA LEN DON")) return "ignore";
   if (tt === "HUY" || tt.includes("HUY DON") || tt.includes("DA HUY") || tt.includes("KHACH HUY")) return "cancelled";
   if (tt.includes("GIAO THANH CONG") || tt.includes("GIAO 1 PHAN")) return "delivered";
@@ -13541,7 +13541,7 @@ function classify_sheet_order_state(trangThaiRaw) {
 
 function parse_order_created_ms(o) {
   const tg = String((o && o.thoi_gian) || "").trim();
-  const mFull = tg.match(/^(d{1,2})[/-](d{1,2})[/-](d{2,4})(?:s+(d{1,2}):(d{2})(?::(d{2}))?)?/);
+  const mFull = tg.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (mFull) {
     let yr = Number(mFull[3]);
     if (yr < 100) yr += 2000;
@@ -13549,7 +13549,7 @@ function parse_order_created_ms(o) {
     if (!Number.isNaN(d.getTime())) return d.getTime();
   }
   const ymd = String((o && o._ymd) || "").trim();
-  if (/^d{4}-d{2}-d{2}$/.test(ymd)) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
     const [y, m, d] = ymd.split("-").map(Number);
     return new Date(y, m - 1, d, 12, 0, 0).getTime();
   }
@@ -13955,24 +13955,24 @@ const JNT_RETURN_REASON_DEFS = [
 const JNT_RETURN_REASON_BY_KEY = Object.fromEntries(JNT_RETURN_REASON_DEFS.map((r) => [r.key, r]));
 
 function classify_jnt_return_reason(textRaw) {
-  const s = bo_dau_tieng_viet(String(textRaw || "")).toUpperCase().replace(/s+/g, " ").trim();
+  const s = bo_dau_tieng_viet(String(textRaw || "")).toUpperCase().replace(/\s+/g, " ").trim();
   if (!s) return "other";
-  if (/(KHONG LIEN LAC|KHONG NGHE MAY|THUE BAO|TAT MAY|KHONG BAT MAY|KHONG GOI DUOC|SAI SO|SO DIEN THOAI KHONG DUNG|NO ANSWER|UNREACHABLE|POWER OFF)/.test(s)) {
+  if (/(KHONG LIEN LAC|KHONG NGHE MAY|KHONG NGHE|KHONG NHAC MAY|KHONG LIEN HE|THUE BAO|TAT MAY|KHOA MAY|KHONG BAT MAY|KHONG GOI DUOC|SAI SO|NHAM SO|SO DIEN THOAI KHONG DUNG|NO ANSWER|UNREACHABLE|POWER OFF)/.test(s)) {
     return "no_contact";
   }
-  if (/(TU CHOI|KHONG NHAN|HUY DON|KHONG DAT|BOM HANG|KHONG MUON NHAN|KHACH HUY|REFUS|REJECT|CANCEL)/.test(s)) {
+  if (/(TU CHOI|KHONG NHAN|HUY DON|KHONG DAT|BOM HANG|KHONG MUON NHAN|KHACH HUY|KHACH BAO HUY|DOI Y|KHONG CO TIEN|KHONG DU TIEN|DA MUA CHO KHAC|REFUS|REJECT|CANCEL)/.test(s)) {
     return "refused";
   }
-  if (/(HEN LAI|HEN GIAO|KHONG CO NHA|DI VANG|DOI NGAY|CHUA NHAN|KHONG O NHA|RESCHEDUL|POSTPON|NOT AT HOME)/.test(s)) {
+  if (/(HEN LAI|HEN GIAO|KHONG CO NHA|KHONG CO O NHA|DI VANG|DI CONG TAC|KHONG GAP|DOI NGAY|CHUA NHAN|KHONG O NHA|RESCHEDUL|POSTPON|NOT AT HOME)/.test(s)) {
     return "reschedule";
   }
-  if (/(SAI DIA CHI|DIA CHI KHONG|KHONG TIM THAY|THIEU THONG TIN|NGOAI PHAM VI|KHONG RO DIA CHI|WRONG ADDRESS|INVALID ADDRESS)/.test(s)) {
+  if (/(SAI DIA CHI|DIA CHI KHONG|KHONG TIM THAY|KHONG TIM DUOC|THIEU THONG TIN|NGOAI PHAM VI|KHONG RO DIA CHI|WRONG ADDRESS|INVALID ADDRESS)/.test(s)) {
     return "wrong_addr";
   }
-  if (/(KIEM HANG|SAI MAU|SAI SIZE|KHONG DUNG|CHE GIA|DOI HANG|COD CAO|SAI TIEN|KHONG GIONG)/.test(s)) {
+  if (/(KIEM HANG|SAI MAU|SAI SIZE|KHONG DUNG|CHE GIA|DOI HANG|COD CAO|SAI TIEN|KHONG GIONG|XEM HANG)/.test(s)) {
     return "inspect_mismatch";
   }
-  if (/(QUA HAN|LUU KHO|CHAM GIAO|THAT LAC|HU HONG|VO HANG|TAI NAN|THOI TIET|LOI VAN CHUYEN|OVERDUE|STORAGE)/.test(s)) {
+  if (/(QUA HAN|LUU KHO|CHAM GIAO|THAT LAC|HU HONG|VO HANG|TAI NAN|THOI TIET|LOI VAN CHUYEN|CHUYEN HOAN THEO YEU CAU|OVERDUE|STORAGE)/.test(s)) {
     return "carrier_issue";
   }
   return "other";
@@ -13984,6 +13984,7 @@ let return_reasons_custom_range = false;
 let _rrRunSeq = 0;
 let _rrIsScanning = false;
 let _rrActiveTab = "overview";
+let _rrExpandedReasonKey = "";
 let _rrLastOrders = [];
 let _rrLastStats = null;
 
@@ -14012,7 +14013,7 @@ function set_return_reasons_progress(show, done, total, label) {
 function compute_return_reasons_stats(orders, intelCache) {
   const reasonMap = {};
   for (const r of JNT_RETURN_REASON_DEFS) {
-    reasonMap[r.key] = { ...r, count: 0, cod: 0 };
+    reasonMap[r.key] = { ...r, count: 0, cod: 0, samples: [] };
   }
   const bySale = new Map();
   const byMkt = new Map();
@@ -14073,6 +14074,20 @@ function compute_return_reasons_stats(orders, intelCache) {
       reasonKey = classify_jnt_return_reason(descJoined);
       reasonMap[reasonKey].count += 1;
       reasonMap[reasonKey].cod += o._totalCod || 0;
+      const rawTraceNote =
+        (intel && Array.isArray(intel.failDescs) && intel.failDescs.length > 0 ? intel.failDescs.join(" • ") : "") ||
+        (intel && intel.lastDesc ? intel.lastDesc : "") ||
+        (o.ghi_chu ? String(o.ghi_chu).trim() : "") ||
+        (o._isJnt ? (intel ? "J&T không ghi chi tiết lý do trên hành trình" : "Đang chờ đọc hành trình J&T...") : "Đơn Viettel Post (không có mô tả chi tiết J&T)");
+      reasonMap[reasonKey].samples.push({
+        mvd: o._mvd,
+        hoTen: String(o.ho_ten || "Khách lẻ").trim(),
+        sale: saleName,
+        prov: provName,
+        cod: o._totalCod || 0,
+        isJnt: o._isJnt,
+        rawDesc: rawTraceNote,
+      });
     }
 
     touchGroup(bySale, saleName, isRet, reasonKey, o._totalCod || 0);
@@ -14145,28 +14160,60 @@ function render_return_reasons_modal(stats) {
     body.innerHTML = `
       <div class="rr-reason-list">
         ${activeReasons
-          .map(
-            (r) => `
-          <div class="rr-reason-row">
-            <div class="rr-reason-head">
-              <div class="rr-reason-title-wrap">
-                <span class="rr-reason-dot" style="background:${r.color}"></span>
-                <span class="rr-reason-name">${escape_html(r.label)}</span>
-                <span class="rr-owner-tag">${escape_html(r.owner)}</span>
+          .map((r) => {
+            const isExp = _rrExpandedReasonKey === r.key;
+            const samplesHtml = isExp
+              ? `<div class="rr-samples-box">${r.samples
+                  .slice(0, 60)
+                  .map(
+                    (sp) => `
+                    <div class="rr-sample-row">
+                      <div class="rr-sample-top">
+                        <button type="button" class="oa-copy-chip" data-copy-val="${escape_html(sp.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(sp.mvd)}</button>
+                        <b>${escape_html(sp.hoTen)}</b>
+                        <span class="jops-muted">Sale: ${escape_html(sp.sale)} • ${escape_html(sp.prov)}</span>
+                        <span class="rr-sample-cod">${escape_html(format_tien_vnd(sp.cod))}</span>
+                      </div>
+                      <div class="rr-sample-desc">${escape_html(sp.rawDesc)}</div>
+                    </div>`
+                  )
+                  .join("")}${r.samples.length > 60 ? `<div class="jops-muted" style="padding:4px 8px">Đang hiện 60/${r.samples.length} đơn...</div>` : ""}</div>`
+              : "";
+            return `
+          <div class="rr-reason-row${isExp ? " is-expanded" : ""}">
+            <button type="button" class="rr-reason-trigger" data-rr-expand="${r.key}" title="Bấm để xem mô tả chi tiết từng đơn">
+              <div class="rr-reason-head">
+                <div class="rr-reason-title-wrap">
+                  <span class="rr-reason-dot" style="background:${r.color}"></span>
+                  <span class="rr-reason-name">${escape_html(r.label)}</span>
+                  <span class="rr-owner-tag">${escape_html(r.owner)}</span>
+                </div>
+                <div class="rr-reason-nums">
+                  <b>${r.count} đơn</b>
+                  <span>(${r.pct.toFixed(1)}%)</span>
+                  <span class="rr-cod-chip">${escape_html(format_tien_vnd(r.cod))}</span>
+                  <span class="rr-expand-hint">${isExp ? "Thu gọn ▴" : "Chi tiết ▾"}</span>
+                </div>
               </div>
-              <div class="rr-reason-nums">
-                <b>${r.count} đơn</b>
-                <span>(${r.pct.toFixed(1)}%)</span>
-                <span class="rr-cod-chip">${escape_html(format_tien_vnd(r.cod))}</span>
+              <div class="rr-bar-track">
+                <div class="rr-bar-fill" style="width:${Math.max(2, Math.round(r.pct))}%;background:${r.color}"></div>
               </div>
-            </div>
-            <div class="rr-bar-track">
-              <div class="rr-bar-fill" style="width:${Math.max(2, Math.round(r.pct))}%;background:${r.color}"></div>
-            </div>
-          </div>`
-          )
+            </button>
+            ${samplesHtml}
+          </div>`;
+          })
           .join("")}
       </div>`;
+    body.querySelectorAll("[data-rr-expand]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.getAttribute("data-rr-expand") || "";
+        _rrExpandedReasonKey = _rrExpandedReasonKey === k ? "" : k;
+        if (_rrLastStats) render_return_reasons_modal(_rrLastStats);
+      });
+    });
+    body.querySelectorAll("[data-copy-val]").forEach((btn) => {
+      btn.addEventListener("click", () => copy_quick_text_with_feedback(btn, btn.getAttribute("data-copy-val")));
+    });
     return;
   }
 
@@ -14319,431 +14366,6 @@ function close_return_reasons_modal() {
   }
 }
 
-// -------------------------------------------------------------------------
-// 3. HIỆU SUẤT GIAO (Bản đồ Tỉnh / Bưu cục & Smart Routing J&T vs VTP)
-// -------------------------------------------------------------------------
-let delivery_perf_date_start = "";
-let delivery_perf_date_end = "";
-let delivery_perf_custom_range = false;
-let _dpRunSeq = 0;
-let _dpIsScanning = false;
-let _dpActiveTab = "province";
-let _dpRegionFilter = "all";
-let _dpSortMode = "return_desc";
-let _dpLastOrders = [];
-let _dpLastStats = null;
-
-function update_delivery_perf_date_btn_ui() {
-  const def = get_delivery_time_default_range();
-  const st = delivery_perf_date_start || def.start;
-  const en = delivery_perf_date_end || st || def.end;
-  const txt = document.getElementById("deliveryPerfDateRangeText");
-  if (txt) txt.textContent = format_lazy_modal_date_label(st, en);
-  const badge = document.getElementById("deliveryPerfDayCountBadge");
-  if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
-}
-
-function set_delivery_perf_progress(show, done, total, label) {
-  const wrap = document.getElementById("deliveryPerfProgressWrap");
-  const fill = document.getElementById("deliveryPerfProgressFill");
-  const text = document.getElementById("deliveryPerfProgressText");
-  if (!wrap) return;
-  wrap.classList.toggle("hidden", !show);
-  if (!show) return;
-  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  if (fill) fill.style.width = `${pct}%`;
-  if (text) text.textContent = label || `Đang đo hiệu suất giao lần 1 & bưu cục (${done}/${total})...`;
-}
-
-function compute_delivery_perf_stats(orders, intelCache, dtCache) {
-  const provMap = new Map();
-  const hubMap = new Map();
-
-  let sumJntDel = 0, sumJntRet = 0, sumVtpDel = 0, sumVtpRet = 0;
-  let sumFirstTryOk = 0, sumFirstTryTotal = 0;
-  let recJntCount = 0, recVtpCount = 0;
-
-  for (const o of Array.isArray(orders) ? orders : []) {
-    if (!o) continue;
-    const state = classify_sheet_order_state(o.trang_thai);
-    if (state === "ignore" || state === "cancelled") continue;
-    const isDel = state === "delivered";
-    const isRet = state === "returned_done" || state === "returning";
-    if (!isDel && !isRet) continue;
-
-    const intel = o._isJnt && intelCache ? intelCache[o._mvd] : null;
-    const dtHit = dtCache ? dtCache[o._mvd] : null;
-    const loc = resolve_vn_province_and_region(
-      o.dia_chi || o.parent_dia_chi || "",
-      (dtHit && dtHit.p) || (intel && intel.lastProv) || "",
-      (dtHit && dtHit.vtpId) || 0
-    );
-    const provName = loc ? loc.name : "Chưa rõ tỉnh";
-    const regionKey = loc ? loc.region : "trung";
-
-    let pv = provMap.get(provName);
-    if (!pv) {
-      pv = {
-        name: provName,
-        region: regionKey,
-        jntDel: 0, jntRet: 0, jntFirstOk: 0, jntFirstTot: 0, jntHrs: 0, jntHrsCnt: 0,
-        vtpDel: 0, vtpRet: 0, vtpHrs: 0, vtpHrsCnt: 0,
-      };
-      provMap.set(provName, pv);
-    }
-
-    let hours = 0;
-    if (dtHit && dtHit.c && dtHit.s && dtHit.s > dtHit.c) {
-      const h = (Number(dtHit.s) - Number(dtHit.c)) / 3600000;
-      if (h > 0 && h <= 720) hours = h;
-    } else if (intel && intel.signMs > 0 && (intel.pickMs || intel.orderMs)) {
-      const h = (intel.signMs - (intel.pickMs || intel.orderMs)) / 3600000;
-      if (h > 0 && h <= 720) hours = h;
-    }
-
-    if (o._isJnt) {
-      if (isDel) { pv.jntDel += 1; sumJntDel += 1; }
-      if (isRet) { pv.jntRet += 1; sumJntRet += 1; }
-      if (hours > 0) { pv.jntHrs += hours; pv.jntHrsCnt += 1; }
-      if (intel && (intel.signMs > 0 || intel.n > 0)) {
-        pv.jntFirstTot += 1;
-        sumFirstTryTotal += 1;
-        if (isDel && intel.firstTrySuccess) {
-          pv.jntFirstOk += 1;
-          sumFirstTryOk += 1;
-        }
-      }
-      if (intel && intel.deliveryHub) {
-        const hKey = `${intel.deliveryHub}||${provName}`;
-        let hb = hubMap.get(hKey);
-        if (!hb) {
-          hb = { hub: intel.deliveryHub, province: provName, region: regionKey, del: 0, ret: 0, firstOk: 0, firstTot: 0, hrs: 0, hrsCnt: 0, failSum: 0 };
-          hubMap.set(hKey, hb);
-        }
-        if (isDel) hb.del += 1;
-        if (isRet) hb.ret += 1;
-        hb.firstTot += 1;
-        if (isDel && intel.firstTrySuccess) hb.firstOk += 1;
-        if (hours > 0) { hb.hrs += hours; hb.hrsCnt += 1; }
-        hb.failSum += Number(intel.failCount || 0);
-      }
-    } else {
-      if (isDel) { pv.vtpDel += 1; sumVtpDel += 1; }
-      if (isRet) { pv.vtpRet += 1; sumVtpRet += 1; }
-      if (hours > 0) { pv.vtpHrs += hours; pv.vtpHrsCnt += 1; }
-    }
-  }
-
-  const provinces = Array.from(provMap.values()).map((pv) => {
-    const jntTot = pv.jntDel + pv.jntRet;
-    const vtpTot = pv.vtpDel + pv.vtpRet;
-    const total = jntTot + vtpTot;
-    const jntRetPct = jntTot > 0 ? (pv.jntRet / jntTot) * 100 : null;
-    const vtpRetPct = vtpTot > 0 ? (pv.vtpRet / vtpTot) * 100 : null;
-    const totalRetPct = total > 0 ? ((pv.jntRet + pv.vtpRet) / total) * 100 : 0;
-    const jntFirstPct = pv.jntFirstTot > 0 ? (pv.jntFirstOk / pv.jntFirstTot) * 100 : null;
-    const jntAvgDays = pv.jntHrsCnt > 0 ? pv.jntHrs / pv.jntHrsCnt / 24 : null;
-    const vtpAvgDays = pv.vtpHrsCnt > 0 ? pv.vtpHrs / pv.vtpHrsCnt / 24 : null;
-
-    let rec = "need_more";
-    let recLabel = "Cần thêm mẫu";
-    if (jntTot >= 3 && vtpTot >= 3) {
-      const diffRet = vtpRetPct - jntRetPct;
-      const diffDays = jntAvgDays !== null && vtpAvgDays !== null ? vtpAvgDays - jntAvgDays : 0;
-      if (diffRet >= 4 || (diffRet > -2 && diffDays >= 0.6)) {
-        rec = "jnt";
-        recLabel = "Ưu tiên J&T";
-        recJntCount += 1;
-      } else if (diffRet <= -4 || (diffRet < 2 && diffDays <= -0.6)) {
-        rec = "vtp";
-        recLabel = "Ưu tiên VTP";
-        recVtpCount += 1;
-      } else {
-        rec = "balanced";
-        recLabel = "Cân bằng";
-      }
-    } else if (jntTot >= 3 && vtpTot < 3) {
-      rec = jntRetPct <= 18 ? "jnt" : "need_more";
-      recLabel = jntRetPct <= 18 ? "J&T ổn định" : "Nên test VTP";
-      if (rec === "jnt") recJntCount += 1;
-    } else if (vtpTot >= 3 && jntTot < 3) {
-      rec = vtpRetPct <= 18 ? "vtp" : "need_more";
-      recLabel = vtpRetPct <= 18 ? "VTP ổn định" : "Nên test J&T";
-      if (rec === "vtp") recVtpCount += 1;
-    }
-
-    return {
-      ...pv,
-      jntTot, vtpTot, total,
-      jntRetPct, vtpRetPct, totalRetPct,
-      jntFirstPct, jntAvgDays, vtpAvgDays,
-      rec, recLabel,
-    };
-  });
-
-  const hubs = Array.from(hubMap.values())
-    .map((h) => {
-      const total = h.del + h.ret;
-      return {
-        ...h,
-        total,
-        retPct: total > 0 ? (h.ret / total) * 100 : 0,
-        firstPct: h.firstTot > 0 ? (h.firstOk / h.firstTot) * 100 : null,
-        avgDays: h.hrsCnt > 0 ? h.hrs / h.hrsCnt / 24 : null,
-      };
-    })
-    .sort((a, b) => b.total - a.total || b.retPct - a.retPct);
-
-  const overallJntTot = sumJntDel + sumJntRet;
-  const overallVtpTot = sumVtpDel + sumVtpRet;
-  return {
-    provinces,
-    hubs,
-    summary: {
-      jntFirstTryPct: sumFirstTryTotal > 0 ? (sumFirstTryOk / sumFirstTryTotal) * 100 : null,
-      jntFirstTryTotal: sumFirstTryTotal,
-      jntRetPct: overallJntTot > 0 ? (sumJntRet / overallJntTot) * 100 : null,
-      vtpRetPct: overallVtpTot > 0 ? (sumVtpRet / overallVtpTot) * 100 : null,
-      recJntCount,
-      recVtpCount,
-    },
-  };
-}
-
-function render_delivery_perf_modal(stats) {
-  _dpLastStats = stats;
-  const kpiWrap = document.getElementById("deliveryPerfKpiGrid");
-  const body = document.getElementById("deliveryPerfContent");
-  if (!kpiWrap || !body) return;
-
-  const s = stats.summary;
-  kpiWrap.innerHTML = `
-    <div class="jops-kpi-card dp-kpi-static">
-      <span class="jops-kpi-label">Giao thành công lần 1 (J&amp;T)</span>
-      <span class="jops-kpi-val">${s.jntFirstTryPct !== null ? s.jntFirstTryPct.toFixed(1) + "%" : "--"}</span>
-      <span class="jops-kpi-sub">${s.jntFirstTryTotal > 0 ? `Đo trên ${s.jntFirstTryTotal} đơn` : "Đang quét hành trình..."}</span>
-    </div>
-    <div class="jops-kpi-card dp-kpi-static">
-      <span class="jops-kpi-label">Tỉ lệ hoàn J&amp;T vs VTP</span>
-      <span class="jops-kpi-val dp-kpi-dual">${s.jntRetPct !== null ? s.jntRetPct.toFixed(1) + "%" : "--"} <small>/</small> ${s.vtpRetPct !== null ? s.vtpRetPct.toFixed(1) + "%" : "--"}</span>
-      <span class="jops-kpi-sub">J&amp;T Express / Viettel Post</span>
-    </div>
-    <div class="jops-kpi-card dp-kpi-static">
-      <span class="jops-kpi-label">Gợi ý Smart Routing</span>
-      <span class="jops-kpi-val dp-kpi-dual">${s.recJntCount} J&amp;T <small>•</small> ${s.recVtpCount} VTP</span>
-      <span class="jops-kpi-sub">${stats.hubs.length} bưu cục J&amp;T đã đo</span>
-    </div>`;
-
-  const qRaw = String(document.getElementById("deliveryPerfSearch")?.value || "").trim();
-  const q = qRaw ? bo_dau_tieng_viet(qRaw).toLowerCase() : "";
-
-  if (_dpActiveTab === "hub") {
-    const hubs = stats.hubs.filter((h) => {
-      if (_dpRegionFilter !== "all" && h.region !== _dpRegionFilter) return false;
-      if (!q) return true;
-      return bo_dau_tieng_viet(`${h.hub} ${h.province}`).toLowerCase().includes(q);
-    });
-    if (hubs.length === 0) {
-      body.innerHTML = `<div class="jops-empty">Chưa có dữ liệu bưu cục phát J&amp;T (bấm ↻ Làm mới hoặc đợi thanh quét chạy xong).</div>`;
-      return;
-    }
-    body.innerHTML = `
-      <div class="jops-table-wrap">
-        <div class="jops-table-head dp-hub-cols">
-          <span>Bưu cục phát (J&amp;T)</span>
-          <span class="t-center">Đơn</span>
-          <span class="t-center">Lần 1</span>
-          <span class="t-center">Hoàn</span>
-          <span class="t-right">TB giao</span>
-        </div>
-        ${hubs
-          .slice(0, 150)
-          .map((h) => {
-            const retCls = h.retPct >= 25 ? "val-bad" : h.retPct >= 15 ? "val-warn" : "val-good";
-            const ftCls = h.firstPct !== null ? (h.firstPct >= 80 ? "val-good" : h.firstPct >= 65 ? "val-warn" : "val-bad") : "";
-            return `
-              <div class="jops-table-row dp-hub-cols">
-                <span class="jops-cell-main">${escape_html(h.hub)}<small class="jops-subline">${escape_html(h.province)}</small></span>
-                <span class="t-center"><b>${h.total}</b></span>
-                <span class="t-center">${h.firstPct !== null ? `<span class="jops-rate-pill ${ftCls}">${h.firstPct.toFixed(0)}%</span>` : "--"}</span>
-                <span class="t-center"><span class="jops-rate-pill ${retCls}">${h.retPct.toFixed(1)}%</span></span>
-                <span class="t-right">${h.avgDays !== null ? h.avgDays.toFixed(1) + " ngày" : "--"}</span>
-              </div>`;
-          })
-          .join("")}
-      </div>`;
-    return;
-  }
-
-  let provs = stats.provinces.filter((p) => {
-    if (_dpRegionFilter !== "all" && p.region !== _dpRegionFilter) return false;
-    if (!q) return true;
-    return bo_dau_tieng_viet(`${p.name} ${p.recLabel}`).toLowerCase().includes(q);
-  });
-
-  if (_dpSortMode === "volume_desc") {
-    provs.sort((a, b) => b.total - a.total);
-  } else if (_dpSortMode === "vtp_better") {
-    const score = (x) => (x.rec === "vtp" ? 3 : x.recLabel === "Nên test VTP" ? 2 : x.rec === "balanced" ? 1 : 0);
-    provs.sort((a, b) => score(b) - score(a) || b.total - a.total);
-  } else if (_dpSortMode === "first_try_asc") {
-    provs.sort((a, b) => (a.jntFirstPct ?? 999) - (b.jntFirstPct ?? 999) || b.total - a.total);
-  } else {
-    provs.sort((a, b) => b.totalRetPct - a.totalRetPct || b.total - a.total);
-  }
-
-  if (provs.length === 0) {
-    body.innerHTML = `<div class="jops-empty">Không có dữ liệu tỉnh nào trong khoảng ngày đã chọn.</div>`;
-    return;
-  }
-
-  const fmtCell = (tot, retPct, avgDays) => {
-    if (!tot) return `<span class="jops-muted">—</span>`;
-    const cls = retPct >= 25 ? "val-bad" : retPct >= 15 ? "val-warn" : "val-good";
-    return `<span class="jops-rate-pill ${cls}">${retPct.toFixed(1)}%</span><small class="jops-subline">${tot}đ${avgDays !== null ? " • " + avgDays.toFixed(1) + "ng" : ""}</small>`;
-  };
-
-  body.innerHTML = `
-    <div class="jops-table-wrap">
-      <div class="jops-table-head dp-prov-cols">
-        <span>Tỉnh / Thành</span>
-        <span class="t-center">J&amp;T (Hoàn / TB)</span>
-        <span class="t-center">Lần 1 J&amp;T</span>
-        <span class="t-center">VTP (Hoàn / TB)</span>
-        <span class="t-right">Gợi ý</span>
-      </div>
-      ${provs
-        .map((p) => {
-          const recCls = p.rec === "jnt" ? "dp-rec-jnt" : p.rec === "vtp" ? "dp-rec-vtp" : p.rec === "balanced" ? "dp-rec-bal" : "dp-rec-more";
-          const ftCls = p.jntFirstPct !== null ? (p.jntFirstPct >= 80 ? "val-good" : p.jntFirstPct >= 65 ? "val-warn" : "val-bad") : "";
-          return `
-            <div class="jops-table-row dp-prov-cols">
-              <span class="jops-cell-main">${escape_html(p.name)}<small class="jops-subline">${p.total} đơn</small></span>
-              <span class="t-center">${fmtCell(p.jntTot, p.jntRetPct, p.jntAvgDays)}</span>
-              <span class="t-center">${p.jntFirstPct !== null ? `<span class="jops-rate-pill ${ftCls}">${p.jntFirstPct.toFixed(0)}%</span>` : `<span class="jops-muted">--</span>`}</span>
-              <span class="t-center">${fmtCell(p.vtpTot, p.vtpRetPct, p.vtpAvgDays)}</span>
-              <span class="t-right"><span class="dp-rec-badge ${recCls}">${escape_html(p.recLabel)}</span></span>
-            </div>`;
-        })
-        .join("")}
-    </div>`;
-}
-
-async function load_and_render_delivery_perf_modal(forceReload = false) {
-  const modal = document.getElementById("deliveryPerfModal");
-  if (!modal || modal.classList.contains("hidden")) return;
-  const runId = ++_dpRunSeq;
-  _dpIsScanning = true;
-  const refBtn = document.getElementById("btnDeliveryPerfRefresh");
-  if (refBtn) refBtn.disabled = true;
-
-  try {
-    const def = get_delivery_time_default_range();
-    const st = delivery_perf_date_start || def.start;
-    const en = delivery_perf_date_end || st || def.end;
-    update_delivery_perf_date_btn_ui();
-
-    await Promise.all([hydrate_jnt_trace_intel_cache(), hydrate_delivery_time_cache()]);
-    if (runId !== _dpRunSeq) return;
-
-    _dpLastOrders = get_unique_shipped_orders_in_range(st, en);
-    render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
-
-    if (!is_delivery_time_range_covered(st, en) && typeof tai_du_lieu_google_sheets === "function") {
-      set_delivery_perf_progress(true, 0, 100, "Đang tải danh sách đơn từ Google Sheet...");
-      await tai_du_lieu_google_sheets(false, "", "", true).catch(() => false);
-      if (runId !== _dpRunSeq) return;
-      _dpLastOrders = get_unique_shipped_orders_in_range(st, en);
-      render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
-    }
-
-    const toScan = [];
-    for (const o of _dpLastOrders) {
-      if (!o._isJnt) continue;
-      const state = classify_sheet_order_state(o.trang_thai);
-      if (state !== "delivered" && state !== "returned_done" && state !== "returning") continue;
-      const hit = _jtiCacheMap[o._mvd];
-      if (!forceReload && hit && hit.final) continue;
-      toScan.push(o._mvd);
-      if (toScan.length >= 240) break;
-    }
-
-    if (toScan.length > 0) {
-      let lastDraw = 0;
-      set_delivery_perf_progress(true, 0, toScan.length, `Đang đo tỉ lệ giao lần 1 & bưu cục J&T (0/${toScan.length})...`);
-      await fetch_jnt_trace_intel_batch(toScan, runId, () => _dpRunSeq, (done, total) => {
-        set_delivery_perf_progress(true, done, total, `Đang đo tỉ lệ giao lần 1 & bưu cục J&T (${done}/${total})...`);
-        const t = Date.now();
-        if (t - lastDraw >= 450 || done >= total) {
-          lastDraw = t;
-          render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
-        }
-      });
-      if (runId !== _dpRunSeq) return;
-      save_jnt_trace_intel_cache_debounced(true);
-    }
-    set_delivery_perf_progress(false, 0, 0, "");
-    render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
-  } finally {
-    if (runId === _dpRunSeq) {
-      _dpIsScanning = false;
-      set_delivery_perf_progress(false, 0, 0, "");
-      if (refBtn) refBtn.disabled = false;
-    }
-  }
-}
-
-function ap_dung_khoang_ngay_delivery_perf_modal(st, en) {
-  const def = get_delivery_time_default_range();
-  delivery_perf_date_start = st || def.start;
-  delivery_perf_date_end = en || st || def.end;
-  delivery_perf_custom_range = true;
-  const calPopup = document.getElementById("calendarPopup");
-  calPopup?.classList.add("hidden");
-  calPopup?.classList.remove("is-modal-cal");
-  document.getElementById("btnDeliveryPerfDateRange")?.classList.remove("is-open");
-  const card = document.getElementById("deliveryPerfModalCard");
-  if (card) card.style.transform = "";
-  current_cal_target = null;
-  load_and_render_delivery_perf_modal(false);
-}
-
-async function open_delivery_perf_modal() {
-  const modal = document.getElementById("deliveryPerfModal");
-  if (!modal) return;
-  if (!delivery_perf_custom_range || !delivery_perf_date_start || !delivery_perf_date_end) {
-    const def = get_delivery_time_default_range();
-    delivery_perf_date_start = def.start;
-    delivery_perf_date_end = def.end;
-  }
-  update_delivery_perf_date_btn_ui();
-  await Promise.all([
-    _jtiCacheHydrated ? Promise.resolve() : hydrate_jnt_trace_intel_cache().catch(() => {}),
-    _dtCacheHydrated ? Promise.resolve() : hydrate_delivery_time_cache().catch(() => {}),
-  ]);
-  _dpLastOrders = get_unique_shipped_orders_in_range(delivery_perf_date_start, delivery_perf_date_end);
-  render_delivery_perf_modal(compute_delivery_perf_stats(_dpLastOrders, _jtiCacheMap, _dtCacheMap));
-  modal.classList.remove("hidden");
-  load_and_render_delivery_perf_modal(false);
-}
-
-function close_delivery_perf_modal() {
-  _dpRunSeq += 1;
-  _dpIsScanning = false;
-  document.getElementById("deliveryPerfModal")?.classList.add("hidden");
-  const card = document.getElementById("deliveryPerfModalCard");
-  if (card) card.style.transform = "";
-  const refBtn = document.getElementById("btnDeliveryPerfRefresh");
-  if (refBtn) refBtn.disabled = false;
-  if (current_cal_target === "delivery_perf") {
-    const calPopup = document.getElementById("calendarPopup");
-    calPopup?.classList.add("hidden");
-    calPopup?.classList.remove("is-modal-cal");
-    document.getElementById("btnDeliveryPerfDateRange")?.classList.remove("is-open");
-    current_cal_target = null;
-  }
-}
-
 function init_jnt_ops_modals() {
   setTimeout(() => {
     hydrate_jnt_trace_intel_cache().catch(() => {});
@@ -14800,50 +14422,10 @@ function init_jnt_ops_modals() {
     });
   });
 
-  document.getElementById("btnDeliveryPerfModal")?.addEventListener("click", open_delivery_perf_modal);
-  document.getElementById("btnCloseDeliveryPerf")?.addEventListener("click", close_delivery_perf_modal);
-  document.getElementById("btnDeliveryPerfRefresh")?.addEventListener("click", () => {
-    if (!_dpIsScanning) load_and_render_delivery_perf_modal(true);
-  });
-  document.getElementById("deliveryPerfModal")?.addEventListener("click", (e) => {
-    if (e.target && e.target.id === "deliveryPerfModal") close_delivery_perf_modal();
-  });
-  const btnDpDate = document.getElementById("btnDeliveryPerfDateRange");
-  btnDpDate?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggle_calendar_popup("delivery_perf", btnDpDate);
-  });
-  document.getElementById("deliveryPerfSearch")?.addEventListener("input", () => {
-    if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
-  });
-  document.getElementById("deliveryPerfSort")?.addEventListener("change", (e) => {
-    _dpSortMode = String(e.target.value || "return_desc");
-    if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
-  });
-  document.querySelectorAll("#deliveryPerfTabs [data-dp-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      _dpActiveTab = btn.getAttribute("data-dp-tab") || "province";
-      document.querySelectorAll("#deliveryPerfTabs [data-dp-tab]").forEach((b) => {
-        b.classList.toggle("active", b.getAttribute("data-dp-tab") === _dpActiveTab);
-      });
-      if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
-    });
-  });
-  document.querySelectorAll("#deliveryPerfRegionTabs [data-dp-region]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      _dpRegionFilter = btn.getAttribute("data-dp-region") || "all";
-      document.querySelectorAll("#deliveryPerfRegionTabs [data-dp-region]").forEach((b) => {
-        b.classList.toggle("active", b.getAttribute("data-dp-region") === _dpRegionFilter);
-      });
-      if (_dpLastStats) render_delivery_perf_modal(_dpLastStats);
-    });
-  });
-
   document.addEventListener("click", (e) => {
     const map = {
       order_alerts: { btn: btnOaDate, cardId: "orderAlertsModalCard" },
       return_reasons: { btn: btnRrDate, cardId: "returnReasonsModalCard" },
-      delivery_perf: { btn: btnDpDate, cardId: "deliveryPerfModalCard" },
     };
     const cfg = map[current_cal_target];
     if (cfg && !e.target.closest("#calendarPopup") && !e.target.closest("#" + (cfg.btn && cfg.btn.id))) {
@@ -16090,7 +15672,6 @@ function update_cal_range_highlight() {
   const isDeliveryTimeCal = current_cal_target === "delivery_time";
   const isOrderAlertsCal = current_cal_target === "order_alerts";
   const isReturnReasonsCal = current_cal_target === "return_reasons";
-  const isDeliveryPerfCal = current_cal_target === "delivery_perf";
   let rStart = isOdCal
     ? (od_date_start || "")
     : isMcCal
@@ -16111,8 +15692,6 @@ function update_cal_range_highlight() {
     ? (order_alerts_date_start || current_start_date)
     : isReturnReasonsCal
     ? (return_reasons_date_start || current_start_date)
-    : isDeliveryPerfCal
-    ? (delivery_perf_date_start || current_start_date)
     : current_start_date;
   let rEnd = isOdCal
     ? (od_date_end || od_date_start || "")
@@ -16134,8 +15713,6 @@ function update_cal_range_highlight() {
     ? (order_alerts_date_end || order_alerts_date_start || current_end_date)
     : isReturnReasonsCal
     ? (return_reasons_date_end || return_reasons_date_start || current_end_date)
-    : isDeliveryPerfCal
-    ? (delivery_perf_date_end || delivery_perf_date_start || current_end_date)
     : current_end_date;
 
   if (cal_pick_step === 1 && cal_temp_start) {
@@ -16330,8 +15907,6 @@ function render_calendar_grid(year, month) {
           ap_dung_khoang_ngay_order_alerts_modal(st, en);
         } else if (current_cal_target === "return_reasons") {
           ap_dung_khoang_ngay_return_reasons_modal(st, en);
-        } else if (current_cal_target === "delivery_perf") {
-          ap_dung_khoang_ngay_delivery_perf_modal(st, en);
         } else {
           set_and_refresh(st, en);
         }
@@ -16368,7 +15943,7 @@ function toggle_calendar_popup(targetType, anchorBtn) {
     if (saleCardReset) saleCardReset.style.transform = "";
     const topCardReset = document.getElementById("topPostsModalCard");
     if (topCardReset) topCardReset.style.transform = "";
-    ["deliveryTimeModalCard", "orderAlertsModalCard", "returnReasonsModalCard", "deliveryPerfModalCard"].forEach((cid) => {
+    ["deliveryTimeModalCard", "orderAlertsModalCard", "returnReasonsModalCard"].forEach((cid) => {
       const el = document.getElementById(cid);
       if (el) el.style.transform = "";
     });
@@ -16405,8 +15980,6 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       ? (order_alerts_date_end || order_alerts_date_start || current_end_date || current_start_date)
       : current_cal_target === "return_reasons"
       ? (return_reasons_date_end || return_reasons_date_start || current_end_date || current_start_date)
-      : current_cal_target === "delivery_perf"
-      ? (delivery_perf_date_end || delivery_perf_date_start || current_end_date || current_start_date)
       : (current_end_date || current_start_date);
   const dt = parse_ymd_date(baseDateStr);
   current_cal_year = dt.getFullYear();
@@ -16426,8 +15999,7 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       current_cal_target === "top_posts" ||
       current_cal_target === "delivery_time" ||
       current_cal_target === "order_alerts" ||
-      current_cal_target === "return_reasons" ||
-      current_cal_target === "delivery_perf"
+      current_cal_target === "return_reasons"
   );
   calPopup.classList.remove("hidden");
   anchorBtn.classList.add("is-open");
@@ -16447,10 +16019,8 @@ function toggle_calendar_popup(targetType, anchorBtn) {
       ? document.getElementById("orderAlertsModalCard")
       : current_cal_target === "return_reasons"
       ? document.getElementById("returnReasonsModalCard")
-      : current_cal_target === "delivery_perf"
-      ? document.getElementById("deliveryPerfModalCard")
       : null;
-  ["exportDataCard", "saleReportModalCard", "topPostsModalCard", "deliveryTimeModalCard", "orderAlertsModalCard", "returnReasonsModalCard", "deliveryPerfModalCard"].forEach((cid) => {
+  ["exportDataCard", "saleReportModalCard", "topPostsModalCard", "deliveryTimeModalCard", "orderAlertsModalCard", "returnReasonsModalCard"].forEach((cid) => {
     const el = document.getElementById(cid);
     if (el && el !== rightSideCard) el.style.transform = "";
   });
@@ -16515,7 +16085,6 @@ function sync_cal_preset_sidebar_ui() {
   const isDeliveryTimeCal = current_cal_target === "delivery_time";
   const isOrderAlertsCal = current_cal_target === "order_alerts";
   const isReturnReasonsCal = current_cal_target === "return_reasons";
-  const isDeliveryPerfCal = current_cal_target === "delivery_perf";
   const allBtn = document.getElementById("btnCalAllDates");
   if (allBtn) allBtn.classList.toggle("hidden", !(isAllTableOd || isExpShipCal));
 
@@ -16539,8 +16108,6 @@ function sync_cal_preset_sidebar_ui() {
     ? (order_alerts_date_start || current_start_date)
     : isReturnReasonsCal
     ? (return_reasons_date_start || current_start_date)
-    : isDeliveryPerfCal
-    ? (delivery_perf_date_start || current_start_date)
     : current_start_date;
   const en = isOdCal
     ? od_date_end
@@ -16562,8 +16129,6 @@ function sync_cal_preset_sidebar_ui() {
     ? (order_alerts_date_end || current_end_date)
     : isReturnReasonsCal
     ? (return_reasons_date_end || current_end_date)
-    : isDeliveryPerfCal
-    ? (delivery_perf_date_end || current_end_date)
     : current_end_date;
   const activePreset = detect_active_cal_preset(st, en, isAllTableOd || isExpShipCal);
 
@@ -16602,8 +16167,6 @@ function apply_cal_preset_choice(preset) {
     ap_dung_khoang_ngay_order_alerts_modal(st, en);
   } else if (current_cal_target === "return_reasons" && st && en) {
     ap_dung_khoang_ngay_return_reasons_modal(st, en);
-  } else if (current_cal_target === "delivery_perf" && st && en) {
-    ap_dung_khoang_ngay_delivery_perf_modal(st, en);
   } else if (st && en) {
     set_and_refresh(st, en);
   }
@@ -17543,7 +17106,7 @@ function is_mobile_pwa_safe_to_auto_reload() {
   try {
     const active = document.activeElement;
     if (active && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName || "")) return false;
-    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal", "#saleReportModal", "#topPostsModal", "#deliveryTimeModal", "#orderAlertsModal", "#returnReasonsModal", "#deliveryPerfModal"];
+    const modalSelectors = ["#orderDetailsModal", "#campDetailsModal", "#settingsPopupModal", "#exportShipModal", "#vtpStatusSyncModal", "#importMvdModal", "#exportCpModal", "#accountingModal", "#saleReportModal", "#topPostsModal", "#deliveryTimeModal", "#orderAlertsModal", "#returnReasonsModal"];
     for (const sel of modalSelectors) {
       const el = document.querySelector(sel);
       if (el && !el.classList.contains("hidden")) return false;
@@ -17909,7 +17472,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1029";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1030";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -20250,11 +19813,6 @@ window.addEventListener("DOMContentLoaded", async () => {
       const returnReasonsMod = document.getElementById("returnReasonsModal");
       if (returnReasonsMod && !returnReasonsMod.classList.contains("hidden")) {
         if (typeof close_return_reasons_modal === "function") close_return_reasons_modal();
-        return;
-      }
-      const deliveryPerfMod = document.getElementById("deliveryPerfModal");
-      if (deliveryPerfMod && !deliveryPerfMod.classList.contains("hidden")) {
-        if (typeof close_delivery_perf_modal === "function") close_delivery_perf_modal();
         return;
       }
       hide_all_popups();
