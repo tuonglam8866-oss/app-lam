@@ -14672,6 +14672,8 @@ html.is-mobile-pwa .header-kpi-group {
   gap: 8px !important;
   min-width: 0 !important;
   align-items: stretch !important;
+  width: 100% !important;
+  flex: 1 1 100% !important;
 }
 
 html.is-mobile-pwa .carrier-return-anchor {
@@ -14744,6 +14746,7 @@ html.is-mobile-pwa .is-skeleton-leaving .cr-rate-pill {
 html.is-mobile-pwa .date-control-frame {
   width: 100% !important;
   max-width: 100% !important;
+  flex: 1 1 100% !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -15770,6 +15773,7 @@ html.is-mobile-pwa #authLockScreen .auth-lock-card {
 
   html.is-mobile-pwa .header-kpi-group {
     flex: 1 1 0% !important;
+    width: auto !important;
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
@@ -17358,4 +17362,26 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   justify-content: center;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 1px 4px rgba(61, 35, 20, 0.06);
+}
+
+
+/* === FOLDABLE / WIDE MOBILE PWA HEADER (v8.6.1028) === */
+@media (min-width: 560px) {
+  html.is-mobile-pwa .main-title-card .last-sync-text {
+    max-width: none !important;
+  }
+}
+
+@media (min-width: 720px) and (min-height: 561px) {
+  html.is-mobile-pwa .header-kpi-group {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 8px !important;
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  html.is-mobile-pwa .carrier-return-anchor {
+    grid-column: auto !important;
+  }
 }
