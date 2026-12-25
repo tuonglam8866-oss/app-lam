@@ -1366,16 +1366,23 @@ async function handle(req, res, body) {
             const svcAdd = dataMap.ORDER_SERVICE_ADD != null ? String(dataMap.ORDER_SERVICE_ADD) : '';
             const ordNote = dataMap.ORDER_NOTE != null ? String(dataMap.ORDER_NOTE) : '';
             let moneyCol = 0;
+            let codMasked = false;
             for (const ck of ['MONEY_COLLECTION', 'ORDER_COD', 'COD']) {
               if (dataMap[ck] == null) continue;
               const rawMc = String(dataMap[ck]).trim();
               if (!rawMc) continue;
+              if (rawMc.includes('*')) { codMasked = true; moneyCol = 0; break; }
               const mcNum = Number(rawMc);
-              if (Number.isFinite(mcNum) && mcNum > 0) { moneyCol = Math.round(mcNum); break; }
+              if (Number.isFinite(mcNum)) {
+                if (mcNum < 0) { codMasked = true; moneyCol = 0; break; }
+                if (mcNum > 0) { moneyCol = Math.round(mcNum); break; }
+                continue;
+              }
+              if (rawMc.startsWith('-')) { codMasked = true; moneyCol = 0; break; }
               const digits = rawMc.replace(/[^\d]/g, '');
               if (digits && Number(digits) > 0) { moneyCol = Number(digits); break; }
             }
-            const rec = { mvd: curMvd, orderStatus: ordStatus, serviceAdd: svcAdd, note: ordNote, qty: prodQty, moneyCollection: moneyCol };
+            const rec = { mvd: curMvd, orderStatus: ordStatus, serviceAdd: svcAdd, note: ordNote, qty: prodQty, moneyCollection: moneyCol, codMasked };
             if (includeTimes) {
               rec.acceptDate = dataMap.ORDER_ACCEPTDATE != null ? String(dataMap.ORDER_ACCEPTDATE) : '';
               rec.collectedDate = dataMap.COLLECTED_DATE != null ? String(dataMap.COLLECTED_DATE) : '';

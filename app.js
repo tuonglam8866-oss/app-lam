@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1057";
+const APP_FRONTEND_VERSION = "8.6.1058";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18010,7 +18010,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1057";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1058";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -32628,7 +32628,7 @@ function accumulate_mvd_sheet_row(entry, o, stNorm) {
     entry.activeRowCount = (entry.activeRowCount || 0) + 1;
     entry.activeGiaBan = (entry.activeGiaBan || 0) + rowGiaBan;
     entry.activeSheetCodThu = (entry.activeSheetCodThu || 0) + rowCodThu;
-    if (rowGiaBan > 0 && rowCodThu <= 0) entry.hasBlankActiveCodRow = true;
+    if (rowGiaBan > 0 && rowCodThu <= 10) entry.hasBlankActiveCodRow = true;
   }
   entry.hasMixedManualReturn = Boolean(entry.hasReturnRow && entry.hasNonReturnRow);
   if (stNorm === "GIAO THANH CONG" || stNorm === "GIAO 1 PHAN") {
@@ -32647,7 +32647,7 @@ function accumulate_mvd_sheet_row(entry, o, stNorm) {
     !entry.isCkFull &&
       entry.hasDeliveredRow &&
       (entry.totalGiaBan > 0 || entry.sheetCod === undefined) &&
-      (entry.sheetCodThuVe === 0 || entry.hasBlankActiveCodRow || entry.hasReturnRowWithCod || hasSpreadShort)
+      (entry.sheetCodThuVe <= 10 || entry.hasBlankActiveCodRow || entry.hasReturnRowWithCod || hasSpreadShort)
   );
 }
 
@@ -32826,7 +32826,7 @@ async function scan_combined_status_sync_modal() {
         (stNormPre === "GIAO THANH CONG" || stNormPre === "GIAO 1 PHAN") &&
         !isCkPre &&
         rowGiaPre > 0 &&
-        rowCodPre <= 0;
+        rowCodPre <= 10;
       if (ymd && ymd < effCutoffYmd && !isDeliveredMissingCod) continue;
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
       if (!rawMvd || rawMvd === "-" || rawMvd === "—" || rawMvd.length < 6) continue;
@@ -32934,23 +32934,42 @@ async function scan_combined_status_sync_modal() {
       let vtpLastErr = "";
       let vtpAuthStop = false;
       let vtpCursor = 0;
-      const fetchVtpChunk = (chunk) =>
+      const vtpRecsByKey = new Map();
+      const fetchVtpChunk = (mvdsArr) =>
         fetch_json_with_timeout(
           "/api/vtp-batch-status",
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mvds: chunk.map((e) => e.mvd) }),
+            body: JSON.stringify({ mvds: mvdsArr }),
           },
           25000,
           scanSignal
         ).catch((e) => ({ ok: false, message: (e && e.message) || "lỗi tra cứu" }));
+      const ingestVtpRecs = (recs) => {
+        for (const rec of recs || []) {
+          const mvdKey = String(rec.mvd || "").trim().toUpperCase();
+          const altKey = stripPkeKey(mvdKey);
+          const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
+          if (!info) continue;
+          const cKey = info.mvd.toUpperCase();
+          // Chặn lỗi cũ biến -1 thành 1đ từ bản exe cũ chưa khởi động lại
+          const cleanRec = { ...rec };
+          if (Number(cleanRec.moneyCollection) === 1 && !cleanRec.fromExcel) {
+            cleanRec.moneyCollection = 0;
+            cleanRec.codMasked = true;
+          }
+          vtpRecsByKey.set(cKey, { info, rec: cleanRec });
+          carrierRawByMvd.set(cKey, { carrier: "vtp", rec: cleanRec });
+        }
+      };
       const runVtpWorker = async () => {
         while (vtpCursor < vtpChunks.length && !vtpAuthStop && !scanSignal.aborted) {
           const chunk = vtpChunks[vtpCursor++];
-          let dVtp = await fetchVtpChunk(chunk);
+          const chunkMvds = chunk.map((e) => e.mvd);
+          let dVtp = await fetchVtpChunk(chunkMvds);
           if ((!dVtp || !dVtp.ok) && !(dVtp && dVtp.authExpired) && !scanSignal.aborted) {
-            dVtp = await fetchVtpChunk(chunk);
+            dVtp = await fetchVtpChunk(chunkMvds);
           }
           if (!dVtp || !dVtp.ok) {
             vtpFailChunks++;
@@ -32962,61 +32981,191 @@ async function scan_combined_status_sync_modal() {
             continue;
           }
           vtpDone += chunk.length;
-          for (const rec of dVtp.results || []) {
-            const mvdKey = String(rec.mvd || "").trim().toUpperCase();
-            const altKey = stripPkeKey(mvdKey);
-            const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
-            if (!info) continue;
-            const cKey = info.mvd.toUpperCase();
-            carrierRawByMvd.set(cKey, { carrier: "vtp", rec });
-            const rawTargetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
-            if (!rawTargetTag) {
-              skipReasonByMvd.set(cKey, `Chưa nhận diện được orderStatus=${rec.orderStatus} của VTP.`);
-              continue;
+          ingestVtpRecs(dVtp.results);
+          // Nếu bản exe cũ chưa tự thử PKE <-> bỏ PKE, chủ động gọi bù cho mã bị thiếu
+          const missingAltMvds = [];
+          for (const e of chunk) {
+            const cK = String(e.mvd || "").trim().toUpperCase();
+            if (!cK || vtpRecsByKey.has(cK)) continue;
+            if (/^PKE(?=\d)/i.test(cK)) missingAltMvds.push(cK.slice(3));
+            else if (/^\d{6,}$/.test(cK)) missingAltMvds.push("PKE" + cK);
+          }
+          if (missingAltMvds.length > 0 && !scanSignal.aborted) {
+            const dAlt = await fetchVtpChunk(missingAltMvds);
+            if (dAlt && dAlt.ok && Array.isArray(dAlt.results)) {
+              ingestVtpRecs(dAlt.results);
             }
-            const rawThuVal = Math.max(0, Math.round(Number(rec.moneyCollection) || 0));
-            const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawThuVal, PROTECTED_NORM, true);
-            const targetTag = ev.finalTag;
-            const isRetOrDel = ev.isDelivered || ev.targetNorm === "DA HOAN" || CARRIER_RETURN_CANCEL_NORM.has(ev.targetNorm);
-            const needZeroClear = Boolean(isRetOrDel && rawThuVal === 0 && (info.sheetCodThuVe || 0) > 0);
-            if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
-              skipReasonByMvd.set(cKey, `Khớp sẵn trên Sheet (trạng thái=${targetTag}, VTP moneyCollection=${rawThuVal}, Sheet COD=${info.sheetCodThuVe || 0}, Hàng hóa=${Array.from(info.hangHoaStatuses || []).join("/") || "trống"}).`);
-              if (FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
-                const recV = { s: ev.targetNorm, r: targetTag, c: rawThuVal, confirmedZero: rawThuVal === 0 };
-                const cAlt = stripPkeKey(cKey);
-                verifiedRealtimeUpdates[cKey] = recV;
-                if (cAlt && cAlt !== cKey) verifiedRealtimeUpdates[cAlt] = recV;
-              }
-              continue;
-            }
-            const vtpNoteParts = [];
-            if (ev.needCodUpdate || needZeroClear) {
-              vtpNoteParts.push(`COD thu về: ${format_tien_vnd(ev.thuVal)} (Sheet: ${format_tien_vnd(info.sheetCodThuVe || 0)})`);
-            } else if (ev.thuVal > 0) {
-              vtpNoteParts.push(`COD thu về: ${format_tien_vnd(ev.thuVal)}`);
-            }
-            if (ev.isShortUnsplit) vtpNoteParts.push("Giao 1 phần (cần tách tay dòng hoàn)");
-            if (ev.needHangHoaUpdate && ev.targetHangHoa) vtpNoteParts.push(`Hàng hóa: ${ev.targetHangHoa}`);
-            if (info.hasBlankChildMvd) vtpNoteParts.push("Điền đủ MVĐ dòng phụ");
-            changedItems.push({
-              carrier: "vtp",
-              mvd: info.mvd,
-              status: targetTag,
-              codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
-              overwriteCod: Boolean(ev.needCodUpdate || needZeroClear),
-              preserveReturnedRows: ev.preserveReturnedRows,
-              name: info.name,
-              phone: info.phone,
-              date: info.date,
-              qty: info.totalQty,
-              oldStatus: info.oldStatus,
-              codNote: vtpNoteParts.join(" • "),
-            });
-            counts[targetTag] = (counts[targetTag] || 0) + 1;
           }
         }
       };
       await Promise.all(Array.from({ length: Math.min(2, vtpChunks.length) }, () => runVtpWorker()));
+
+      // Nếu có đơn VTP giao thành công bị VTP Partner API mã hóa COD (-1 / trống) -> tự đối chiếu bù bằng Excel VTP Web để lấy đúng COD thực thu
+      const maskedVtpEntries = [];
+      for (const tInfo of vtpTargets) {
+        const cKey = String(tInfo.mvd || "").trim().toUpperCase();
+        const found = vtpRecsByKey.get(cKey);
+        if (!found) {
+          if (tInfo.needCodFill || tInfo.hasDeliveredRow) maskedVtpEntries.push(tInfo);
+          continue;
+        }
+        const rV = found.rec;
+        const rawTag = map_vtp_status_to_sheet_tag(rV, tInfo.totalQty);
+        const stN = normSt(rawTag);
+        const isDeliv = stN === "GIAO THANH CONG" || stN === "GIAO 1 PHAN";
+        const mcVal = Math.max(0, Math.round(Number(rV.moneyCollection) || 0));
+        if (isDeliv && !tInfo.isCkFull && (tInfo.totalGiaBan || 0) > 0 && (rV.codMasked || mcVal <= 10)) {
+          maskedVtpEntries.push(tInfo);
+        }
+      }
+      const isDesktopLocalVtp =
+        typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+      if (maskedVtpEntries.length > 0 && isDesktopLocalVtp && !scanSignal.aborted) {
+        let earliestMaskYmd = effCutoffYmd;
+        for (const me of maskedVtpEntries) {
+          if (me.ymd && me.ymd < earliestMaskYmd) earliestMaskYmd = me.ymd;
+        }
+        const pmS = earliestMaskYmd.split("-");
+        const maskStartStr = pmS.length === 3 ? `${pmS[2]}/${pmS[1]}/${pmS[0]}` : "";
+        const nowMaskDt = new Date();
+        const maskEndStr = `${String(nowMaskDt.getDate()).padStart(2, "0")}/${String(nowMaskDt.getMonth() + 1).padStart(2, "0")}/${nowMaskDt.getFullYear()}`;
+        const runVtpExcelFallback = async (forceDecryptFlag) => {
+          const rExp = await fetch("/api/vtp-export-excel", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mvds: maskedVtpEntries.map((e) => e.mvd),
+              startTime: maskStartStr,
+              endTime: maskEndStr,
+              forceDecrypt: Boolean(forceDecryptFlag),
+            }),
+          });
+          const dExp = await rExp.json().catch(() => null);
+          if (dExp && dExp.cancelled) return { cancelled: true, rows: [], maskedCount: 0 };
+          if (dExp && dExp.ok && Array.isArray(dExp.files) && dExp.files.length > 0) {
+            const parsedRows = [];
+            let mCnt = 0;
+            for (const b64 of dExp.files) {
+              if (!b64) continue;
+              const binStr = atob(String(b64));
+              const u8 = new Uint8Array(binStr.length);
+              for (let bi = 0; bi < binStr.length; bi++) u8[bi] = binStr.charCodeAt(bi);
+              const blob = new Blob([u8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+              const grid = await parse_xlsx_file_to_grid(blob);
+              const parsed = extract_vtp_excel_status_rows(grid);
+              if (parsed && Number(parsed.maskedCodCount) > 0) mCnt += Number(parsed.maskedCodCount);
+              if (parsed && Array.isArray(parsed.items)) {
+                for (const it of parsed.items) parsedRows.push(it);
+              }
+            }
+            return { cancelled: false, rows: parsedRows, maskedCount: mCnt };
+          }
+          return { cancelled: false, rows: [], maskedCount: 0 };
+        };
+        try {
+          set_vtp_sync_status_msg(`⏳ Phát hiện ${maskedVtpEntries.length} đơn VTP bị mã hóa COD (-1) — đang lấy COD thực thu từ VTP Web...`, "done");
+          let exRes = await runVtpExcelFallback(false);
+          if (!exRes.cancelled) {
+            let exDelivNeed = 0;
+            let exDelivGot = 0;
+            for (const rv of exRes.rows) {
+              const mk = String(rv.mvd || "").trim().toUpperCase();
+              const ak = stripPkeKey(mk);
+              const inf = mvdMap.get(mk) || (ak ? mvdNoPkeMap.get(ak) : null);
+              if (!inf || inf.isCkFull || !(inf.totalGiaBan > 0)) continue;
+              const stN = normSt(rv.vtpStatus);
+              if (stN.includes("GIAO THANH CONG") || stN.includes("PHAT THANH CONG")) {
+                exDelivNeed++;
+                if (rv.thuVal > 0) exDelivGot++;
+              }
+            }
+            if ((exRes.maskedCount > 0 || (exDelivNeed >= 1 && exDelivGot === 0)) && !scanSignal.aborted) {
+              set_vtp_sync_status_msg("🔒 Cột COD Viettel Post đang Mã hóa — bấm Giải mã ở cửa sổ VTP vừa mở để điền đúng COD...", "done");
+              const exRes2 = await runVtpExcelFallback(true);
+              if (!exRes2.cancelled && exRes2.rows.length > 0) exRes = exRes2;
+            }
+            for (const rv of exRes.rows) {
+              const mk = String(rv.mvd || "").trim().toUpperCase();
+              const ak = stripPkeKey(mk);
+              const inf = mvdMap.get(mk) || (ak ? mvdNoPkeMap.get(ak) : null);
+              if (!inf) continue;
+              const cKey = inf.mvd.toUpperCase();
+              const prevEntry = vtpRecsByKey.get(cKey);
+              const excelTag = map_vtp_excel_row_to_sheet_tag(rv.vtpStatus, rv.thuVal, inf.totalGiaBan || 0, Boolean(inf.isCkFull));
+              const mergedRec = {
+                ...(prevEntry ? prevEntry.rec : {}),
+                mvd: inf.mvd,
+                excelTag: excelTag || "",
+                vtpExcelStatus: rv.vtpStatus || "",
+                moneyCollection: Math.max(0, Math.round(Number(rv.thuVal) || 0)),
+                codMasked: false,
+                fromExcel: true,
+              };
+              vtpRecsByKey.set(cKey, { info: inf, rec: mergedRec });
+              carrierRawByMvd.set(cKey, { carrier: "vtp", rec: mergedRec });
+            }
+          }
+        } catch (eVtpEx) {
+          warnMsgs.push(`VTP Web Excel: ${(eVtpEx && eVtpEx.message) || "không lấy được COD giải mã"}`);
+        }
+      }
+
+      for (const { info, rec } of vtpRecsByKey.values()) {
+        const cKey = info.mvd.toUpperCase();
+        const rawTargetTag = rec.excelTag || map_vtp_status_to_sheet_tag(rec, info.totalQty);
+        if (!rawTargetTag) {
+          skipReasonByMvd.set(cKey, `Chưa nhận diện được orderStatus=${rec.orderStatus} của VTP.`);
+          continue;
+        }
+        const isMaskedCod = Boolean(rec.codMasked);
+        const rawThuVal = isMaskedCod ? 0 : Math.max(0, Math.round(Number(rec.moneyCollection) || 0));
+        const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawThuVal, PROTECTED_NORM, !isMaskedCod);
+        const targetTag = ev.finalTag;
+        const isRetOrDel = ev.isDelivered || ev.targetNorm === "DA HOAN" || CARRIER_RETURN_CANCEL_NORM.has(ev.targetNorm);
+        const needZeroClear = Boolean(!isMaskedCod && isRetOrDel && rawThuVal === 0 && (info.sheetCodThuVe || 0) > 0);
+        const needCodUpdateEff = isMaskedCod ? false : Boolean(ev.needCodUpdate || needZeroClear);
+        if (!ev.needStatusUpdate && !needCodUpdateEff && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+          skipReasonByMvd.set(
+            cKey,
+            isMaskedCod
+              ? `VTP đang mã hóa COD (-1) và chưa giải mã VTP Web — chưa thể điền COD tự động (Sheet COD=${info.sheetCodThuVe || 0}).`
+              : `Khớp sẵn trên Sheet (trạng thái=${targetTag}, VTP COD=${rawThuVal}${rec.fromExcel ? " từ VTP Web" : ""}, Sheet COD=${info.sheetCodThuVe || 0}, Hàng hóa=${Array.from(info.hangHoaStatuses || []).join("/") || "trống"}).`
+          );
+          if (!isMaskedCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
+            const recV = { s: ev.targetNorm, r: targetTag, c: rawThuVal, confirmedZero: rawThuVal === 0 };
+            const cAlt = stripPkeKey(cKey);
+            verifiedRealtimeUpdates[cKey] = recV;
+            if (cAlt && cAlt !== cKey) verifiedRealtimeUpdates[cAlt] = recV;
+          }
+          continue;
+        }
+        const vtpNoteParts = [];
+        if (isMaskedCod) {
+          vtpNoteParts.push("⚠️ VTP đang mã hóa COD (-1) — cần Giải mã VTP để lấy đúng COD");
+        } else if (needCodUpdateEff) {
+          vtpNoteParts.push(`COD thu về: ${format_tien_vnd(ev.thuVal)} (Sheet: ${format_tien_vnd(info.sheetCodThuVe || 0)})`);
+        } else if (ev.thuVal > 0) {
+          vtpNoteParts.push(`COD thu về: ${format_tien_vnd(ev.thuVal)}`);
+        }
+        if (ev.isShortUnsplit) vtpNoteParts.push("Giao 1 phần (cần tách tay dòng hoàn)");
+        if (ev.needHangHoaUpdate && ev.targetHangHoa) vtpNoteParts.push(`Hàng hóa: ${ev.targetHangHoa}`);
+        if (info.hasBlankChildMvd) vtpNoteParts.push("Điền đủ MVĐ dòng phụ");
+        changedItems.push({
+          carrier: "vtp",
+          mvd: info.mvd,
+          status: targetTag,
+          codCollected: !isMaskedCod && ev.thuVal > 0 ? ev.thuVal : 0,
+          overwriteCod: needCodUpdateEff,
+          preserveReturnedRows: ev.preserveReturnedRows,
+          name: info.name,
+          phone: info.phone,
+          date: info.date,
+          qty: info.totalQty,
+          oldStatus: info.oldStatus,
+          codNote: vtpNoteParts.join(" • "),
+        });
+        counts[targetTag] = (counts[targetTag] || 0) + 1;
+      }
       if (vtpFailChunks > 0) {
         warnMsgs.push(`VTP: ${vtpFailChunks} lô lỗi (${vtpLastErr})`);
       }
@@ -33151,7 +33300,7 @@ async function scan_combined_status_sync_modal() {
       const cached = verifiedCacheCombined[cKey];
       const apiText = rawInfo
         ? rawInfo.carrier === "vtp"
-          ? `VTP status=${rawInfo.rec.orderStatus} • moneyCollection=${format_tien_vnd(Number(rawInfo.rec.moneyCollection) || 0)}`
+          ? `VTP status=${rawInfo.rec.orderStatus || rawInfo.rec.vtpExcelStatus || "—"} • moneyCollection=${format_tien_vnd(Number(rawInfo.rec.moneyCollection) || 0)}${rawInfo.rec.codMasked ? " (BỊ MÃ HÓA -1)" : ""}${rawInfo.rec.fromExcel ? " (VTP Web)" : ""}`
           : `J&T ${rawInfo.sourceMode || ""} • code=${rawInfo.rec.statusCode || "—"} • "${rawInfo.rec.statusName || "—"}" • codValue=${rawInfo.rec.codValue ?? "trống"} • realCodValue=${rawInfo.rec.realCodValue ?? "trống"}`
         : inTargets
           ? "ĐÃ gửi quét nhưng API ĐVVC không trả về bản ghi này (kiểm tra lỗi/mạng/token)"
@@ -33277,7 +33426,7 @@ async function scan_jnt_status_sync_modal() {
         (stNormPre === "GIAO THANH CONG" || stNormPre === "GIAO 1 PHAN") &&
         !isCkPre &&
         rowGiaPre > 0 &&
-        rowCodPre <= 0;
+        rowCodPre <= 10;
       if (ymd && ymd < effCutoffYmd && !isDeliveredMissingCod) continue;
 
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
@@ -33802,7 +33951,7 @@ async function scan_vtp_status_sync_modal() {
         (stNormPre === "GIAO THANH CONG" || stNormPre === "GIAO 1 PHAN") &&
         !isCkPre &&
         rowGiaPre > 0 &&
-        rowCodPre <= 0;
+        rowCodPre <= 10;
       if (ymd && ymd < effCutoffYmd && !isDeliveredMissingCod) continue;
 
       const rawMvd = String(o.ma_van_don || o.parent_ma_van_don || "").trim();
