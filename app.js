@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1059";
+const APP_FRONTEND_VERSION = "8.6.1060";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14167,7 +14167,7 @@ function format_oa_compact_desc(rawNote) {
 function format_oa_compact_loc(province, hub) {
   const prov = String(province || "").trim();
   const h = String(hub || "")
-    .replace(/^\([A-Z0-9]{2,5}\)\s*/i, "")
+    .replace(/^\([^)]{2,6}\)\s*/i, "")
     .replace(/\s*-\s*(?:Quận|Huyện|Thị xã|Thành phố|TP\.?)\s+.*$/i, "")
     .trim();
   const parts = [prov, h].filter(Boolean);
@@ -14196,6 +14196,25 @@ function render_order_alerts_modal(stats, opts) {
     return (a._searchHay || bo_dau_tieng_viet(`${a.mvd} ${a.hoTen} ${a.sdt} ${a.sale} ${a.mkt} ${a.sp} ${a.hub} ${a.province} ${a.detailNote}`).toLowerCase()).includes(q);
   });
 
+  const saleThLabel = _oaSaleFilter !== "all" ? `Sale: ${_oaSaleFilter}` : "Sale";
+  const mktThLabel = _oaMktFilter !== "all" ? `MKT: ${_oaMktFilter}` : "MKT";
+  const caretSvg = `<svg class="xl-th-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>`;
+  const theadHtml = `<thead>
+        <tr>
+          <th class="xl-col-num">#</th>
+          <th class="xl-col-status">Trạng thái</th>
+          <th class="xl-col-mvd">Mã vận đơn</th>
+          <th class="xl-col-cust">Khách hàng</th>
+          <th class="xl-col-phone">SĐT</th>
+          <th class="xl-col-sale xl-th-filter-cell"><button type="button" class="xl-th-filter-btn${_oaSaleFilter !== "all" ? " is-filtered" : ""}" data-oa-th-filter="sale" title="Lọc theo Sale"><span>${escape_html(saleThLabel)}</span>${caretSvg}</button></th>
+          <th class="xl-col-mkt xl-th-filter-cell"><button type="button" class="xl-th-filter-btn${_oaMktFilter !== "all" ? " is-filtered" : ""}" data-oa-th-filter="mkt" title="Lọc theo MKT"><span>${escape_html(mktThLabel)}</span>${caretSvg}</button></th>
+          <th class="xl-col-sp">SP</th>
+          <th class="xl-col-loc">Tỉnh / Bưu cục</th>
+          <th class="xl-col-cod">COD</th>
+          <th class="xl-col-desc">Mô tả J&amp;T</th>
+        </tr>
+      </thead>`;
+
   if (filtered.length === 0) {
     const cntBadge = document.getElementById("orderAlertsCountBadge");
     if (cntBadge) {
@@ -14203,11 +14222,15 @@ function render_order_alerts_modal(stats, opts) {
       cntBadge.classList.remove("hidden");
       cntBadge.classList.add("is-zero");
     }
-    listEl.innerHTML = `<div class="jops-empty">${
+    const emptyMsg =
       stats.totalActiveJnt === 0
         ? "Không có đơn J&T đang chạy nào trong khoảng ngày đã chọn."
-        : "Không có đơn nào cần cảnh báo theo bộ lọc hiện tại."
-    }</div>`;
+        : "Không có đơn nào cần cảnh báo theo bộ lọc hiện tại.";
+    if (_oaSaleFilter !== "all" || _oaMktFilter !== "all") {
+      listEl.innerHTML = `<table class="jops-excel-table oa-excel-table">${theadHtml}<tbody><tr><td colspan="11" class="jops-empty">${emptyMsg}</td></tr></tbody></table>`;
+    } else {
+      listEl.innerHTML = `<div class="jops-empty">${emptyMsg}</div>`;
+    }
     return;
   }
 
@@ -14247,24 +14270,7 @@ function render_order_alerts_modal(stats, opts) {
     })
     .join("");
   listEl.innerHTML =
-    `<table class="jops-excel-table oa-excel-table">
-      <thead>
-        <tr>
-          <th class="xl-col-num">#</th>
-          <th class="xl-col-status">Trạng thái</th>
-          <th class="xl-col-mvd">Mã vận đơn</th>
-          <th class="xl-col-cust">Khách hàng</th>
-          <th class="xl-col-phone">SĐT</th>
-          <th class="xl-col-sale">Sale</th>
-          <th class="xl-col-mkt">MKT</th>
-          <th class="xl-col-sp">SP</th>
-          <th class="xl-col-loc">Tỉnh / Bưu cục</th>
-          <th class="xl-col-cod">COD</th>
-          <th class="xl-col-desc">Mô tả J&amp;T</th>
-        </tr>
-      </thead>
-      <tbody>${rowsHtml}</tbody>
-    </table>` +
+    `<table class="jops-excel-table oa-excel-table">${theadHtml}<tbody>${rowsHtml}</tbody></table>` +
     (remain > 0 ? `<button type="button" class="oa-load-more-btn" data-oa-more="1">Xem thêm ${remain} cảnh báo</button>` : "");
 }
 
@@ -14388,6 +14394,8 @@ function close_order_alerts_modal() {
   _oaIsScanning = false;
   clearTimeout(_oaSearchTimer);
   _oaSearchTimer = null;
+  document.getElementById("orderAlertsSaleMenu")?.classList.add("hidden");
+  document.getElementById("orderAlertsMktMenu")?.classList.add("hidden");
   document.getElementById("orderAlertsModal")?.classList.add("hidden");
   const card = document.getElementById("orderAlertsModalCard");
   if (card) card.style.transform = "";
@@ -14951,7 +14959,37 @@ function init_jnt_ops_modals() {
     e.stopPropagation();
     toggle_calendar_popup("order_alerts", btnOaDate);
   });
-  document.getElementById("orderAlertsList")?.addEventListener("click", (e) => {
+  const oaListEl = document.getElementById("orderAlertsList");
+  const closeOaHeaderMenus = () => {
+    document.getElementById("orderAlertsSaleMenu")?.classList.add("hidden");
+    document.getElementById("orderAlertsMktMenu")?.classList.add("hidden");
+    oaListEl?.querySelectorAll(".xl-th-filter-btn.is-open").forEach((b) => b.classList.remove("is-open"));
+  };
+  oaListEl?.addEventListener("scroll", closeOaHeaderMenus, { passive: true });
+  oaListEl?.addEventListener("click", (e) => {
+    const thFilterBtn = e.target.closest("[data-oa-th-filter]");
+    if (thFilterBtn) {
+      e.stopPropagation();
+      const kind = thFilterBtn.getAttribute("data-oa-th-filter");
+      const menuId = kind === "sale" ? "orderAlertsSaleMenu" : "orderAlertsMktMenu";
+      const menu = document.getElementById(menuId);
+      const wasOpen = menu && !menu.classList.contains("hidden");
+      document.querySelectorAll(".jops-dd-menu").forEach((m) => m.classList.add("hidden"));
+      document.querySelectorAll(".jops-dd-btn").forEach((b) => { b.classList.remove("is-open"); b.setAttribute("aria-expanded", "false"); });
+      oaListEl.querySelectorAll(".xl-th-filter-btn.is-open").forEach((b) => b.classList.remove("is-open"));
+      if (!wasOpen && menu) {
+        const rect = thFilterBtn.getBoundingClientRect();
+        const menuW = Math.max(Math.round(rect.width) + 28, 138);
+        const leftPos = Math.max(10, Math.min(rect.left, window.innerWidth - menuW - 12));
+        const topPos = Math.min(rect.bottom + 4, window.innerHeight - 160);
+        menu.style.left = `${leftPos}px`;
+        menu.style.top = `${topPos}px`;
+        menu.style.minWidth = `${menuW}px`;
+        menu.classList.remove("hidden");
+        thFilterBtn.classList.add("is-open");
+      }
+      return;
+    }
     const copyBtn = e.target.closest("[data-copy-val]");
     if (copyBtn) {
       copy_quick_text_with_feedback(copyBtn, copyBtn.getAttribute("data-copy-val"));
@@ -15003,7 +15041,7 @@ function init_jnt_ops_modals() {
       onPick(val);
     });
     document.addEventListener("click", (e) => {
-      if (!e.target.closest("#" + ddId)) close();
+      if (!e.target.closest("#" + ddId) && !e.target.closest("[data-oa-th-filter]")) close();
     });
   };
   bindOaDynamicDropdown("orderAlertsSaleDropdown", "orderAlertsSaleBtn", "orderAlertsSaleMenu", "data-oa-sale", (val) => {
@@ -18100,7 +18138,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1059";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1060";
   let winSizeMb = "";
   let macSizeMb = "";
 
