@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1055";
+const APP_FRONTEND_VERSION = "8.6.1056";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18010,7 +18010,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1055";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1056";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -31522,7 +31522,12 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     const statuses = entry.rowStatuses ? Array.from(entry.rowStatuses) : [];
     const allFinalOnSheet = statuses.length > 0 && statuses.every((st) => FINAL_CARRIER_SYNC_NORM.has(st));
     const sheetCodThu = Number(entry.sheetCodThuVe !== undefined ? entry.sheetCodThuVe : (entry.hasCod ? 1 : 0)) || 0;
-    const mustFixIssue = Boolean(entry.hasBlankChildMvd || entry.needCodFill || entry.needStatusRemap);
+    const mustFixIssue = Boolean(
+      entry.hasBlankChildMvd ||
+        entry.needCodFill ||
+        entry.needStatusRemap ||
+        (entry.hasDeliveredRow && entry.hasIncompleteHangHoa)
+    );
 
     const hangHoaDoneOnSheet = Boolean(
       !mustFixIssue &&
@@ -31545,19 +31550,22 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     );
 
     let verifiedClean = hangHoaDoneOnSheet || codLooksValidOnSheet;
+    let forceReverify = Boolean(entry._forceVerifyRealCod);
     if (entry.carrier === "jnt" && entry.hasDeliveredRow) {
       const hasVerifiedRealCod = Boolean(
         cached && cached.jntRealCod === 2 && Number(cached.c || 0) === sheetCodThu && !mustFixIssue
       );
       if (hasVerifiedRealCod) {
         verifiedClean = true;
-      } else if (entry._forceVerifyRealCod || !cached || cached.jntRealCod !== 2 || Number(cached.c || 0) !== sheetCodThu) {
+        forceReverify = false;
+      } else {
         verifiedClean = false;
+        forceReverify = true;
       }
-    } else if (entry._forceVerifyRealCod) {
+    } else if (forceReverify) {
       verifiedClean = false;
     }
-    if (!verifiedClean && cached && cached.s && allFinalOnSheet && !mustFixIssue) {
+    if (!verifiedClean && !forceReverify && cached && cached.s && allFinalOnSheet && !mustFixIssue) {
       const statusMatch = statuses.every((st) => st === cached.s);
       const cachedCod = Number(cached.c) || 0;
       const allowCodCached = cached.s === "GIAO THANH CONG" || cached.s === "GIAO 1 PHAN" || cached.s === "DA HOAN";
@@ -31573,7 +31581,7 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     }
 
     // Nếu không phải đơn đã chốt hoặc có lỗi/lệch cache/trong 7 ngày gần nhất -> luôn quét
-    if (!allFinalOnSheet || mustFixIssue || (cached && !verifiedClean) || !entry.ymd || entry.ymd >= recent7Ymd) {
+    if (!allFinalOnSheet || mustFixIssue || forceReverify || (cached && !verifiedClean) || !entry.ymd || entry.ymd >= recent7Ymd) {
       priorityTargets.push(entry);
     } else {
       oldUnverifiedFinal.push(entry);
@@ -32883,7 +32891,7 @@ async function scan_combined_status_sync_modal() {
       }
     }
     const vtpSmart = select_smart_carrier_scan_targets(vtpMap, stripPkeKey, 200);
-    const jntSmart = select_smart_carrier_scan_targets(jntMap, null, 240);
+    const jntSmart = select_smart_carrier_scan_targets(jntMap, null, 600);
     const vtpTargets = vtpSmart.targets;
     const jntTargets = jntSmart.targets.sort((a, b) => String(b.ymd || "").localeCompare(String(a.ymd || "")));
 
