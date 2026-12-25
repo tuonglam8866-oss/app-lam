@@ -1330,30 +1330,51 @@ async function handle(req, res, body) {
         while (nextIdx < mvds.length && !authExpiredFlag) {
           const curMvd = mvds[nextIdx++];
           try {
-            const url = 'https://partner.viettelpost.vn/v2/order/detail-v2?o=' + encodeURIComponent(curMvd);
-            let respStr = await vtpHttpCall(url, 'GET', null, jwt);
-            if (respStr && (respStr.includes('"status":201') || respStr.includes('"status":202') || respStr.includes('"status": 201'))) {
-              const refreshed = await getVtpPartnerJwt(true);
-              if (refreshed) {
-                jwt = refreshed;
-                respStr = await vtpHttpCall(url, 'GET', null, jwt);
-              }
+            const fetchVtpDetail = async (codeToQuery) => {
+              const url = 'https://partner.viettelpost.vn/v2/order/detail-v2?o=' + encodeURIComponent(codeToQuery);
+              let respStr = await vtpHttpCall(url, 'GET', null, jwt);
               if (respStr && (respStr.includes('"status":201') || respStr.includes('"status":202') || respStr.includes('"status": 201'))) {
-                authExpiredFlag = true;
-                return;
+                const refreshed = await getVtpPartnerJwt(true);
+                if (refreshed) {
+                  jwt = refreshed;
+                  respStr = await vtpHttpCall(url, 'GET', null, jwt);
+                }
+                if (respStr && (respStr.includes('"status":201') || respStr.includes('"status":202') || respStr.includes('"status": 201'))) {
+                  authExpiredFlag = true;
+                  return null;
+                }
               }
+              if (!respStr) return null;
+              const parsed = JSON.parse(respStr);
+              let dMap = parsed && parsed.data;
+              if (Array.isArray(dMap)) dMap = dMap[0] || null;
+              return dMap && typeof dMap === 'object' ? dMap : null;
+            };
+            let dataMap = await fetchVtpDetail(curMvd);
+            if (!dataMap && !authExpiredFlag) {
+              const altMvd = /^PKE(?=\d)/i.test(curMvd)
+                ? curMvd.slice(3)
+                : /^\d{6,}$/.test(curMvd)
+                  ? 'PKE' + curMvd
+                  : '';
+              if (altMvd) dataMap = await fetchVtpDetail(altMvd);
             }
-            if (!respStr) continue;
-            const parsed = JSON.parse(respStr);
-            const dataMap = parsed && parsed.data;
             if (!dataMap) continue;
             const ordStatus = parseInt(dataMap.ORDER_STATUS, 10) || 0;
             const qParsed = parseInt(dataMap.PRODUCT_QUANTITY, 10);
             const prodQty = qParsed > 0 ? qParsed : 1;
             const svcAdd = dataMap.ORDER_SERVICE_ADD != null ? String(dataMap.ORDER_SERVICE_ADD) : '';
             const ordNote = dataMap.ORDER_NOTE != null ? String(dataMap.ORDER_NOTE) : '';
-            const mcNum = Number(dataMap.MONEY_COLLECTION);
-            const moneyCol = Number.isFinite(mcNum) && mcNum > 0 ? Math.round(mcNum) : 0;
+            let moneyCol = 0;
+            for (const ck of ['MONEY_COLLECTION', 'ORDER_COD', 'COD']) {
+              if (dataMap[ck] == null) continue;
+              const rawMc = String(dataMap[ck]).trim();
+              if (!rawMc) continue;
+              const mcNum = Number(rawMc);
+              if (Number.isFinite(mcNum) && mcNum > 0) { moneyCol = Math.round(mcNum); break; }
+              const digits = rawMc.replace(/[^\d]/g, '');
+              if (digits && Number(digits) > 0) { moneyCol = Number(digits); break; }
+            }
             const rec = { mvd: curMvd, orderStatus: ordStatus, serviceAdd: svcAdd, note: ordNote, qty: prodQty, moneyCollection: moneyCol };
             if (includeTimes) {
               rec.acceptDate = dataMap.ORDER_ACCEPTDATE != null ? String(dataMap.ORDER_ACCEPTDATE) : '';
