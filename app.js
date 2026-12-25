@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1051";
+const APP_FRONTEND_VERSION = "8.6.1052";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13986,7 +13986,7 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
       RETURN_CODES.has(lastCodeUp) ||
       Boolean(intel.returnStartMs > 0) ||
       lastNameNorm.includes("CHUYEN HOAN") ||
-      lastNameNorm.includes("TRA HANG") ||
+      (lastNameNorm.includes("TRA HANG") && !lastNameNorm.includes("KIEM TRA HANG")) ||
       lastDescNorm.includes("XAC NHAN CHUYEN HOAN") ||
       lastDescNorm.includes("DANG CHUYEN HOAN") ||
       lastDescNorm.includes("CHUYEN HOAN THANH CONG");
@@ -14026,15 +14026,16 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
       failCount === 0 &&
       idleHrs < minHrs;
 
-    const failTextNorm = bo_dau_tieng_viet([
-      Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "",
-      Array.isArray(intel.bracketReasons) ? intel.bracketReasons.join(" | ") : "",
-      intel.lastDesc || "",
-      intel.lastName || "",
-    ].filter(Boolean).join(" | ")).toUpperCase();
-    const hasPickupFailText = is_jnt_pickup_fail_event("", "", failTextNorm, "");
-    const isRefused = !hasPickupFailText && REFUSED_RE.test(failTextNorm);
-    const isNoContact = !hasPickupFailText && NO_CONTACT_RE.test(failTextNorm);
+    // Lọc bỏ từng dòng lỗi lấy hàng kho gửi trước khi kiểm tra lý do giao hàng (tránh 1 lỗi lấy hàng cũ nuốt mất Từ chối nhận / Không nghe máy)
+    const deliveryTextParts = []
+      .concat(Array.isArray(intel.failDescs) ? intel.failDescs : [])
+      .concat(Array.isArray(intel.bracketReasons) ? intel.bracketReasons : [])
+      .concat([intel.lastDesc || "", intel.lastName || ""])
+      .map((s) => String(s || "").trim())
+      .filter((s) => s && !is_jnt_pickup_fail_event("", "", s, ""));
+    const failTextNorm = bo_dau_tieng_viet(deliveryTextParts.join(" | ")).toUpperCase();
+    const isRefused = REFUSED_RE.test(failTextNorm);
+    const isNoContact = NO_CONTACT_RE.test(failTextNorm);
 
     const hasDeliveryEvidence = Boolean(
       intel.deliveryAttempts > 0 || failCount > 0 || DEST_HUB_CODES.has(lastCodeUp) || state === "problem" ||
@@ -14048,16 +14049,19 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
 
     const refMs = Number(intel.destHubArrMs || 0) > 0 ? Number(intel.destHubArrMs) : lastScanMs;
     const hubHrs = refMs > 0 ? Math.max(0, (nowMs - refMs) / 3600000) : 0;
-    const isStuckDest = Boolean(!isTransitNow && !isOutForDeliveryFresh && inDestHub && hubHrs >= minHrs);
+    const hasFailedDelivery = failCount > 0;
+    const isStuckDest = Boolean(!hasFailedDelivery && !isRefused && !isNoContact && !isTransitNow && !isOutForDeliveryFresh && inDestHub && hubHrs >= minHrs);
 
-    if (!isRefused && !isNoContact && !isStuckDest) continue;
+    if (!isRefused && !isNoContact && !hasFailedDelivery && !isStuckDest) continue;
 
-    const latestDescRaw =
-      (intel.failDescs && intel.failDescs[intel.failDescs.length - 1]) ||
-      intel.lastDesc ||
+    const latestDescCleanList = (Array.isArray(intel.failDescs) ? intel.failDescs : [])
+      .map((s) => String(s || "").trim())
+      .filter((s) => s && !is_jnt_pickup_fail_event("", "", s, ""));
+    const latestDesc =
+      latestDescCleanList[latestDescCleanList.length - 1] ||
+      (intel.lastDesc && !is_jnt_pickup_fail_event("", "", intel.lastDesc, "") ? intel.lastDesc : "") ||
       intel.lastName ||
       "Đang nằm tại bưu cục đích chưa giao";
-    const latestDesc = is_jnt_pickup_fail_event("", "", latestDescRaw, "") ? (intel.lastDesc || intel.lastName || "Đang nằm tại bưu cục đích chưa giao") : latestDescRaw;
     const detailNote = failCount > 0 ? `Giao lỗi ${failCount} lần • ${latestDesc}` : latestDesc;
 
     let alertType = "stuck_dest_hub";
@@ -14065,14 +14069,19 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
     let badgeText = `Ngâm bưu cục ${fmt_duration_hours_vi(hubHrs)}`;
     if (isRefused) {
       alertType = "refused";
-      severity = 3;
-      badgeText = hubHrs >= minHrs ? `Từ chối nhận • ${fmt_duration_hours_vi(hubHrs)}` : "Từ chối nhận";
+      severity = 4;
+      badgeText = "Từ chối nhận";
       countRefused += 1;
     } else if (isNoContact) {
       alertType = "no_contact";
-      severity = 2;
-      badgeText = hubHrs >= minHrs ? `Không nghe máy • ${fmt_duration_hours_vi(hubHrs)}` : "Không nghe máy";
+      severity = 3;
+      badgeText = "Không nghe máy";
       countNoContact += 1;
+    } else if (hasFailedDelivery) {
+      alertType = "fail_delivery";
+      severity = 2;
+      badgeText = `Giao lỗi lần ${failCount}`;
+      countStuck += 1;
     } else {
       countStuck += 1;
     }
@@ -14184,7 +14193,7 @@ function render_order_alerts_modal(stats, opts) {
   listEl.innerHTML = visible
     .map((a) => {
       const pillCls =
-        a.alertType === "refused" || a.durationHrs >= 72 || a.failCount >= 2 || (a.alertType === "no_contact" && a.durationHrs >= 24)
+        a.alertType === "refused" || a.failCount >= 2 || (a.alertType === "stuck_dest_hub" && a.durationHrs >= 72)
           ? "jops-badge-danger"
           : "jops-badge-warn";
       return `
@@ -17969,7 +17978,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1051";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1052";
   let winSizeMb = "";
   let macSizeMb = "";
 
