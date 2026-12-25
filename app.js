@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1050";
+const APP_FRONTEND_VERSION = "8.6.1051";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13937,16 +13937,10 @@ function update_order_alerts_date_btn_ui() {
   if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
 }
 
-function set_order_alerts_progress(show, done, total, label) {
+function set_order_alerts_progress() {
+  // Quét ngầm không hiện thanh tiến độ trong Cảnh báo hoàn
   const wrap = document.getElementById("orderAlertsProgressWrap");
-  const fill = document.getElementById("orderAlertsProgressFill");
-  const text = document.getElementById("orderAlertsProgressText");
-  if (!wrap) return;
-  wrap.classList.toggle("hidden", !show);
-  if (!show) return;
-  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  if (fill) fill.style.width = `${pct}%`;
-  if (text) text.textContent = label || `Đang quét hành trình J&T (${done}/${total})...`;
+  if (wrap) wrap.classList.add("hidden");
 }
 
 function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), destHubHrs = ORDER_ALERTS_DEST_HUB_HOURS) {
@@ -14452,16 +14446,10 @@ function update_return_reasons_date_btn_ui() {
   if (badge) badge.textContent = calc_lazy_modal_days_badge(st, en);
 }
 
-function set_return_reasons_progress(show, done, total, label) {
+function set_return_reasons_progress() {
+  // Quét ngầm không hiện thanh tiến độ trong Nguyên nhân hoàn
   const wrap = document.getElementById("returnReasonsProgressWrap");
-  const fill = document.getElementById("returnReasonsProgressFill");
-  const text = document.getElementById("returnReasonsProgressText");
-  if (!wrap) return;
-  wrap.classList.toggle("hidden", !show);
-  if (!show) return;
-  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  if (fill) fill.style.width = `${pct}%`;
-  if (text) text.textContent = label || `Đang phân tích hành trình hoàn (${done}/${total})...`;
+  if (wrap) wrap.classList.add("hidden");
 }
 
 function compute_return_reasons_stats(orders, intelCache, saleFilter = "all", prodFilter = "all") {
@@ -17981,7 +17969,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1050";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1051";
   let winSizeMb = "";
   let macSizeMb = "";
 
