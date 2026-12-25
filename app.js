@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1058";
+const APP_FRONTEND_VERSION = "8.6.1059";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14145,6 +14145,35 @@ function sync_order_alerts_filter_dropdown(menuId, labelId, attrName, values, ac
   return safeActive;
 }
 
+function format_oa_compact_desc(rawNote) {
+  const s = String(rawNote || "").trim();
+  if (!s) return "—";
+  const prefixMatch = s.match(/^((?:Giao lỗi \d+ lần|Ngâm bưu cục [^•]+)\s*•\s*)/i);
+  const prefix = prefixMatch ? prefixMatch[1] : "";
+  const rest = prefix ? s.slice(prefix.length) : s;
+  const reasonMatch = rest.match(/Nguyên nhân:\s*【([^】]+)】/i);
+  if (reasonMatch && reasonMatch[1]) {
+    return `${prefix}${reasonMatch[1].replace(/\s*-\s*/g, " - ").trim()}`;
+  }
+  const cleaned = rest
+    .replace(/【[^】]*】\s*,\s*【[^】]*】\s*báo Kiện vấn đề\.?\s*/gi, "")
+    .replace(/\s*—\s*Quét kiện vấn đề\s*$/i, "")
+    .replace(/[【】]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${prefix}${cleaned || rest}`.trim();
+}
+
+function format_oa_compact_loc(province, hub) {
+  const prov = String(province || "").trim();
+  const h = String(hub || "")
+    .replace(/^\([A-Z0-9]{2,5}\)\s*/i, "")
+    .replace(/\s*-\s*(?:Quận|Huyện|Thị xã|Thành phố|TP\.?)\s+.*$/i, "")
+    .trim();
+  const parts = [prov, h].filter(Boolean);
+  return parts.length > 0 ? parts.join(" • ") : "—";
+}
+
 function render_order_alerts_modal(stats, opts) {
   _oaLastStats = stats;
   const _oaCurLen = Array.isArray(typeof data_hien_tai !== "undefined" ? data_hien_tai : null) ? data_hien_tai.length : 0;
@@ -14197,20 +14226,23 @@ function render_order_alerts_modal(stats, opts) {
           ? "jops-badge-danger"
           : "jops-badge-warn";
       const locParts = [a.province, a.hub].filter(Boolean);
-      const locText = locParts.length > 0 ? locParts.join(" • ") : "—";
+      const locFull = locParts.length > 0 ? locParts.join(" • ") : "—";
+      const locShort = format_oa_compact_loc(a.province, a.hub);
+      const descFull = a.detailNote || "—";
+      const descShort = format_oa_compact_desc(descFull);
       return `
         <tr>
           <td class="xl-col-num">${idx + 1}</td>
           <td class="xl-col-status"><span class="jops-badge ${pillCls}">${escape_html(a.badgeText)}</span></td>
           <td class="xl-col-mvd"><button type="button" class="oa-copy-chip xl-copy-chip" data-copy-val="${escape_html(a.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(a.mvd)}</button></td>
-          <td class="xl-col-cust">${escape_html(a.hoTen)}</td>
+          <td class="xl-col-cust" title="${escape_html(a.hoTen)}">${escape_html(a.hoTen)}</td>
           <td class="xl-col-phone">${a.sdt ? `<button type="button" class="oa-copy-chip oa-copy-phone xl-copy-chip" data-copy-val="${escape_html(a.sdt)}" title="Bấm để sao chép SĐT">${escape_html(a.sdt)}</button>` : "—"}</td>
           <td class="xl-col-sale">${escape_html(a.sale || "—")}</td>
           <td class="xl-col-mkt">${escape_html(a.mkt || "—")}</td>
           <td class="xl-col-sp">${escape_html(a.sp || "—")}</td>
-          <td class="xl-col-loc">${escape_html(locText)}</td>
+          <td class="xl-col-loc" title="${escape_html(locFull)}">${escape_html(locShort)}</td>
           <td class="xl-col-cod">${a.cod > 0 ? escape_html(format_tien_vnd(a.cod)) : "0 đ"}</td>
-          <td class="xl-col-desc">${escape_html(a.detailNote || "—")}</td>
+          <td class="xl-col-desc" title="${escape_html(descFull)}">${escape_html(descShort)}</td>
         </tr>`;
     })
     .join("");
@@ -14379,14 +14411,26 @@ function close_order_alerts_modal() {
 // 2. NGUYÊN NHÂN HOÀN (Phân tích lý do hoàn theo Sale / MKT / Tỉnh / SP)
 // -------------------------------------------------------------------------
 const JNT_RETURN_REASON_DEFS = [
-  { key: "no_contact", label: "Không liên lạc được / Không nghe máy", owner: "Khách khó liên lạc", color: "#B45309" },
-  { key: "refused", label: "Khách từ chối nhận / Hủy / Boom", owner: "Khách boom / Sale lọc lại", color: "#DC2626" },
-  { key: "reschedule", label: "Khách hẹn giao lại / Không có nhà", owner: "Khách hẹn lại", color: "#D97706" },
-  { key: "wrong_addr", label: "Sai địa chỉ / Sai SĐT / Thiếu thông tin", owner: "Lỗi nhập liệu", color: "#7C3AED" },
-  { key: "inspect_mismatch", label: "Đòi kiểm hàng / Sai mẫu / Chê giá", owner: "Tư vấn / Sản phẩm", color: "#0369A1" },
-  { key: "changed_mind", label: "Khách đổi ý / Không có tiền / Đặt nhầm", owner: "Khách đổi ý", color: "#BE185D" },
-  { key: "shop_request", label: "Hoàn theo yêu cầu shop / người gửi", owner: "Shop yêu cầu hoàn", color: "#6D28D9" },
-  { key: "carrier_issue", label: "Lưu kho quá hạn / Chậm giao / Lỗi ĐVVC", owner: "Tuyến bưu cục", color: "#4B5563" },
+  { key: "changed_mind", label: "Khách đổi ý không muốn nhận", owner: "Khách đổi ý", color: "#BE185D" },
+  { key: "not_ordered", label: "Khách báo không đặt hàng", owner: "Khách boom", color: "#B91C1C" },
+  { key: "refused", label: "Khách từ chối nhận hàng", owner: "Từ chối nhận", color: "#DC2626" },
+  { key: "cancel_order", label: "Khách yêu cầu hủy đơn", owner: "Khách hủy", color: "#EF4444" },
+  { key: "no_money", label: "Khách không đủ tiền thanh toán", owner: "Tài chính khách", color: "#DB2777" },
+  { key: "wrong_order", label: "Khách đặt nhầm / Trùng đơn", owner: "Đặt nhầm", color: "#9D174D" },
+  { key: "bought_elsewhere", label: "Khách đã mua chỗ khác", owner: "Khách đổi ý", color: "#E11D48" },
+  { key: "no_answer", label: "Khách không nghe máy", owner: "Không nghe máy", color: "#D97706" },
+  { key: "no_contact", label: "Không liên lạc được / Thuê bao", owner: "Không liên lạc", color: "#B45309" },
+  { key: "reschedule", label: "Khách hẹn giao lại nhiều lần", owner: "Hẹn giao lại", color: "#EA580C" },
+  { key: "not_at_home", label: "Khách không có nhà / Đi vắng", owner: "Không có nhà", color: "#F59E0B" },
+  { key: "wrong_addr", label: "Sai địa chỉ / Không tìm thấy", owner: "Lỗi địa chỉ", color: "#7C3AED" },
+  { key: "wrong_phone", label: "Sai số điện thoại", owner: "Lỗi nhập liệu", color: "#9333EA" },
+  { key: "out_of_area", label: "Ngoài phạm vi giao hàng", owner: "Tuyến bưu cục", color: "#6366F1" },
+  { key: "want_inspect", label: "Khách đòi kiểm / thử hàng", owner: "Kiểm hàng", color: "#0284C7" },
+  { key: "wrong_item", label: "Sai mẫu / Sai size / Không giống", owner: "Sản phẩm", color: "#0369A1" },
+  { key: "wrong_price", label: "Sai tiền COD / Chê đắt", owner: "Tư vấn giá", color: "#0891B2" },
+  { key: "shop_request", label: "Hoàn theo yêu cầu shop", owner: "Shop yêu cầu", color: "#6D28D9" },
+  { key: "overdue_storage", label: "Lưu kho quá hạn / Chậm giao", owner: "Tuyến bưu cục", color: "#4B5563" },
+  { key: "damaged_lost", label: "Hàng hư hỏng / Thất lạc", owner: "Lỗi ĐVVC", color: "#374151" },
 ];
 const JNT_RETURN_REASON_BY_KEY = Object.fromEntries(JNT_RETURN_REASON_DEFS.map((r) => [r.key, r]));
 
@@ -14396,26 +14440,62 @@ function classify_jnt_return_reason(textRaw) {
   if (/(YEU CAU NGUOI GUI|NGUOI GUI YEU CAU|YEU CAU SHOP|SHOP BAO HOAN|CHU DONG HOAN|HOAN THEO YEU CAU|SENDER REQUEST)/.test(s)) {
     return "shop_request";
   }
-  if (/(KHONG LIEN LAC|KHONG NGHE MAY|KHONG NGHE|KHONG NHAC MAY|KHONG LIEN HE|THUE BAO|TAT MAY|KHOA MAY|KHONG BAT MAY|KHONG GOI DUOC|SAI SO|NHAM SO|SO DIEN THOAI KHONG DUNG|NO ANSWER|UNREACHABLE|POWER OFF)/.test(s)) {
-    return "no_contact";
+  if (/(SAI SO|NHAM SO|SO DIEN THOAI KHONG DUNG|SDT KHONG DUNG|SAI SDT)/.test(s)) {
+    return "wrong_phone";
   }
-  if (/(DOI Y|KHONG CO TIEN|KHONG DU TIEN|DAT NHAM|TRUNG DON|DA MUA CHO KHAC|KHONG CON NHU CAU)/.test(s)) {
+  if (/(KHONG CO TIEN|KHONG DU TIEN|THIEU TIEN|CHUA CO TIEN)/.test(s)) {
+    return "no_money";
+  }
+  if (/(DAT NHAM|TRUNG DON|NHAM DON)/.test(s)) {
+    return "wrong_order";
+  }
+  if (/(DA MUA CHO KHAC|MUA CHO KHAC)/.test(s)) {
+    return "bought_elsewhere";
+  }
+  if (/(DOI Y|KHONG CON NHU CAU)/.test(s)) {
     return "changed_mind";
   }
-  if (/(TU CHOI|KHONG NHAN|HUY DON|KHONG DAT|BOM HANG|KHONG MUON NHAN|KHACH HUY|KHACH BAO HUY|REFUS|REJECT|CANCEL)/.test(s)) {
-    return "refused";
+  if (/(KHONG DAT HANG|KHONG DAT|CHUA DAT)/.test(s)) {
+    return "not_ordered";
   }
-  if (/(HEN LAI|HEN GIAO|KHONG CO NHA|KHONG CO O NHA|DI VANG|DI CONG TAC|KHONG GAP|DOI NGAY|CHUA NHAN|KHONG O NHA|RESCHEDUL|POSTPON|NOT AT HOME)/.test(s)) {
+  if (/(KIEM HANG|XEM HANG|THU HANG|KHONG CHO XEM|KHONG DUOC XEM)/.test(s)) {
+    return "want_inspect";
+  }
+  if (/(SAI MAU|SAI SIZE|KHONG GIONG|KHONG DUNG HANG|SAI SAN PHAM|SAI HANG|DOI HANG)/.test(s)) {
+    return "wrong_item";
+  }
+  if (/(CHE GIA|CHE DAT|COD CAO|SAI TIEN|SAI GIA|KHONG DUNG GIA)/.test(s)) {
+    return "wrong_price";
+  }
+  if (/(HUY DON|KHACH HUY|KHACH BAO HUY|YEU CAU HUY|CANCEL)/.test(s)) {
+    return "cancel_order";
+  }
+  if (/(KHONG NGHE MAY|KHONG NHAC MAY|KHONG BAT MAY|KHONG NGHE|NO ANSWER)/.test(s)) {
+    return "no_answer";
+  }
+  if (/(KHONG LIEN LAC|KHONG LIEN HE|THUE BAO|TAT MAY|KHOA MAY|KHONG GOI DUOC|UNREACHABLE|POWER OFF)/.test(s)) {
+    return "no_contact";
+  }
+  if (/(KHONG CO NHA|KHONG CO O NHA|KHONG O NHA|DI VANG|DI CONG TAC|KHONG GAP|NOT AT HOME)/.test(s)) {
+    return "not_at_home";
+  }
+  if (/(HEN LAI|HEN GIAO|DOI NGAY|CHUA NHAN|RESCHEDUL|POSTPON)/.test(s)) {
     return "reschedule";
   }
-  if (/(SAI DIA CHI|DIA CHI KHONG|KHONG TIM THAY|KHONG TIM DUOC|THIEU THONG TIN|NGOAI PHAM VI|KHONG RO DIA CHI|WRONG ADDRESS|INVALID ADDRESS)/.test(s)) {
+  if (/(NGOAI PHAM VI|VUOT TUYEN|KHONG PHAT DUOC KHU VUC)/.test(s)) {
+    return "out_of_area";
+  }
+  if (/(SAI DIA CHI|DIA CHI KHONG|KHONG TIM THAY|KHONG TIM DUOC|THIEU THONG TIN|KHONG RO DIA CHI|WRONG ADDRESS|INVALID ADDRESS)/.test(s)) {
     return "wrong_addr";
   }
-  if (/(KIEM HANG|SAI MAU|SAI SIZE|KHONG DUNG|CHE GIA|DOI HANG|COD CAO|SAI TIEN|KHONG GIONG|XEM HANG)/.test(s)) {
-    return "inspect_mismatch";
+  if (/(THAT LAC|HU HONG|VO HANG|BE VO|MAT HANG|TAI NAN)/.test(s)) {
+    return "damaged_lost";
   }
-  if (/(QUA HAN|LUU KHO|CHAM GIAO|THAT LAC|HU HONG|VO HANG|TAI NAN|THOI TIET|LOI VAN CHUYEN|OVERDUE|STORAGE)/.test(s)) {
-    return "carrier_issue";
+  if (/(QUA HAN|LUU KHO|CHAM GIAO|THOI TIET|LOI VAN CHUYEN|OVERDUE|STORAGE)/.test(s)) {
+    return "overdue_storage";
+  }
+  if (/(TU CHOI|KHONG NHAN|BOM HANG|KHONG MUON NHAN|REFUS|REJECT)/.test(s)) {
+    return "refused";
   }
   return "";
 }
@@ -14424,20 +14504,30 @@ function resolve_concrete_jnt_return_reason(intel) {
   if (!intel) return null;
   if (!resolve_concrete_jnt_return_reason._wm) resolve_concrete_jnt_return_reason._wm = new WeakMap();
   if (resolve_concrete_jnt_return_reason._wm.has(intel)) return resolve_concrete_jnt_return_reason._wm.get(intel);
-  // Chỉ lấy nguyên nhân trực tiếp từ ĐVVC (không dùng ghi chú trên Sheet)
+  // Chỉ lấy nguyên nhân trực tiếp từ ĐVVC (không dùng ghi chú trên Sheet), ưu tiên lý do 【...】 mới nhất
   const brackets = Array.isArray(intel.bracketReasons) ? intel.bracketReasons.filter(Boolean) : [];
   const failJoined = Array.isArray(intel.failDescs) ? intel.failDescs.join(" | ") : "";
   const lastDesc = intel.lastDesc || "";
-  const fullText = [brackets.join(" | "), failJoined, lastDesc].filter(Boolean).join(" | ");
-  const matchedKey = classify_jnt_return_reason(fullText);
+  const lastBracket = brackets.length > 0 ? brackets[brackets.length - 1] : "";
+  let matchedKey = lastBracket ? classify_jnt_return_reason(lastBracket) : "";
+  if (!matchedKey && brackets.length > 1) {
+    for (let bi = brackets.length - 2; bi >= 0; bi--) {
+      matchedKey = classify_jnt_return_reason(brackets[bi]);
+      if (matchedKey) break;
+    }
+  }
+  if (!matchedKey) {
+    const fullText = [failJoined, lastDesc].filter(Boolean).join(" | ");
+    matchedKey = classify_jnt_return_reason(fullText);
+  }
   if (matchedKey && JNT_RETURN_REASON_BY_KEY[matchedKey]) {
     const def = JNT_RETURN_REASON_BY_KEY[matchedKey];
-    const _r = { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: brackets[brackets.length - 1] || failJoined || lastDesc || def.label };
+    const _r = { key: def.key, label: def.label, owner: def.owner, color: def.color, rawDesc: lastBracket || failJoined || lastDesc || def.label };
     resolve_concrete_jnt_return_reason._wm.set(intel, _r);
     return _r;
   }
-  // Nếu J&T có ghi lý do cụ thể trong 【...】 nhưng chưa nằm trong 8 nhóm chuẩn → tách thành nhóm lý do cụ thể riêng
-  const concreteBracket = brackets.find((b) => !/^(chuyen hoan|dang chuyen hoan|ky nhan chuyen hoan|quet kien van de)$/i.test(bo_dau_tieng_viet(b).trim()));
+  // Nếu J&T có ghi lý do cụ thể trong 【...】 nhưng chưa nằm trong các nhóm chuẩn → tách thành nhóm lý do cụ thể riêng
+  const concreteBracket = brackets.slice().reverse().find((b) => !/^(chuyen hoan|dang chuyen hoan|ky nhan chuyen hoan|quet kien van de)$/i.test(bo_dau_tieng_viet(b).trim()));
   if (concreteBracket) {
     const dynKey = "dyn_" + bo_dau_tieng_viet(concreteBracket).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40);
     const _r = { key: dynKey, label: concreteBracket, owner: "Mô tả từ J&T", color: "#8C5A38", rawDesc: failJoined || concreteBracket };
@@ -18010,7 +18100,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1058";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1059";
   let winSizeMb = "";
   let macSizeMb = "";
 
