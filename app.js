@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1053";
+const APP_FRONTEND_VERSION = "8.6.1054";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18010,7 +18010,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1053";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1054";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -31540,11 +31540,11 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
     let verifiedClean = hangHoaDoneOnSheet || codLooksValidOnSheet;
     if (entry.carrier === "jnt" && entry.hasDeliveredRow) {
       const hasVerifiedRealCod = Boolean(
-        cached && cached.jntRealCod === 1 && Number(cached.c || 0) === sheetCodThu && !mustFixIssue
+        cached && cached.jntRealCod === 2 && Number(cached.c || 0) === sheetCodThu && !mustFixIssue
       );
       if (hasVerifiedRealCod) {
         verifiedClean = true;
-      } else if (entry._forceVerifyRealCod || !cached || cached.jntRealCod !== 1 || Number(cached.c || 0) !== sheetCodThu) {
+      } else if (entry._forceVerifyRealCod || !cached || cached.jntRealCod !== 2 || Number(cached.c || 0) !== sheetCodThu) {
         verifiedClean = false;
       }
     } else if (entry._forceVerifyRealCod) {
@@ -31554,7 +31554,7 @@ function select_smart_carrier_scan_targets(mvdMap, stripAltFn, oldBatchCap = 250
       const statusMatch = statuses.every((st) => st === cached.s);
       const cachedCod = Number(cached.c) || 0;
       const allowCodCached = cached.s === "GIAO THANH CONG" || cached.s === "GIAO 1 PHAN" || cached.s === "DA HOAN";
-      const codMatch = !allowCodCached || cachedCod <= 0 || sheetCodThu === cachedCod;
+      const codMatch = !allowCodCached || sheetCodThu === cachedCod;
       if (statusMatch && codMatch) {
         verifiedClean = true;
       }
@@ -32656,14 +32656,17 @@ function resolve_jnt_rec_cod(rec) {
   }
   const realCod = parse_jnt_money_num(rec.realCodValue);
   const baseCod = parse_jnt_money_num(rec.codValue);
-  if (realCod !== null && realCod > 0) {
-    return { hasCod: true, hasRealCod: true, value: realCod, confirmedZero: false };
-  }
-  if (realCod === 0 && (baseCod === null || baseCod === 0)) {
+  if (realCod !== null) {
+    if (realCod > 0) {
+      return { hasCod: true, hasRealCod: true, value: realCod, confirmedZero: false };
+    }
     return { hasCod: true, hasRealCod: true, value: 0, confirmedZero: true };
   }
-  if (baseCod !== null && baseCod > 0) {
-    return { hasCod: true, hasRealCod: false, value: baseCod, confirmedZero: false };
+  if (baseCod !== null) {
+    if (baseCod > 0) {
+      return { hasCod: true, hasRealCod: false, value: baseCod, confirmedZero: false };
+    }
+    return { hasCod: true, hasRealCod: false, value: 0, confirmedZero: true };
   }
   return { hasCod: false, hasRealCod: false, value: 0, confirmedZero: false };
 }
@@ -32853,15 +32856,18 @@ async function scan_combined_status_sync_modal() {
       if (!PROTECTED_NORM.has(stNorm)) entry.hasUpdatable = true;
     }
 
-    const stripPkeKey = (k) => String(k || "").trim().toUpperCase().replace(/^PKE(?=\d)/, "");
+    const stripPkeKey = (k) => String(k || "").trim().toUpperCase().replace(/\s+/g, "").replace(/^PKE(?=\d)/, "");
+    const mvdNoPkeMap = new Map();
     const vtpMap = new Map();
     const jntMap = new Map();
     const verifiedCacheCombined = read_carrier_verified_cache();
     for (const [k, entry] of mvdMap.entries()) {
+      const altK = stripPkeKey(k);
+      if (altK && !mvdNoPkeMap.has(altK)) mvdNoPkeMap.set(altK, entry);
       if (!entry.hasUpdatable && !entry.needCodFill && !entry.hasBlankChildMvd) continue;
       if (entry.carrier === "jnt") {
         const cachedJ = verifiedCacheCombined[k];
-        if (entry.hasDeliveredRow && (!cachedJ || cachedJ.jntRealCod !== 1 || Number(cachedJ.c || 0) !== (entry.sheetCodThuVe || 0))) {
+        if (entry.hasDeliveredRow && (!cachedJ || cachedJ.jntRealCod !== 2 || Number(cachedJ.c || 0) !== (entry.sheetCodThuVe || 0))) {
           entry._forceVerifyRealCod = true;
         }
         jntMap.set(k, entry);
@@ -32927,29 +32933,47 @@ async function scan_combined_status_sync_modal() {
           vtpDone += chunk.length;
           for (const rec of dVtp.results || []) {
             const mvdKey = String(rec.mvd || "").trim().toUpperCase();
-            const info = mvdMap.get(mvdKey);
+            const altKey = stripPkeKey(mvdKey);
+            const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
             if (!info) continue;
-            const targetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
-            if (!targetTag) continue;
-            const targetNorm = normSt(targetTag);
-            let needUpdate = false;
-            for (const curNorm of info.rowStatuses) {
-              if (!curNorm) continue;
-              if (!PROTECTED_NORM.has(curNorm) && curNorm !== targetNorm) {
-                needUpdate = true;
-                break;
+            const rawTargetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
+            if (!rawTargetTag) continue;
+            const rawThuVal = Math.max(0, Math.round(Number(rec.moneyCollection) || 0));
+            const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawThuVal, PROTECTED_NORM, true);
+            const targetTag = ev.finalTag;
+            const needZeroClear = Boolean((ev.isDelivered || ev.targetNorm === "DA HOAN") && rawThuVal === 0 && (info.sheetCodThuVe || 0) > 0);
+            if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+              if (FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
+                const recV = { s: ev.targetNorm, r: targetTag, c: ev.thuVal };
+                const cKey = info.mvd.toUpperCase();
+                const cAlt = stripPkeKey(cKey);
+                verifiedRealtimeUpdates[cKey] = recV;
+                if (cAlt && cAlt !== cKey) verifiedRealtimeUpdates[cAlt] = recV;
               }
+              continue;
             }
-            if (!needUpdate && !info.hasBlankChildMvd) continue;
+            const vtpNoteParts = [];
+            if (ev.needCodUpdate || needZeroClear) {
+              vtpNoteParts.push(`COD thu về: ${format_tien_vnd(ev.thuVal)} (Sheet: ${format_tien_vnd(info.sheetCodThuVe || 0)})`);
+            } else if (ev.thuVal > 0) {
+              vtpNoteParts.push(`COD thu về: ${format_tien_vnd(ev.thuVal)}`);
+            }
+            if (ev.isShortUnsplit) vtpNoteParts.push("Giao 1 phần (cần tách tay dòng hoàn)");
+            if (ev.needHangHoaUpdate && ev.targetHangHoa) vtpNoteParts.push(`Hàng hóa: ${ev.targetHangHoa}`);
+            if (info.hasBlankChildMvd) vtpNoteParts.push("Điền đủ MVĐ dòng phụ");
             changedItems.push({
               carrier: "vtp",
               mvd: info.mvd,
               status: targetTag,
+              codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
+              overwriteCod: Boolean(ev.needCodUpdate || needZeroClear),
+              preserveReturnedRows: ev.preserveReturnedRows,
               name: info.name,
               phone: info.phone,
               date: info.date,
               qty: info.totalQty,
               oldStatus: info.oldStatus,
+              codNote: vtpNoteParts.join(" • "),
             });
             counts[targetTag] = (counts[targetTag] || 0) + 1;
           }
@@ -33031,10 +33055,10 @@ async function scan_combined_status_sync_modal() {
         const codInfo = resolve_jnt_rec_cod(rec);
         const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codInfo.value, PROTECTED_NORM, codInfo.hasCod);
         const targetTag = ev.finalTag;
-        const needZeroClear = Boolean(codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
+        const needZeroClear = Boolean((ev.isDelivered || ev.targetNorm === "DA HOAN") && codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
         if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
           if (codInfo.hasCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
-            verifiedRealtimeUpdates[mvdKey] = { s: ev.targetNorm, r: targetTag, c: ev.thuVal, jntRealCod: 1 };
+            verifiedRealtimeUpdates[mvdKey] = { s: ev.targetNorm, r: targetTag, c: ev.thuVal, jntRealCod: 2 };
           }
           continue;
         }
@@ -33057,7 +33081,7 @@ async function scan_combined_status_sync_modal() {
           codCollected: ev.thuVal > 0 ? ev.thuVal : 0,
           overwriteCod: Boolean(ev.needCodUpdate || needZeroClear),
           preserveReturnedRows: ev.preserveReturnedRows,
-          jntRealCod: codInfo.hasCod ? 1 : 0,
+          jntRealCod: codInfo.hasCod ? 2 : 0,
           name: info.name,
           phone: info.phone,
           date: info.date,
@@ -33067,10 +33091,10 @@ async function scan_combined_status_sync_modal() {
         });
         counts[targetTag] = (counts[targetTag] || 0) + 1;
       }
-      save_carrier_verified_entries(verifiedRealtimeUpdates);
     };
 
     await Promise.all([scanVtpPart(), scanJntPart()]);
+    save_carrier_verified_entries(verifiedRealtimeUpdates);
     merge_rs_backfill_into_changed_items(changedItems, counts, rsBackfillAll, "vtp");
 
     _vtp_sync_state = {
@@ -33334,27 +33358,29 @@ async function scan_jnt_status_sync_modal() {
 
       const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
       if (!rawTargetTag) continue;
-      const hasRealCod = rec.realCodValue !== undefined && rec.realCodValue !== null && rec.realCodValue !== "";
-      const realCod = hasRealCod ? Math.round(Number(rec.realCodValue) || 0) : 0;
-      const baseCod = Math.round(Number(rec.codValue) || 0);
-      const rawCodCollected = hasRealCod ? realCod : baseCod;
-      const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawCodCollected, PROTECTED_NORM);
+      const codInfo = resolve_jnt_rec_cod(rec);
+      const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codInfo.value, PROTECTED_NORM, codInfo.hasCod);
       const targetTag = ev.finalTag;
       const targetNorm = ev.targetNorm;
       const isDelivered = ev.isDelivered;
       const codCollected = ev.thuVal;
-      const needCodUpdate = ev.needCodUpdate;
+      const needZeroClear = Boolean((isDelivered || targetNorm === "DA HOAN") && codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
+      const needCodUpdate = Boolean(ev.needCodUpdate || needZeroClear);
       const needUpdate = ev.needStatusUpdate;
 
       if (!needUpdate && !needCodUpdate && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
-        if (FINAL_CARRIER_SYNC_NORM.has(targetNorm) && (!isDelivered || codCollected > 0 || info.totalGiaBan === 0)) {
-          jntVerifiedUpdates[info.mvd.toUpperCase()] = { s: targetNorm, r: targetTag, c: codCollected };
+        if (codInfo.hasCod && FINAL_CARRIER_SYNC_NORM.has(targetNorm)) {
+          jntVerifiedUpdates[info.mvd.toUpperCase()] = { s: targetNorm, r: targetTag, c: codCollected, jntRealCod: 2 };
         }
         continue;
       }
 
       const noteParts = [];
-      if (codCollected > 0) noteParts.push(`COD thu về: ${format_tien_vnd(codCollected)}`);
+      if (needCodUpdate) {
+        noteParts.push(`COD thực thu: ${format_tien_vnd(codCollected)} (Sheet: ${format_tien_vnd(info.sheetCodThuVe || 0)})`);
+      } else if (codCollected > 0) {
+        noteParts.push(`COD thu về: ${format_tien_vnd(codCollected)}`);
+      }
       if (ev.isShortUnsplit) noteParts.push("Giao 1 phần (cần tách tay dòng hoàn)");
       if (ev.needHangHoaUpdate && ev.targetHangHoa) noteParts.push(`Hàng hóa: ${ev.targetHangHoa}`);
       if (info.hasBlankChildMvd) noteParts.push("Điền đủ MVĐ dòng phụ");
@@ -33366,6 +33392,7 @@ async function scan_jnt_status_sync_modal() {
         codCollected: codCollected > 0 ? codCollected : 0,
         overwriteCod: needCodUpdate,
         preserveReturnedRows: ev.preserveReturnedRows,
+        jntRealCod: codInfo.hasCod ? 2 : 0,
         name: info.name,
         phone: info.phone,
         date: info.date,
@@ -34113,7 +34140,7 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
     const cVal = Math.max(0, Math.round(Number(it.codCollected) || 0));
     if (stNorm === "GIAO THANH CONG" && cVal === 0 && Number(it.codCollected) === 0 && !it.jntRealCod && !String(it.codNote || "").includes("Điền đủ MVĐ")) continue;
     const recC = { s: stNorm, r: it.status, c: cVal };
-    if (it.jntRealCod) recC.jntRealCod = 1;
+    if (it.jntRealCod) recC.jntRealCod = Number(it.jntRealCod) || 2;
     committedCacheUpdates[kUp] = recC;
     const altK = kUp.replace(/^PKE(?=\d)/, "");
     if (altK && altK !== kUp) committedCacheUpdates[altK] = recC;
