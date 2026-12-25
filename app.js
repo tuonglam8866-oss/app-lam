@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1052";
+const APP_FRONTEND_VERSION = "8.6.1053";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -14190,36 +14190,50 @@ function render_order_alerts_modal(stats, opts) {
 
   const visible = filtered.slice(0, _oaRenderLimit);
   const remain = filtered.length - visible.length;
-  listEl.innerHTML = visible
-    .map((a) => {
+  const rowsHtml = visible
+    .map((a, idx) => {
       const pillCls =
         a.alertType === "refused" || a.failCount >= 2 || (a.alertType === "stuck_dest_hub" && a.durationHrs >= 72)
           ? "jops-badge-danger"
           : "jops-badge-warn";
+      const locParts = [a.province, a.hub].filter(Boolean);
+      const locText = locParts.length > 0 ? locParts.join(" • ") : "—";
       return `
-        <div class="oa-item-row">
-          <div class="oa-item-top">
-            <div class="oa-item-left">
-              <span class="jops-badge ${pillCls}">${escape_html(a.badgeText)}</span>
-              <button type="button" class="oa-copy-chip" data-copy-val="${escape_html(a.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(a.mvd)}</button>
-              <span class="oa-cust-name">${escape_html(a.hoTen)}</span>
-              ${a.sdt ? `<button type="button" class="oa-copy-chip oa-copy-phone" data-copy-val="${escape_html(a.sdt)}" title="Bấm để sao chép SĐT">${escape_html(a.sdt)}</button>` : ""}
-            </div>
-            <div class="oa-item-right">
-              <span class="oa-cod-val">${a.cod > 0 ? escape_html(format_tien_vnd(a.cod)) : "0 đ"}</span>
-            </div>
-          </div>
-          <div class="oa-item-meta">
-            <span>Sale: <b>${escape_html(a.sale)}</b></span>
-            <span>MKT: <b>${escape_html(a.mkt)}</b></span>
-            <span>SP: <b>${escape_html(a.sp)}</b></span>
-            ${a.province ? `<span>Tỉnh: <b>${escape_html(a.province)}</b></span>` : ""}
-            ${a.hub ? `<span>Bưu cục: <b>${escape_html(a.hub)}</b></span>` : ""}
-          </div>
-          <div class="oa-item-desc">${escape_html(a.detailNote)}</div>
-        </div>`;
+        <tr>
+          <td class="xl-col-num">${idx + 1}</td>
+          <td class="xl-col-status"><span class="jops-badge ${pillCls}">${escape_html(a.badgeText)}</span></td>
+          <td class="xl-col-mvd"><button type="button" class="oa-copy-chip xl-copy-chip" data-copy-val="${escape_html(a.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(a.mvd)}</button></td>
+          <td class="xl-col-cust">${escape_html(a.hoTen)}</td>
+          <td class="xl-col-phone">${a.sdt ? `<button type="button" class="oa-copy-chip oa-copy-phone xl-copy-chip" data-copy-val="${escape_html(a.sdt)}" title="Bấm để sao chép SĐT">${escape_html(a.sdt)}</button>` : "—"}</td>
+          <td class="xl-col-sale">${escape_html(a.sale || "—")}</td>
+          <td class="xl-col-mkt">${escape_html(a.mkt || "—")}</td>
+          <td class="xl-col-sp">${escape_html(a.sp || "—")}</td>
+          <td class="xl-col-loc">${escape_html(locText)}</td>
+          <td class="xl-col-cod">${a.cod > 0 ? escape_html(format_tien_vnd(a.cod)) : "0 đ"}</td>
+          <td class="xl-col-desc">${escape_html(a.detailNote || "—")}</td>
+        </tr>`;
     })
-    .join("") + (remain > 0 ? `<button type="button" class="oa-load-more-btn" data-oa-more="1">Xem thêm ${remain} cảnh báo</button>` : "");
+    .join("");
+  listEl.innerHTML =
+    `<table class="jops-excel-table oa-excel-table">
+      <thead>
+        <tr>
+          <th class="xl-col-num">#</th>
+          <th class="xl-col-status">Trạng thái</th>
+          <th class="xl-col-mvd">Mã vận đơn</th>
+          <th class="xl-col-cust">Khách hàng</th>
+          <th class="xl-col-phone">SĐT</th>
+          <th class="xl-col-sale">Sale</th>
+          <th class="xl-col-mkt">MKT</th>
+          <th class="xl-col-sp">SP</th>
+          <th class="xl-col-loc">Tỉnh / Bưu cục</th>
+          <th class="xl-col-cod">COD</th>
+          <th class="xl-col-desc">Mô tả J&amp;T</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>` +
+    (remain > 0 ? `<button type="button" class="oa-load-more-btn" data-oa-more="1">Xem thêm ${remain} cảnh báo</button>` : "");
 }
 
 async function load_and_render_order_alerts_modal(forceReload = false, opts) {
@@ -14529,6 +14543,7 @@ function compute_return_reasons_stats(orders, intelCache, saleFilter = "all", pr
           mvd: o._mvd,
           hoTen: String(o.ho_ten || "Khách lẻ").trim(),
           sale: saleName,
+          sp: prodName,
           prov: provName,
           cod: o._totalCod || 0,
           rawDesc: resolved.rawDesc,
@@ -14630,20 +14645,37 @@ function render_return_reasons_modal(stats) {
         .map((r) => {
           const isExp = _rrExpandedReasonKey === r.key;
           const samplesHtml = isExp
-            ? `<div class="rr-samples-box">${r.samples
-                .map(
-                  (sp) => `
-                  <div class="rr-sample-row">
-                    <div class="rr-sample-top">
-                      <button type="button" class="oa-copy-chip" data-copy-val="${escape_html(sp.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(sp.mvd)}</button>
-                      <b>${escape_html(sp.hoTen)}</b>
-                      <span class="jops-muted">Sale: ${escape_html(sp.sale)} • ${escape_html(sp.prov)}</span>
-                      <span class="rr-sample-cod">${escape_html(format_tien_vnd(sp.cod))}</span>
-                    </div>
-                    <div class="rr-sample-desc">${escape_html(sp.rawDesc)}</div>
-                  </div>`
-                )
-                .join("")}</div>`
+            ? `<div class="rr-samples-box">
+                <table class="jops-excel-table rr-excel-table">
+                  <thead>
+                    <tr>
+                      <th class="xl-col-num">#</th>
+                      <th class="xl-col-mvd">Mã vận đơn</th>
+                      <th class="xl-col-cust">Khách hàng</th>
+                      <th class="xl-col-sale">Sale</th>
+                      <th class="xl-col-sp">SP</th>
+                      <th class="xl-col-prov">Tỉnh</th>
+                      <th class="xl-col-cod">COD</th>
+                      <th class="xl-col-desc">Mô tả J&amp;T</th>
+                    </tr>
+                  </thead>
+                  <tbody>${r.samples
+                    .map(
+                      (sp, idx) => `
+                    <tr>
+                      <td class="xl-col-num">${idx + 1}</td>
+                      <td class="xl-col-mvd"><button type="button" class="oa-copy-chip xl-copy-chip" data-copy-val="${escape_html(sp.mvd)}" title="Bấm để sao chép MVĐ">${escape_html(sp.mvd)}</button></td>
+                      <td class="xl-col-cust">${escape_html(sp.hoTen)}</td>
+                      <td class="xl-col-sale">${escape_html(sp.sale || "—")}</td>
+                      <td class="xl-col-sp">${escape_html(sp.sp || "—")}</td>
+                      <td class="xl-col-prov">${escape_html(sp.prov || "—")}</td>
+                      <td class="xl-col-cod">${sp.cod > 0 ? escape_html(format_tien_vnd(sp.cod)) : "0 đ"}</td>
+                      <td class="xl-col-desc">${escape_html(sp.rawDesc || "—")}</td>
+                    </tr>`
+                    )
+                    .join("")}</tbody>
+                </table>
+              </div>`
             : "";
           return `
         <div class="rr-reason-row${isExp ? " is-expanded" : ""}">
@@ -17978,7 +18010,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1052";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1053";
   let winSizeMb = "";
   let macSizeMb = "";
 

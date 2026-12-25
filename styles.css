@@ -17446,6 +17446,14 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   width: min(820px, calc(100vw - 24px)) !important;
   max-width: 820px !important;
 }
+#orderAlertsModalCard {
+  width: min(1180px, calc(100vw - 24px)) !important;
+  max-width: 1180px !important;
+}
+#returnReasonsModalCard {
+  width: min(1040px, calc(100vw - 24px)) !important;
+  max-width: 1040px !important;
+}
 
 .jops-body {
   padding: 12px 18px 16px;
@@ -17652,9 +17660,9 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
 .jops-list-scroll {
   flex: 1 1 auto;
   min-height: 180px;
-  overflow-y: auto;
-  border: 1px solid #E5D4C0;
-  border-radius: 12px;
+  overflow: auto;
+  border: 1px solid #E2CEB6;
+  border-radius: 10px;
   background: #FFFDF9;
   scrollbar-width: thin;
   scrollbar-color: #C7AD93 transparent;
@@ -17950,13 +17958,146 @@ html:not(.is-mobile-pwa) .closing-rate-card .crr-pills-clean .crr-carrier-pill {
   margin-left: 2px;
 }
 .rr-samples-box {
-  margin-top: 4px;
-  border: 1px solid #E9D9C6;
-  border-radius: 10px;
-  background: #FCF7F0;
-  max-height: 240px;
-  overflow-y: auto;
+  margin-top: 6px;
+  border: 1px solid #E2CEB6;
+  border-radius: 8px;
+  background: #FFFDF9;
+  max-height: 340px;
+  overflow: auto;
   scrollbar-width: thin;
+  scrollbar-color: #C7AD93 transparent;
+}
+
+/* Bảng kiểu Excel cho Cảnh báo hoàn & Nguyên nhân hoàn (v8.6.1053) */
+.jops-excel-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--choco-dark);
+  background: #FFFDF9;
+}
+.oa-excel-table {
+  min-width: 980px;
+}
+.rr-excel-table {
+  min-width: 820px;
+}
+.jops-excel-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #F4E9DC;
+  color: #563621;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.25px;
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1.5px solid #D8C0A6;
+  border-right: 1px solid #E4D2BE;
+  white-space: nowrap;
+}
+.jops-excel-table thead th:last-child {
+  border-right: none;
+}
+.jops-excel-table tbody td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #ECE0D1;
+  border-right: 1px solid #EFE4D6;
+  vertical-align: middle;
+}
+.jops-excel-table tbody td:last-child {
+  border-right: none;
+}
+.jops-excel-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.jops-excel-table tbody tr:nth-child(even) td {
+  background: #FAF5EE;
+}
+.jops-excel-table tbody tr:hover td {
+  background: #F4E8D8;
+}
+.jops-excel-table .xl-col-num {
+  width: 34px;
+  text-align: center;
+  color: var(--choco-muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.jops-excel-table .xl-col-status {
+  white-space: nowrap;
+}
+.jops-excel-table .xl-col-mvd,
+.jops-excel-table .xl-col-phone {
+  white-space: nowrap;
+}
+.jops-excel-table .xl-copy-chip {
+  padding: 2px 6px;
+  font-size: 11.5px;
+  border-radius: 5px;
+}
+.jops-excel-table .xl-col-cust {
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jops-excel-table .xl-col-sale,
+.jops-excel-table .xl-col-mkt,
+.jops-excel-table .xl-col-sp,
+.jops-excel-table .xl-col-prov {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.jops-excel-table .xl-col-loc {
+  min-width: 150px;
+  max-width: 210px;
+  color: #5A3B26;
+}
+.jops-excel-table .xl-col-cod {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 800;
+  color: #6B442A;
+  font-variant-numeric: tabular-nums;
+}
+.jops-excel-table .xl-col-desc {
+  min-width: 220px;
+  max-width: 360px;
+  color: #6E4528;
+  word-break: break-word;
+}
+[data-theme="dark"] .jops-excel-table {
+  background: #231A14;
+  color: #EFE2D4;
+}
+[data-theme="dark"] .jops-excel-table thead th {
+  background: #33251C;
+  color: #EBD8C5;
+  border-bottom-color: #543E30;
+  border-right-color: #463428;
+}
+[data-theme="dark"] .jops-excel-table tbody td {
+  border-bottom-color: #382920;
+  border-right-color: #34261D;
+}
+[data-theme="dark"] .jops-excel-table tbody tr:nth-child(even) td {
+  background: #281E17;
+}
+[data-theme="dark"] .jops-excel-table tbody tr:hover td {
+  background: #35271E;
+}
+[data-theme="dark"] .jops-excel-table .xl-col-cod {
+  color: #F2C9A0;
+}
+[data-theme="dark"] .jops-excel-table .xl-col-loc,
+[data-theme="dark"] .jops-excel-table .xl-col-desc {
+  color: #DFC5AE;
 }
 .rr-sample-row {
   padding: 7px 10px;
