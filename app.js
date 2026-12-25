@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1054";
+const APP_FRONTEND_VERSION = "8.6.1055";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -18010,7 +18010,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1054";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1055";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -31480,9 +31480,16 @@ function save_carrier_verified_entries(entriesMap) {
     if (!val || !val.s) continue;
     const prev = cache[k];
     const nextC = Math.max(0, Math.round(Number(val.c) || 0));
-    const keepC = nextC > 0 ? nextC : (prev && prev.s === val.s && Number(prev.c) > 0 ? Number(prev.c) : 0);
-    if (!prev || prev.s !== val.s || Number(prev.c || 0) !== keepC || nowSec - Number(prev.t || 0) > 86400) {
-      cache[k] = { s: val.s, r: val.r || val.s, c: keepC, t: nowSec };
+    const nextReal = Number(val.jntRealCod) || 0;
+    const allowZeroOverride = Boolean(nextReal > 0 || val.confirmedZero || val.overwriteCod);
+    const keepC = (nextC > 0 || allowZeroOverride)
+      ? nextC
+      : (prev && prev.s === val.s && Number(prev.c) > 0 ? Number(prev.c) : 0);
+    const prevReal = Number((prev && prev.jntRealCod) || 0);
+    if (!prev || prev.s !== val.s || Number(prev.c || 0) !== keepC || prevReal !== nextReal || nowSec - Number(prev.t || 0) > 86400) {
+      const nextEntry = { s: val.s, r: val.r || val.s, c: keepC, t: nowSec };
+      if (nextReal > 0) nextEntry.jntRealCod = nextReal;
+      cache[k] = nextEntry;
       dirty = true;
     }
   }
@@ -32307,7 +32314,7 @@ async function fetch_jnt_batch_status_with_relogin(mvds, onStatusCb, parentSigna
           const curHas = jnt_rec_has_any_cod_field(r);
           const prevReal = parse_jnt_money_num(prev.realCodValue);
           const curReal = parse_jnt_money_num(r.realCodValue);
-          if ((curHas && !prevHas) || ((curReal || 0) > 0 && !(prevReal || 0))) {
+          if ((curHas && !prevHas) || (curReal !== null && prevReal === null) || ((curReal || 0) > 0 && !(prevReal || 0))) {
             byMvd.set(k, r);
           }
         }
@@ -32895,6 +32902,10 @@ async function scan_combined_status_sync_modal() {
     const changedItems = [];
     const counts = {};
     const verifiedRealtimeUpdates = {};
+    const vtpTargetKeySet = new Set(vtpTargets.map((e) => String(e.mvd || "").trim().toUpperCase()));
+    const jntTargetKeySet = new Set(jntTargets.map((e) => String(e.mvd || "").trim().toUpperCase()));
+    const carrierRawByMvd = new Map();
+    const skipReasonByMvd = new Map();
 
     const scanVtpPart = async () => {
       if (vtpTargets.length === 0 || scanSignal.aborted) return;
@@ -32911,24 +32922,36 @@ async function scan_combined_status_sync_modal() {
         vtpChunks.push(vtpTargets.slice(idx, idx + CHUNK_SZ));
       }
       let vtpDone = 0;
-      let vtpErr = "";
+      let vtpFailChunks = 0;
+      let vtpLastErr = "";
+      let vtpAuthStop = false;
       let vtpCursor = 0;
+      const fetchVtpChunk = (chunk) =>
+        fetch_json_with_timeout(
+          "/api/vtp-batch-status",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mvds: chunk.map((e) => e.mvd) }),
+          },
+          25000,
+          scanSignal
+        ).catch((e) => ({ ok: false, message: (e && e.message) || "lỗi tra cứu" }));
       const runVtpWorker = async () => {
-        while (vtpCursor < vtpChunks.length && !vtpErr && !scanSignal.aborted) {
+        while (vtpCursor < vtpChunks.length && !vtpAuthStop && !scanSignal.aborted) {
           const chunk = vtpChunks[vtpCursor++];
-          const dVtp = await fetch_json_with_timeout(
-            "/api/vtp-batch-status",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ mvds: chunk.map((e) => e.mvd) }),
-            },
-            15000,
-            scanSignal
-          ).catch((e) => ({ ok: false, message: (e && e.message) || "lỗi tra cứu" }));
+          let dVtp = await fetchVtpChunk(chunk);
+          if ((!dVtp || !dVtp.ok) && !(dVtp && dVtp.authExpired) && !scanSignal.aborted) {
+            dVtp = await fetchVtpChunk(chunk);
+          }
           if (!dVtp || !dVtp.ok) {
-            vtpErr = `VTP: ${(dVtp && dVtp.message) || "lỗi tra cứu"}`;
-            return;
+            vtpFailChunks++;
+            vtpLastErr = (dVtp && dVtp.message) || "lỗi tra cứu";
+            if (dVtp && dVtp.authExpired) {
+              vtpAuthStop = true;
+              return;
+            }
+            continue;
           }
           vtpDone += chunk.length;
           for (const rec of dVtp.results || []) {
@@ -32936,16 +32959,22 @@ async function scan_combined_status_sync_modal() {
             const altKey = stripPkeKey(mvdKey);
             const info = mvdMap.get(mvdKey) || (altKey ? mvdNoPkeMap.get(altKey) : null);
             if (!info) continue;
+            const cKey = info.mvd.toUpperCase();
+            carrierRawByMvd.set(cKey, { carrier: "vtp", rec });
             const rawTargetTag = map_vtp_status_to_sheet_tag(rec, info.totalQty);
-            if (!rawTargetTag) continue;
+            if (!rawTargetTag) {
+              skipReasonByMvd.set(cKey, `Chưa nhận diện được orderStatus=${rec.orderStatus} của VTP.`);
+              continue;
+            }
             const rawThuVal = Math.max(0, Math.round(Number(rec.moneyCollection) || 0));
             const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, rawThuVal, PROTECTED_NORM, true);
             const targetTag = ev.finalTag;
-            const needZeroClear = Boolean((ev.isDelivered || ev.targetNorm === "DA HOAN") && rawThuVal === 0 && (info.sheetCodThuVe || 0) > 0);
+            const isRetOrDel = ev.isDelivered || ev.targetNorm === "DA HOAN" || CARRIER_RETURN_CANCEL_NORM.has(ev.targetNorm);
+            const needZeroClear = Boolean(isRetOrDel && rawThuVal === 0 && (info.sheetCodThuVe || 0) > 0);
             if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+              skipReasonByMvd.set(cKey, `Khớp sẵn trên Sheet (trạng thái=${targetTag}, VTP moneyCollection=${rawThuVal}, Sheet COD=${info.sheetCodThuVe || 0}, Hàng hóa=${Array.from(info.hangHoaStatuses || []).join("/") || "trống"}).`);
               if (FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
-                const recV = { s: ev.targetNorm, r: targetTag, c: ev.thuVal };
-                const cKey = info.mvd.toUpperCase();
+                const recV = { s: ev.targetNorm, r: targetTag, c: rawThuVal, confirmedZero: rawThuVal === 0 };
                 const cAlt = stripPkeKey(cKey);
                 verifiedRealtimeUpdates[cKey] = recV;
                 if (cAlt && cAlt !== cKey) verifiedRealtimeUpdates[cAlt] = recV;
@@ -32980,7 +33009,9 @@ async function scan_combined_status_sync_modal() {
         }
       };
       await Promise.all(Array.from({ length: Math.min(2, vtpChunks.length) }, () => runVtpWorker()));
-      if (vtpErr) warnMsgs.push(vtpErr);
+      if (vtpFailChunks > 0) {
+        warnMsgs.push(`VTP: ${vtpFailChunks} lô lỗi (${vtpLastErr})`);
+      }
     };
 
     const scanJntPart = async () => {
@@ -33050,15 +33081,21 @@ async function scan_combined_status_sync_modal() {
         const mvdKey = String(rec.mvd || "").trim().toUpperCase();
         const info = mvdMap.get(mvdKey);
         if (!info) continue;
+        carrierRawByMvd.set(mvdKey, { carrier: "jnt", rec, sourceMode: jntSourceMode });
         const rawTargetTag = map_jnt_status_to_sheet_tag(rec);
-        if (!rawTargetTag) continue;
+        if (!rawTargetTag) {
+          skipReasonByMvd.set(mvdKey, `Chưa nhận diện được statusCode=${rec.statusCode} / statusName="${rec.statusName}".`);
+          continue;
+        }
         const codInfo = resolve_jnt_rec_cod(rec);
         const ev = evaluate_mvd_partial_and_cod_update(info, rawTargetTag, codInfo.value, PROTECTED_NORM, codInfo.hasCod);
         const targetTag = ev.finalTag;
-        const needZeroClear = Boolean((ev.isDelivered || ev.targetNorm === "DA HOAN") && codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
+        const isRetOrDelJ = ev.isDelivered || ev.targetNorm === "DA HOAN" || CARRIER_RETURN_CANCEL_NORM.has(ev.targetNorm);
+        const needZeroClear = Boolean(isRetOrDelJ && codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
         if (!ev.needStatusUpdate && !ev.needCodUpdate && !needZeroClear && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
+          skipReasonByMvd.set(mvdKey, `Khớp sẵn (đích=${targetTag}, realCod=${rec.realCodValue}, cod=${rec.codValue}, Sheet COD=${info.sheetCodThuVe || 0}, confirmedZero=${codInfo.confirmedZero}, nguồn=${jntSourceMode}).`);
           if (codInfo.hasCod && FINAL_CARRIER_SYNC_NORM.has(ev.targetNorm)) {
-            verifiedRealtimeUpdates[mvdKey] = { s: ev.targetNorm, r: targetTag, c: ev.thuVal, jntRealCod: 2 };
+            verifiedRealtimeUpdates[mvdKey] = { s: ev.targetNorm, r: targetTag, c: codInfo.value, jntRealCod: 2, confirmedZero: codInfo.confirmedZero };
           }
           continue;
         }
@@ -33097,6 +33134,33 @@ async function scan_combined_status_sync_modal() {
     save_carrier_verified_entries(verifiedRealtimeUpdates);
     merge_rs_backfill_into_changed_items(changedItems, counts, rsBackfillAll, "vtp");
 
+    const diagLookupCombined = (qUpper, qAlt) => {
+      const shRow = mvdMap.get(qUpper) || (qAlt ? mvdNoPkeMap.get(qAlt) : null);
+      if (!shRow) return "";
+      const cKey = shRow.mvd.toUpperCase();
+      const rawInfo = carrierRawByMvd.get(cKey);
+      const inTargets = shRow.carrier === "jnt" ? jntTargetKeySet.has(cKey) : vtpTargetKeySet.has(cKey);
+      const cached = verifiedCacheCombined[cKey];
+      const apiText = rawInfo
+        ? rawInfo.carrier === "vtp"
+          ? `VTP status=${rawInfo.rec.orderStatus} • moneyCollection=${format_tien_vnd(Number(rawInfo.rec.moneyCollection) || 0)}`
+          : `J&T ${rawInfo.sourceMode || ""} • code=${rawInfo.rec.statusCode || "—"} • "${rawInfo.rec.statusName || "—"}" • codValue=${rawInfo.rec.codValue ?? "trống"} • realCodValue=${rawInfo.rec.realCodValue ?? "trống"}`
+        : inTargets
+          ? "ĐÃ gửi quét nhưng API ĐVVC không trả về bản ghi này (kiểm tra lỗi/mạng/token)"
+          : "KHÔNG nằm trong danh sách cần quét (bị cache đánh dấu đã khớp)";
+      const reasonText = skipReasonByMvd.get(cKey) || (inTargets ? (rawInfo ? "Đã đưa vào danh sách cần cập nhật hoặc không đổi." : "API ĐVVC không trả về mã này.") : `Cache: ${cached ? JSON.stringify(cached) : "không có"} • isCkFull=${Boolean(shRow.isCkFull)} • needCodFill=${Boolean(shRow.needCodFill)}`);
+      return (
+        `<div class="vtp-sync-row">` +
+        `<div class="vtp-sync-row-left">` +
+        `<div class="vtp-sync-row-name"><strong>Chẩn đoán MVĐ: ${escape_html(shRow.mvd)}</strong></div>` +
+        `<div class="vtp-sync-row-meta">Sheet: <strong>${escape_html(shRow.oldStatus || "(Trống)")}</strong> • Hàng hóa: <strong>${escape_html(Array.from(shRow.hangHoaStatuses || []).join("/") || "trống")}</strong> • Giá: <strong>${escape_html(format_tien_vnd(shRow.totalGiaBan || 0))}</strong> • COD thu về: <strong>${escape_html(format_tien_vnd(shRow.sheetCodThuVe || 0))}</strong> • Ngày: ${escape_html(shRow.ymd || "—")}</div>` +
+        `<div class="vtp-sync-row-meta">API: <strong>${escape_html(apiText)}</strong></div>` +
+        `<div class="vtp-sync-row-meta">Chi tiết: ${escape_html(reasonText)}</div>` +
+        `</div>` +
+        `</div>`
+      );
+    };
+
     _vtp_sync_state = {
       totalChecked: vtpTargets.length + jntTargets.length,
       vtpChecked: vtpTargets.length,
@@ -33108,6 +33172,7 @@ async function scan_combined_status_sync_modal() {
       sourceType: "all",
       committed: false,
       jntSourceNote: _vtp_sync_state.jntSourceNote || "",
+      diagLookup: diagLookupCombined,
     };
     const vtpChg = changedItems.filter((x) => x.carrier === "vtp").length;
     const jntChg = changedItems.filter((x) => x.carrier === "jnt").length;
@@ -33364,13 +33429,14 @@ async function scan_jnt_status_sync_modal() {
       const targetNorm = ev.targetNorm;
       const isDelivered = ev.isDelivered;
       const codCollected = ev.thuVal;
-      const needZeroClear = Boolean((isDelivered || targetNorm === "DA HOAN") && codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
+      const isRetOrDelJ = isDelivered || targetNorm === "DA HOAN" || CARRIER_RETURN_CANCEL_NORM.has(targetNorm);
+      const needZeroClear = Boolean(isRetOrDelJ && codInfo.confirmedZero && (info.sheetCodThuVe || 0) > 0);
       const needCodUpdate = Boolean(ev.needCodUpdate || needZeroClear);
       const needUpdate = ev.needStatusUpdate;
 
       if (!needUpdate && !needCodUpdate && !ev.needHangHoaUpdate && !info.hasBlankChildMvd) {
         if (codInfo.hasCod && FINAL_CARRIER_SYNC_NORM.has(targetNorm)) {
-          jntVerifiedUpdates[info.mvd.toUpperCase()] = { s: targetNorm, r: targetTag, c: codCollected, jntRealCod: 2 };
+          jntVerifiedUpdates[info.mvd.toUpperCase()] = { s: targetNorm, r: targetTag, c: codInfo.value, jntRealCod: 2, confirmedZero: codInfo.confirmedZero };
         }
         continue;
       }
@@ -34141,6 +34207,7 @@ async function sync_vtp_items_to_sheet_core(changedItems, counts, matchedCount) 
     if (stNorm === "GIAO THANH CONG" && cVal === 0 && Number(it.codCollected) === 0 && !it.jntRealCod && !String(it.codNote || "").includes("Điền đủ MVĐ")) continue;
     const recC = { s: stNorm, r: it.status, c: cVal };
     if (it.jntRealCod) recC.jntRealCod = Number(it.jntRealCod) || 2;
+    if (it.overwriteCod && cVal === 0) recC.confirmedZero = true;
     committedCacheUpdates[kUp] = recC;
     const altK = kUp.replace(/^PKE(?=\d)/, "");
     if (altK && altK !== kUp) committedCacheUpdates[altK] = recC;
