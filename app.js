@@ -2,7 +2,7 @@
 // APP LÂM v8.6.62 - Upgraded Web & Desktop Hybrid Application Logic
 // ==============================================================
 
-const APP_FRONTEND_VERSION = "8.6.1049";
+const APP_FRONTEND_VERSION = "8.6.1050";
 const APP_DATA_MIN_DATE = "2026-11-01"; // Không lấy dữ liệu trước tháng 11/2026
 
 function clamp_min_data_date(ymdStr) {
@@ -13486,7 +13486,7 @@ function extract_jnt_trace_intel(item) {
     } else if (["113", "D203", "6"].includes(c) || nm.includes("GIAO THANH CONG") || nm.includes("DELIVERED") || d.name.includes("派件成功") || (nm.includes("KY NHAN") && !nm.includes("CHUYEN HOAN") && !nm.includes("HOAN") && !nm.includes("TRA"))) {
       if (d.ms && d.ms > signMs) signMs = d.ms;
       if (d.hub) deliveryHub = d.hub;
-    } else if (["116", "206", "D206", "207"].includes(c) || nm.includes("CHUYEN HOAN") || nm.includes("RETURNING") || d.name.includes("退件登记") || d.name.includes("退件中") || d.name.includes("退回中")) {
+    } else if (["116", "206", "D206", "207"].includes(c) || nm.includes("CHUYEN HOAN") || nm.includes("RETURNING") || d.name.includes("退件登记") || d.name.includes("退件中") || d.name.includes("退回中") || bo_dau_tieng_viet(d.desc).toUpperCase().includes("XAC NHAN CHUYEN HOAN") || bo_dau_tieng_viet(d.desc).toUpperCase().includes("DANG CHUYEN HOAN")) {
       if (d.ms && (!returnStartMs || d.ms < returnStartMs)) returnStartMs = d.ms;
       if (d.hub && !deliveryHub) deliveryHub = d.hub;
       const txt = [d.problemType, d.desc, d.name].filter(Boolean).join(" — ").trim();
@@ -13527,7 +13527,7 @@ function extract_jnt_trace_intel(item) {
 
   return {
     v: 2,
-    pfv: 2,
+    pfv: 3,
     fetchedAt: Date.now(),
     final: isFinal,
     n: details.length,
@@ -13698,7 +13698,7 @@ async function prefilter_jnt_active_orders_via_web(mvds, runId, getRunSeq) {
         } else if (!collectMs && !isProblem) {
           // Đơn chưa shipper lấy hàng: ghi nhận trực tiếp từ J&T Web, khỏi tốn request trace
           _jtiCacheMap[wbNo] = {
-            v: 2, fetchedAt: Date.now(), final: false, n: 0,
+            v: 2, pfv: 3, fetchedAt: Date.now(), final: false, n: 0,
             orderMs: createMs || 0, pickMs: 0, signMs: 0, returnStartMs: 0, returnSignMs: 0,
             lastScanMs: createMs || 0, lastCode: statusCode, lastName: statusName,
             lastDesc: statusName || "Shipper J&T chưa quét lấy hàng",
@@ -13707,6 +13707,24 @@ async function prefilter_jnt_active_orders_via_web(mvds, runId, getRunSeq) {
           };
           added += 1;
           skipTrace.add(wbNo);
+        } else if (["116", "206", "D206", "207"].includes(codeUp) || stUp.includes("CHUYEN HOAN") || stUp.includes("RETURNING") || statusName.includes("退件")) {
+          // J&T Web xác nhận đang chuyển hoàn → cập nhật ngay cache để loại khỏi Cảnh báo hoàn
+          const prev = _jtiCacheMap[wbNo];
+          _jtiCacheMap[wbNo] = {
+            ...(prev || { v: 2, n: 0, orderMs: createMs || 0, pickMs: collectMs || 0, signMs: 0, returnSignMs: 0, lastScanMs: collectMs || createMs || Date.now(), lastHub: "", deliveryHub: "", lastProv: prov, deliveryAttempts: 0, failCount: 0, firstTrySuccess: false, failDescs: [], bracketReasons: [] }),
+            v: 2, pfv: 3, fetchedAt: Date.now(), final: false,
+            returnStartMs: (prev && prev.returnStartMs) || Date.now(),
+            lastCode: statusCode, lastName: statusName,
+          };
+          added += 1;
+          skipTrace.add(wbNo);
+        } else if (["106", "D201", "201", "109", "D207"].includes(codeUp) || stUp.includes("DANG VAN CHUYEN") || stUp.includes("GUI HANG") || statusName.includes("运输中")) {
+          // J&T Web xác nhận đang vận chuyển → cập nhật trạng thái sống mới nhất vào cache
+          const prev = _jtiCacheMap[wbNo];
+          if (prev) {
+            _jtiCacheMap[wbNo] = { ...prev, fetchedAt: Date.now(), lastCode: statusCode, lastName: statusName };
+            added += 1;
+          }
         }
       }
     } catch (e) {
@@ -13968,7 +13986,16 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
     if (!intel) continue;
     scannedJnt += 1;
 
-    const lastIsReturning = state === "returning" || RETURN_CODES.has(lastCodeUp) || Boolean(intel.returnStartMs > 0) || lastNameNorm.includes("CHUYEN HOAN");
+    const lastDescNorm = bo_dau_tieng_viet(String(intel.lastDesc || "")).toUpperCase();
+    const lastIsReturning =
+      state === "returning" ||
+      RETURN_CODES.has(lastCodeUp) ||
+      Boolean(intel.returnStartMs > 0) ||
+      lastNameNorm.includes("CHUYEN HOAN") ||
+      lastNameNorm.includes("TRA HANG") ||
+      lastDescNorm.includes("XAC NHAN CHUYEN HOAN") ||
+      lastDescNorm.includes("DANG CHUYEN HOAN") ||
+      lastDescNorm.includes("CHUYEN HOAN THANH CONG");
     if (lastIsReturning) continue;
 
     const hasPicked = Boolean(
@@ -13983,11 +14010,22 @@ function compute_order_alerts_stats(orders, intelCache, nowMs = Date.now(), dest
     const lastScanMs = Number(intel.lastScanMs || 0);
     const idleHrs = lastScanMs > 0 ? Math.max(0, (nowMs - lastScanMs) / 3600000) : 0;
     const isTransitNow =
+      lastCodeUp === "106" ||
+      lastCodeUp === "D201" ||
+      lastCodeUp === "201" ||
       lastCodeUp === "109" ||
+      lastCodeUp === "D207" ||
+      lastNameNorm.includes("DA LAY") ||
       lastNameNorm.includes("GUI HANG") ||
       lastNameNorm.includes("DANG VAN CHUYEN") ||
       lastNameNorm.includes("DEPARTURE") ||
-      (lastHubIsTransit && (lastCodeUp === "110" || lastCodeUp === "D207" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL")));
+      lastNameNorm.includes("TRANSIT") ||
+      lastDescNorm.includes("HANG GUI DI") ||
+      lastDescNorm.includes("GUI DI TU BUU CUC") ||
+      lastDescNorm.includes("DANG VAN CHUYEN") ||
+      (lastHubIsTransit && (lastCodeUp === "110" || lastNameNorm.includes("KIEN DEN") || lastNameNorm.includes("ARRIVAL")));
+    // Đơn đang vận chuyển / luân chuyển trên J&T tuyệt đối không hiện trong Cảnh báo hoàn
+    if (isTransitNow) continue;
     const failCount = Number(intel.failCount || 0);
     const isOutForDeliveryFresh =
       (lastCodeUp === "112" || lastCodeUp === "D202" || lastCodeUp === "202" || lastNameNorm.includes("DANG GIAO") || lastNameNorm.includes("ON DELIVERY")) &&
@@ -14217,7 +14255,7 @@ async function load_and_render_order_alerts_modal(forceReload = false, opts) {
       const state = classify_sheet_order_state(o.trang_thai);
       if (state === "ignore" || state === "cancelled" || state === "delivered" || state === "returned_done" || state === "returning") continue;
       const hit = _jtiCacheMap[o._mvd];
-      const missingDestField = Boolean(hit && !hit.final && hit.n > 0 && (hit.destHubArrMs === undefined || hit.pfv !== 2));
+      const missingDestField = Boolean(hit && !hit.final && hit.n > 0 && (hit.destHubArrMs === undefined || hit.pfv !== 3));
       if (!forceReload && hit && !missingDestField && (hit.final || nowMs - Number(hit.fetchedAt || 0) < JNT_TRACE_ACTIVE_TTL_MS)) continue;
       toScan.push(o._mvd);
     }
@@ -17943,7 +17981,7 @@ function init_pwa_install_gate() {
 
   let desktopExeHref = new URL("APPLAM_Setup.exe", window.location.href).href;
   let desktopMacHref = "https://github.com/tuonglam8866-oss/app-lam/releases/latest/download/APPLAM_Setup.pkg";
-  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1049";
+  let desktopLatestVer = typeof APP_FRONTEND_VERSION === "string" ? APP_FRONTEND_VERSION : "8.6.1050";
   let winSizeMb = "";
   let macSizeMb = "";
 
@@ -29205,13 +29243,16 @@ const prep = _exp_ship_last_prepared;
   }
 
   function norm_jnt_geo_name(raw, kind) {
-    let s = norm_vn_geo_fuzzy(String(raw || "").replace(/-[A-Z0-9]{4,}$/i, ""));
+    let s = norm_vn_geo_fuzzy(String(raw || "").replace(/(?:-\d{3,5}|-[A-Z0-9]{4,})$/i, ""));
     if (kind === "prov") {
       s = s.replace(/^(tinh|thanh pho|tp)\s+/i, "");
     } else if (kind === "dist") {
       s = s.replace(/^(quan|huyen|thi xa|thanh pho|tp)\s+/i, "");
     } else if (kind === "ward") {
       s = s.replace(/^(phuong|xa|thi tran)\s+/i, "");
+      const romanMap = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
+      s = s.replace(/(^|\s)(i|ii|iii|iv|v|vi|vii|viii|ix|x)$/i, (m, pre, rom) => pre + (romanMap[rom.toLowerCase()] || rom));
+      s = s.replace(/(^|\s)0+(\d{1,2})$/, "$1$2");
     }
     return s.trim();
   }
@@ -29236,9 +29277,14 @@ const prep = _exp_ship_last_prepared;
       });
     }
     if (!hit) {
+      const tTailNum = (t.match(/(\d+)$/) || [])[1] || "";
       hit = list.find((it) => {
         const c = norm_jnt_geo_name(it.label, kind);
-        return c && (c.includes(t) || t.includes(c));
+        if (!c) return false;
+        const cTailNum = (c.match(/(\d+)$/) || [])[1] || "";
+        // Không ghép chuỗi con lệch số thứ tự phường/xã (vd: "my dinh 2" vs "my dinh 1" hoặc "phuong 1" vs "phuong 10")
+        if (tTailNum !== cTailNum) return false;
+        return c.includes(t) || t.includes(c);
       });
     }
     return hit || null;
@@ -29294,7 +29340,7 @@ const prep = _exp_ship_last_prepared;
       wHit = wards[0];
       wardFallback = true;
     }
-    const altWards = wards.filter((w) => String(w.value) !== String(wHit.value)).slice(0, 3);
+    const altWards = wards.filter((w) => String(w.value) !== String(wHit.value)).slice(0, 6);
     return { prov: pHit, dist: dHit, ward: wHit, wardFallback, altWards };
   }
 
@@ -30090,7 +30136,8 @@ async function refine_jnt_guess_wards(rows, btn) {
       };
       let { feeJson, feeData, jtFeeVal } = await tryCalcJntFee(reg.ward);
       if ((!feeData || jtFeeVal <= 0) && Array.isArray(reg.altWards) && reg.altWards.length > 0) {
-        for (const altW of reg.altWards.slice(0, 2)) {
+        for (const altW of reg.altWards.slice(0, 4)) {
+          if (!altW || !(Number(altW.value) > 0)) continue;
           const retryRes = await tryCalcJntFee(altW);
           if (retryRes.feeData && retryRes.jtFeeVal > 0) {
             reg.ward = altW;
