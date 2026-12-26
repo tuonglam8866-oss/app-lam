@@ -278,6 +278,8 @@ function runVtpWindowTask({ mvds = [], startTime = '', endTime = '', loginOnly =
       for (let i = 0; i < mvds.length; i += 250) {
         chunksCsv.push(mvds.slice(i, i + 250).join(','));
       }
+    } else if (!loginOnly) {
+      chunksCsv.push('');
     }
     const b = centerBounds(1080, 740);
     const win = new BrowserWindow({
